@@ -24,6 +24,9 @@ type telemetryRun struct {
 	TokensIn, TokensOut, Tokens                       int
 	DurationSeconds                                   float64
 	StageTokens                                       [6]int // índices 0 = SCAN (S0), 1..5 = Etapas
+	// Telemetria estrutural do plano (colunas opcionais de runs.csv; vazio/zero em execuções antigas ou -setup).
+	PlanEffort                                string
+	PlanTasks, PlanTasksOverLimit, SpecRounds int
 }
 
 // telemetryDemandCell devolve o texto da coluna Demanda do histórico.
@@ -106,7 +109,7 @@ func readTelemetryRuns(runsPath, eventsPath string) ([]telemetryRun, error) {
 		return nil, nil
 	}
 	col := columnIndex(rows[0])
-	if missing := missingColumns(col, runsCSVHeader); len(missing) > 0 {
+	if missing := missingColumns(col, runsCSVRequiredColumns); len(missing) > 0 {
 		return nil, fmt.Errorf("%s: colunas obrigatórias ausentes: %s", runsPath, strings.Join(missing, ", "))
 	}
 
@@ -126,6 +129,16 @@ func readTelemetryRuns(runsPath, eventsPath string) ([]telemetryRun, error) {
 			TokensOut:   atoiOrZero(r[col["TotalTokensOut"]]),
 			Tokens:      atoiOrZero(r[col["TotalTokens"]]),
 		}
+		optional := func(name string) string {
+			if i, ok := col[name]; ok && i < len(r) {
+				return r[i]
+			}
+			return ""
+		}
+		run.PlanEffort = strings.TrimSpace(optional("PlanEffort"))
+		run.PlanTasks = atoiOrZero(optional("PlanTasks"))
+		run.PlanTasksOverLimit = atoiOrZero(optional("PlanTasksOverLimit"))
+		run.SpecRounds = atoiOrZero(optional("SpecRounds"))
 		if _, seen := byID[run.RunID]; !seen {
 			byID[run.RunID] = len(runs)
 		}
@@ -245,10 +258,7 @@ func buildTelemetryMarkdown(runs []telemetryRun) string {
 	b.WriteString("| Data | RunID | Status | Demanda | Stack | Tentativas | Duração | Tokens Totais | Tokens E1 PLAN | Tokens E2 CHALLENGE | Tokens E3 MAKE | Tokens E4 VERIFY | Tokens E5 GATE |\n")
 	b.WriteString("|" + strings.Repeat(" :--- |", 13) + "\n")
 	for _, r := range sorted {
-		date := r.Timestamp
-		if t, err := time.Parse(time.RFC3339, r.Timestamp); err == nil {
-			date = t.Format("2006-01-02 15:04")
-		}
+		date := telemetryDateCell(r.Timestamp)
 		demand := telemetryDemandCell(r.DemandFile)
 		cells := []string{
 			mdCell(date), mdCell(r.RunID), mdCell(r.Status), mdCell(demand), mdCell(r.Stack),
@@ -260,7 +270,36 @@ func buildTelemetryMarkdown(runs []telemetryRun) string {
 		}
 		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 	}
+
+	b.WriteString("\n## Telemetria do Plano\n\n")
+	var planRuns []telemetryRun
+	for _, r := range sorted {
+		if r.PlanEffort != "" {
+			planRuns = append(planRuns, r)
+		}
+	}
+	if len(planRuns) == 0 {
+		b.WriteString("_Nenhuma execução com telemetria de plano registrada._\n")
+		return b.String()
+	}
+	b.WriteString("| Data | RunID | Esforço | Tasks | Tasks Acima do Limite | Rodadas PLAN ↔ CHALLENGE |\n")
+	b.WriteString("|" + strings.Repeat(" :--- |", 6) + "\n")
+	for _, r := range planRuns {
+		cells := []string{
+			mdCell(telemetryDateCell(r.Timestamp)), mdCell(r.RunID), mdCell(r.PlanEffort),
+			strconv.Itoa(r.PlanTasks), strconv.Itoa(r.PlanTasksOverLimit), strconv.Itoa(r.SpecRounds),
+		}
+		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+	}
 	return b.String()
+}
+
+// telemetryDateCell formata o Timestamp RFC3339 como "2006-01-02 15:04" (ou devolve o texto original).
+func telemetryDateCell(ts string) string {
+	if t, err := time.Parse(time.RFC3339, ts); err == nil {
+		return t.Format("2006-01-02 15:04")
+	}
+	return ts
 }
 
 // renderTelemetryMarkdown lê os CSVs e grava mdPath de forma atômica (arquivo temporário + rename).

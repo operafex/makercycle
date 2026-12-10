@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -345,6 +346,24 @@ func main() {
 	}
 	database := currentDatabase(projectEnvPath, os.Getenv)
 
+	// Perfil de esforço do planejamento (PRD 1 v2.2): valida na fronteira, antes da Etapa 1.
+	planEffortLevel, err := resolvePlanEffort(os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	planMaxFiles, err := resolvePlanMaxFiles(os.Getenv, planEffortLevel)
+	if err != nil {
+		fatal("%v", err)
+	}
+	effortPrompt, err := plannerEffortInstruction(embeddedProfilesFS, planEffortLevel, planMaxFiles)
+	if err != nil {
+		fatal("Perfil de esforço %q: %v", planEffortLevel, err)
+	}
+	planStats := planTelemetry{Effort: planEffortLevel}
+	if planEffortLevel != planEffortLow {
+		logEvent("Perfil de esforço do PLANNER: %s", planEffortLevel)
+	}
+
 	preflightSkills(stageSkills(startStage, planner, critic, auditor))
 
 	modeNote := ""
@@ -372,7 +391,7 @@ func main() {
 		if demandFile != "" {
 			updateDemandStatus(demandFile, "QUOTA_PAUSED", attempt, totalTokens)
 		}
-		recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "QUOTA_PAUSED", "Limite de cota/tokens atingido")
+		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "QUOTA_PAUSED", "Limite de cota/tokens atingido", planStats)
 		finish(exitQuota)
 	}
 
@@ -389,12 +408,12 @@ func main() {
 		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumeEnvPath, next)
 		fmt.Println(msg)
 		logEvent("%s", msg)
-		recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode)
+		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
 		finish(0)
 	}
 	handleManualAbort := func(stageCode string, attempt int) {
 		updateDemandStatus(demandFile, manualAbortStatus, attempt, totalTokens)
-		recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualAbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode)
+		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualAbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
 		printBanner("MAKERCYCLE ABORTADO — MODO MANUAL",
 			fmt.Sprintf("Execução abortada pelo usuário após a etapa %s | Gasto Total: %s", stageCode, totalTokens.Format()))
 		finish(exitManualAbort)
@@ -426,8 +445,8 @@ func main() {
 				var acc TokenStats
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					printBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
-						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", planner.Skill, planner.Model, planner.Bin))
-					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a), database), fb)
+						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
+					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt, database), fb)
 					start := time.Now()
 					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
@@ -452,7 +471,7 @@ func main() {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					printBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir), fb)
+					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles), fb)
 					start := time.Now()
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
@@ -486,6 +505,7 @@ func main() {
 		}
 		outcome := runSpecLoop(specLoopConfig{StartStage: startStage, MaxAttempts: *maxAttempts}, deps)
 		totalTokens.Add(outcome.Tokens)
+		planStats = collectPlanTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, outcome.Attempts)
 
 		switch outcome.Status {
 		case specLoopQuota:
@@ -498,7 +518,7 @@ func main() {
 			fatal("Falha na Etapa %d: %v", outcome.Stage, outcome.Err)
 		case specLoopRejected:
 			updateDemandStatus(demandFile, "SPEC_REVISION_REQUIRED", 0, totalTokens)
-			recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts))
+			recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts), planStats)
 			printBanner("BLOQUEIO NA ETAPA 2 (CHALLENGE)",
 				fmt.Sprintf("O CRITIC reprovou a especificação em %d tentativa(s). Consulte %s.", outcome.Attempts, specReviewPath))
 			finish(exitSpecRejected)
@@ -512,6 +532,9 @@ func main() {
 	// LOOP FECHADO: ETAPA 3 (MAKE) -> ETAPA 4 (VERIFY) -> ETAPA 5 (GATE)
 	// =========================================================================
 	var checksPassed bool
+	if startStage > 2 {
+		planStats = collectPlanTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, 0)
+	}
 	for attempt := firstAttempt; attempt <= *maxAttempts; attempt++ {
 		// ETAPA 3 — MAKE: MAKER (Contexto Limpo)
 		if shouldRunStage(3, startStage, attempt, firstAttempt) {
@@ -525,7 +548,7 @@ func main() {
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				printBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt), database), fb)
+				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel), database), fb)
 
 				bStart := time.Now()
 				res = runAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
@@ -571,7 +594,7 @@ func main() {
 				printBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill), fb)
+				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+auditorScopeInstruction(planEffortLevel), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {
@@ -623,7 +646,10 @@ func main() {
 			}
 			printBanner(fmt.Sprintf("ETAPA 5: GATE — GATEKEEPER (Tentativa %d/%d)", attempt, *maxAttempts), gateBanner)
 
-			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts), database)
+			if isHumanizerRequired() {
+				logEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
+			}
+			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
 
 			aStart := time.Now()
 			res := runAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
@@ -650,20 +676,20 @@ func main() {
 			case strings.Contains(decisionContent, "DECISION: APPROVE_MERGE"):
 				clearResumeState(resumeEnvPath)
 				updateDemandStatus(demandFile, "APPROVED", attempt, totalTokens)
-				recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados")
+				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados", planStats)
 				printBanner("MAKERCYCLE CONCLUÍDO — APPROVE_MERGE",
 					fmt.Sprintf("Aprovado em %d tentativa(s) | Gasto Total: %s", attempt, totalTokens.Format()))
 				finish(0)
 
 			case strings.Contains(decisionContent, "DECISION: AMEND_TEST"):
 				updateDemandStatus(demandFile, "AMEND_TEST", attempt, totalTokens)
-				recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "AMEND_TEST", "Erro detectado no teste da Etapa 1")
+				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "AMEND_TEST", "Erro detectado no teste da Etapa 1", planStats)
 				printBanner("INTERVENÇÃO NECESSÁRIA — AMEND_TEST", "O GATEKEEPER identificou bug em um teste da Etapa 1. Revise .makercycle/state/DECISION.md.")
 				finish(3)
 
 			case strings.Contains(decisionContent, "DECISION: ESCALATE_PLANNER"):
 				updateDemandStatus(demandFile, "ESCALATE_PLANNER", attempt, totalTokens)
-				recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "ESCALATE_PLANNER", "Escalonado para revisão arquitetural")
+				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "ESCALATE_PLANNER", "Escalonado para revisão arquitetural", planStats)
 				printBanner("CIRCUIT BREAKER — ESCALATE_PLANNER", "Falha estrutural ou limite atingido. Consulte .makercycle/state/DECISION.md.")
 				finish(4)
 
@@ -677,14 +703,14 @@ func main() {
 
 			default:
 				updateDemandStatus(demandFile, "UNKNOWN_VERDICT", attempt, totalTokens)
-				recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "UNKNOWN_VERDICT", "Veredito não reconhecido")
+				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "UNKNOWN_VERDICT", "Veredito não reconhecido", planStats)
 				fatal("Veredito não reconhecido em .makercycle/state/DECISION.md.")
 			}
 		}
 	}
 
 	updateDemandStatus(demandFile, "CIRCUIT_BREAKER_TRIPPED", *maxAttempts, totalTokens)
-	recordRunTelemetry(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido")
+	recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido", planStats)
 	printBanner("CIRCUIT BREAKER ACIONADO",
 		fmt.Sprintf("Limite de %d tentativas atingido | Gasto Total: %s", *maxAttempts, totalTokens.Format()))
 	finish(1)
@@ -1109,8 +1135,12 @@ const (
 )
 
 var (
-	runsCSVHeader = []string{"RunID", "Timestamp", "Stack", "DemandFile", "MaxAttempts", "TotalAttempts",
+	// runsCSVRequiredColumns são as 11 colunas legadas de runs.csv (nome e posição fixos).
+	runsCSVRequiredColumns = []string{"RunID", "Timestamp", "Stack", "DemandFile", "MaxAttempts", "TotalAttempts",
 		"TotalTokensIn", "TotalTokensOut", "TotalTokens", "FinalStatus", "Note"}
+	// runsCSVHeader acrescenta NO FIM as colunas estruturais do plano (PRD 1 v2.2, P5).
+	runsCSVHeader = append(append([]string{}, runsCSVRequiredColumns...),
+		"PlanEffort", "PlanTasks", "PlanTasksOverLimit", "SpecRounds")
 	eventsCSVHeader = []string{"RunID", "Timestamp", "Stage", "Agent", "Model", "Attempt",
 		"TokensIn", "TokensOut", "TotalTokens", "DurationSeconds"}
 )
@@ -1143,9 +1173,62 @@ func appendCSVRecord(path string, header, record []string) error {
 	return f.Close()
 }
 
-// recordRunTelemetry registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
-// (uma linha por demanda completa). Falhas de escrita não interrompem o MakerCycle.
-func recordRunTelemetry(runID, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string) {
+// migrateCSVHeader atualiza o cabeçalho de um CSV antigo quando ele é prefixo estrito de header:
+// grava o cabeçalho novo e completa cada linha antiga com células vazias. Arquivo ausente, vazio,
+// já atual, maior ou com cabeçalho incompatível não é alterado; CSV malformado devolve erro sem alteração.
+func migrateCSVHeader(path string, header []string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = -1
+	rows, err := r.ReadAll()
+	_ = f.Close()
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	current := rows[0]
+	if len(current) >= len(header) {
+		return nil
+	}
+	for i, name := range current {
+		if name != header[i] {
+			return nil
+		}
+	}
+
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	_ = w.Write(header)
+	for _, row := range rows[1:] {
+		padded := append([]string{}, row...)
+		for len(padded) < len(header) {
+			padded = append(padded, "")
+		}
+		_ = w.Write(padded)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, buf.Bytes(), 0644)
+}
+
+// recordRunTelemetry registra uma execução sem telemetria de plano (ex.: -setup): as colunas do plano ficam vazias.
+func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string) {
+	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planTelemetry{})
+}
+
+// recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
+// (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
+func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string, plan planTelemetry) {
 	if demandFile == "" {
 		demandFile = noDemandMarker
 	}
@@ -1154,6 +1237,12 @@ func recordRunTelemetry(runID, stack, demandFile string, maxAttempts, attempts i
 		strconv.Itoa(maxAttempts), strconv.Itoa(attempts),
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),
 		status, note,
+	}
+	record = append(record, plan.csvFields()...)
+	if err := migrateCSVHeader(runsCSVPath, runsCSVHeader); err != nil {
+		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsCSVPath, err)
+		fmt.Println(msg)
+		logEvent("%s", msg)
 	}
 	if err := appendCSVRecord(runsCSVPath, runsCSVHeader, record); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao gravar %s: %v", runsCSVPath, err)

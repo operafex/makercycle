@@ -17,3 +17,6 @@
 | 2026-11-23 | Go | Implementar suporte ao arquivo secrets.env, remover project.env do gitignore e aplicar regras anti-regressão nos contratos dos agentes | [`2026-11-23-implementar-suporte-ao-arquivo-secrets-env-re.md`](2026-11-23-implementar-suporte-ao-arquivo-secrets-env-re.md) | `APPROVED` |
 | 2026-11-23 | Go | Adicionar presets para projetos novos no setup, prompt de banco de dados com timeout de 3m e resumo de tokens por etapa no console | [`2026-11-23-adicionar-presets-para-projetos-novos-no-setu.md`](2026-11-23-adicionar-presets-para-projetos-novos-no-setu.md) | `APPROVED` |
 | 2026-11-24 | Go | Implementar flag -manual para pausa e revisão interativa estágio a estágio | [`2026-11-24-implementar-flag-manual-para-pausa-e-revisão.md`](2026-11-24-implementar-flag-manual-para-pausa-e-revisão.md) | `APPROVED` |
+| 2026-12-10 | Go | Implementar perfis de esforço MC_PLAN_EFFORT (low, medium, high), escopo de escrita por Task, telemetria de plano e Humanizer condicional | [`2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md`](2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md) | `APPROVED` |
+| 2026-12-10 | Go | x | [`2026-12-10-x.md`](2026-12-10-x.md) | `IN_PROGRESS` |
+| 2026-12-10 | Go | x | [`2026-12-10-x.md`](2026-12-10-x.md) | `IN_PROGRESS` |

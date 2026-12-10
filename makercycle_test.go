@@ -1020,7 +1020,9 @@ func TestRecordRunTelemetryCreatesCSVWithHeaderAndRow(t *testing.T) {
 	recordRunTelemetry("456", "Go", "", 3, 3, TokenStats{Input: 1, Output: 2, Total: 3}, "CIRCUIT_BREAKER_TRIPPED", "limite")
 
 	rows := readCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
-	wantHeader := "RunID,Timestamp,Stack,DemandFile,MaxAttempts,TotalAttempts,TotalTokensIn,TotalTokensOut,TotalTokens,FinalStatus,Note"
+	// PRD 1 v2.2 (P5): as colunas do plano são acrescentadas NO FIM; as 11 legadas mantêm nome e posição.
+	wantHeader := "RunID,Timestamp,Stack,DemandFile,MaxAttempts,TotalAttempts,TotalTokensIn,TotalTokensOut,TotalTokens,FinalStatus,Note," +
+		"PlanEffort,PlanTasks,PlanTasksOverLimit,SpecRounds"
 	if len(rows) != 3 {
 		t.Fatalf("esperava cabeçalho + 2 linhas, got %d: %v", len(rows), rows)
 	}

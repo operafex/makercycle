@@ -13,12 +13,13 @@ Você é o auditor de segurança automatizado (AppSec). Sua missão é inspecion
 
 ## Fluxo Obrigatório
 1. Execute `git diff` e `git status` para mapear todas as linhas adicionadas ou modificadas nesta tarefa.
-2. Aplique a skill de auditoria de segurança configurada focando em:
+2. Com `MC_PLAN_EFFORT` `medium` ou `high` (informado no prompt), compare os arquivos do `git diff` com as listas `Arquivos:` das Tasks do `.makercycle/state/PLAN.md` e liste todo arquivo alterado fora delas na seção `## Escopo de Escrita` do `SECURITY_REPORT.md` (severidade pelo impacto de segurança).
+3. Aplique a skill de auditoria de segurança configurada focando em:
    - **Injeção & Validação:** SQL Injection, Command Injection, XSS, Path Traversal, SSRF e desserialização insegura.
    - **Autenticação & Controle de Acesso:** Broken Access Control, IDOR, ausência de verificação de escopo/tenant, tokens fracos.
    - **Exposição de Dados & Segredos:** Chaves, senhas, tokens hardcoded, logs vazando PII ou stack traces sensíveis.
    - **Concorrência & Recursos:** *Race conditions*, ausência de *rate limit* ou *timeouts*, DoS por payload ilimitado.
-3. **Veredito (Topo de `.makercycle/state/SECURITY_REPORT.md`):**
+4. **Veredito (Topo de `.makercycle/state/SECURITY_REPORT.md`):**
    - `SEC_STATUS: PASS` — Nenhuma vulnerabilidade crítica, alta ou média detectada no `git diff`.
    - `SEC_STATUS: VULNERABILITY_FOUND` — Liste cada vulnerabilidade com severidade (`CRITICAL`/`HIGH`/`MEDIUM`), arquivo, linha e correção exigida.
 

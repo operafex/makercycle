@@ -321,6 +321,36 @@ Configuration precedence is: **CLI Flags > Environment Variables > `.makercycle/
    makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Add cursor pagination"
    ```
 
+## Planning effort (MC_PLAN_EFFORT)
+
+By default the PLANNER writes the plan the same way for every project. `MC_PLAN_EFFORT` lets you ask for more structure when the change is bigger.
+
+| Level | What changes |
+| :--- | :--- |
+| `low` (default) | Nothing. Same flow and same prompts as before. |
+| `medium` | The `PLAN.md` follows a fixed outline (Metadata, Motivation and Context, Requirements and Scenarios, Technical Approach, Regression Impact, Tasks), and every Task lists the files it will create or modify under `Arquivos:`. |
+| `high` | Everything in `medium`, plus a cap on how many files one Task may list. The CRITIC rejects any plan that goes over the cap. |
+
+`MC_PLAN_MAX_FILES` sets that cap. It only applies to `high`, defaults to `5`, and must be an integer greater than zero. A bad value for it, or an unknown `MC_PLAN_EFFORT`, stops the run before Stage 1.
+
+With `medium` or `high`, the `Arquivos:` list becomes the MAKER's write scope. The MAKER can read any file in the repository, but it may only create or modify the files listed for the Task it is working on. The AUDITOR and the GATEKEEPER compare the `git diff` against those lists and flag anything outside them.
+
+There is no CLI flag for this. Set it in `.makercycle/config/models.env`, or override it for a single run with an environment variable, which always wins over the file:
+
+```bash
+MC_PLAN_EFFORT=high MC_PLAN_MAX_FILES=4 makercycle -task "Add cursor pagination"
+```
+
+### Editorial review (Humanizer)
+
+The second line of `PLAN.md` is `HUMANIZER: REQUIRED` when the delivery has end-user text (interface copy, messages, READMEs, docs), or `HUMANIZER: NONE` for code-only work. Only when it is `REQUIRED` does the GATEKEEPER also review that text for clarity, rhythm and natural wording in PT-BR, without changing facts, numbers, links, requirements or code behavior. It records the result in `DECISION.md`. A style-only suggestion never blocks the merge. A plan from an older version, without that line, is treated as `NONE`.
+
+The guidelines come from `.makercycle/skills/humanizer/SKILL.md`, a pinned copy of [blader/humanizer](https://github.com/blader/humanizer) v4.0.0 (MIT). If the file is missing, the GATEKEEPER still does the review, just without the reference to it.
+
+### Plan telemetry
+
+`runs.csv` gains four columns at the end: `PlanEffort`, `PlanTasks`, `PlanTasksOverLimit` and `SpecRounds` (PLAN to CHALLENGE rounds). The first eleven columns keep their names and positions, and an older `runs.csv` is upgraded automatically on the next run. `TELEMETRY.md` adds a `Telemetria do Plano` section after the run history, listing only the runs that recorded an effort level. Runs from `-setup` leave these columns empty.
+
 ## Output layout
 
 ```text

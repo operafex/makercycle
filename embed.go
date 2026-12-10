@@ -15,3 +15,9 @@ var embeddedAgentsFS embed.FS
 //
 //go:embed all:.makercycle/config/models.env
 var embeddedModelsEnv []byte
+
+// embeddedProfilesFS carrega os perfis de esforço do PLANNER (.makercycle/profiles/{low,medium,high}.md).
+// Selecionados por MC_PLAN_EFFORT e injetados no prompt da Etapa 1 (a flag -ref fica livre).
+//
+//go:embed all:.makercycle/profiles
+var embeddedProfilesFS embed.FS

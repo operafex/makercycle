@@ -12,6 +12,7 @@
 .openidea/
 .qwen
 skills
+!.makercycle/skills/
 
 # Binário compilado
 /makercycle
