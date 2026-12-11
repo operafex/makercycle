@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -130,6 +131,11 @@ func main() {
 
 	uiSkill := flag.String("ui-skill", uiSkillFromEnv(os.Getenv), "Skill de UI anexada ao MAKER/GATEKEEPER quando o PLAN.md marca UI_SKILL: REQUIRED (MC_UI_SKILL)")
 	noUI := flag.Bool("no-ui", false, "Desliga a injeção da skill de UI nesta execução, ignorando o UI_SKILL do PLAN.md")
+
+	graphFlag := flag.Bool("graph", false, "Gera .makercycle/state/IMPACT.md via MC_GRAPH_BIN antes do PLANNER (opt-in; também MC_GRAPH_ENABLED=true)")
+	abDirFlag := flag.String("ab-dir", "", "Experimento A/B: pasta FORA do repositório para os registros (padrão com -ab-arm: ~/.makercycle/experiments/<repo>/<AAAA-MM-DD>/)")
+	abArmFlag := flag.String("ab-arm", "", "Experimento A/B: nome do braço (ex.: A-high-sem-grafo, B-high-codegraph); ativa o registro")
+	abExpectedFlag := flag.String("ab-expected", "", "Experimento A/B: arquivos gabarito separados por vírgula (recall/precisão do IMPACT.md)")
 
 	os.Args = normalizeManualArgs(os.Args)
 	flag.Parse()
@@ -364,6 +370,27 @@ func main() {
 		logEvent("Perfil de esforço do PLANNER: %s", planEffortLevel)
 	}
 
+	// Grafo de impacto, zonas proibidas e experimento A/B (PRD 2 v2.1): valida na fronteira.
+	graphEnabled, err := resolveGraphEnabled(setFlags["graph"], *graphFlag, os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	graphCfg := resolveGraphConfig(os.Getenv, graphEnabled)
+	forbiddenPaths, err := resolveForbiddenPaths(os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	if len(forbiddenPaths) > 0 {
+		logEvent("Caminhos proibidos (MC_FORBIDDEN_PATHS): %s", strings.Join(forbiddenPaths, ", "))
+	}
+	home, _ := os.UserHomeDir()
+	cwd, _ := os.Getwd()
+	runStart := time.Now()
+	expCfg, err := resolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
+	if err != nil {
+		fatal("%v", err)
+	}
+
 	preflightSkills(stageSkills(startStage, planner, critic, auditor))
 
 	modeNote := ""
@@ -434,6 +461,106 @@ func main() {
 	}
 
 	// =========================================================================
+	// ETAPA 1 (PRÉ) — MAPA DE IMPACTO: IMPACT.md via CLI de grafo externa (opt-in, PRD 2 v2.1)
+	// =========================================================================
+	var impactOut impactOutcome
+	if startStage <= 1 {
+		clearImpactState(impactReportPath, impactTargetsPath)
+		if graphCfg.Enabled {
+			printBanner("ETAPA 1 (PRÉ): MAPA DE IMPACTO — GRAFO",
+				fmt.Sprintf("Binário: %s | Consulta: %s", graphCfg.Bin, graphCfg.Args))
+			impactDeps := newImpactDeps(docsDir)
+			impactDeps.ExtractTargets = func(t string) ([]string, error) {
+				start := time.Now()
+				res := runAgentStep(planner, buildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
+				recordEventTelemetry(runID, "S1T", planner.Alias, res.Model, 1, res.Stats, time.Since(start).Seconds())
+				totalTokens.Add(res.Stats)
+				if res.Quota {
+					return nil, errors.New("limite de cota/tokens atingido")
+				}
+				if res.Err != nil {
+					return nil, res.Err
+				}
+				content, readErr := readFile(impactTargetsPath)
+				if readErr != nil {
+					return nil, readErr
+				}
+				return parseImpactTargets(content), nil
+			}
+			var impactErr error
+			impactOut, impactErr = generateImpact(context.Background(), graphCfg, task, impactDeps)
+			if impactErr != nil {
+				fatal("%v", impactErr)
+			}
+			for _, w := range impactOut.Warnings {
+				fmt.Printf("[AVISO] %s\n", w)
+				logEvent("AVISO: %s", w)
+			}
+			if impactOut.Status == impactGenerated {
+				if wErr := writeImpactReport(impactReportPath, impactOut.Report); wErr != nil {
+					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", impactReportPath, wErr)
+					logEvent("AVISO: falha ao gravar %s: %v", impactReportPath, wErr)
+				} else if content, rErr := readFile(impactReportPath); rErr == nil {
+					logBlock(impactReportPath, content)
+				}
+			}
+			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, TokenStats{}, impactOut.Duration.Seconds())
+		}
+	} else if graphCfg.Enabled {
+		fmt.Println("[AVISO] -graph só gera o IMPACT.md ao iniciar na Etapa 1; reaproveitando o existente, se houver")
+	}
+	impactReady := impactAvailable(impactReportPath)
+
+	// Experimento A/B (PRD 2 v2.1, L8): os registros são gravados fora do repositório ao fim da execução.
+	if expCfg.Enabled {
+		head, _ := gitHeadCommit()
+		dirty, dirtyErr := gitWorkspaceDirty(docsDir)
+		expRun := experimentRun{
+			RunID: runID, Demand: demandFile, Head: head, PlanEffort: string(planEffortLevel),
+			GraphEnabled: graphCfg.Enabled, GraphBin: graphCfg.Bin, GraphVersion: impactOut.Report.GraphVersion,
+			Version: GetVersion(), DocsDir: docsDir, StartedAt: runStart,
+			WorkspaceClean: dirtyErr == nil && !dirty,
+			Models: map[string]string{
+				"PLANNER":    planner.Bin + "/" + planner.Model,
+				"CRITIC":     critic.Bin + "/" + critic.Model,
+				"MAKER":      maker.Bin + "/" + maker.Model,
+				"AUDITOR":    auditor.Bin + "/" + auditor.Model,
+				"GATEKEEPER": gatekeeper.Bin + "/" + gatekeeper.Model,
+			},
+		}
+		experimentHook = func(status string, tokens TokenStats, plan planTelemetry) {
+			experimentHook = nil // finaliza uma vez só
+			res := experimentResult{
+				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
+				GraphDuration: impactOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
+			}
+			res.Changed, _ = gitChangedFiles()
+			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
+			if planContent, rErr := readFile(planFilePath); rErr == nil {
+				res.Tasks = parsePlanTasks(planContent)
+			}
+			if impactAvailable(impactReportPath) {
+				if impactContent, rErr := readFile(impactReportPath); rErr == nil {
+					res.ImpactAvailable = true
+					res.ImpactFiles = parseImpactFiles(impactContent)
+				}
+			}
+			logPath := ""
+			if runLog != nil {
+				logPath = runLog.Path
+			}
+			if fErr := finalizeExperiment(expCfg, expRun, res, experimentArtifacts(logPath)); fErr != nil {
+				fmt.Printf("[AVISO] Falha ao gravar o registro do experimento A/B: %v\n", fErr)
+				logEvent("AVISO: falha ao gravar o registro do experimento A/B: %v", fErr)
+				return
+			}
+			msg := fmt.Sprintf("[A/B] Registro salvo em %s", experimentRunDir(expCfg, runID))
+			fmt.Println(msg)
+			logEvent("%s", msg)
+		}
+	}
+
+	// =========================================================================
 	// ETAPAS 1 e 2 — PLAN (PLANNER) <-> CHALLENGE (CRITIC): loop autônomo até MC_MAX_ATTEMPTS
 	// =========================================================================
 	if startStage <= 2 {
@@ -446,7 +573,7 @@ func main() {
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					printBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
-					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt, database), fb)
+					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
 					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
@@ -471,7 +598,7 @@ func main() {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					printBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles), fb)
+					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
@@ -548,7 +675,7 @@ func main() {
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				printBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel), database), fb)
+				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				res = runAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
@@ -580,6 +707,23 @@ func main() {
 				printBanner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Runner Determinístico (%s)", stack.Name))
 				checksPassed = runDeterministicChecks(stack)
+				if len(forbiddenPaths) > 0 {
+					changed, gitErr := gitChangedFiles()
+					if gitErr != nil {
+						msg := fmt.Sprintf("[AVISO] Não foi possível listar os arquivos alterados (%v); o AUDITOR e o GATEKEEPER seguem aplicando MC_FORBIDDEN_PATHS pelo contrato", gitErr)
+						fmt.Println(msg)
+						logEvent("%s", msg)
+					} else if ok, fpErr := applyForbiddenPathsCheck(".makercycle/state/VERIFY_REPORT.md", forbiddenPaths, changed); fpErr != nil {
+						msg := fmt.Sprintf("[AVISO] Falha na checagem de MC_FORBIDDEN_PATHS: %v", fpErr)
+						fmt.Println(msg)
+						logEvent("%s", msg)
+					} else if !ok {
+						checksPassed = false
+						msg := "[BLOQUEIO] Arquivos em MC_FORBIDDEN_PATHS foram alterados (ver .makercycle/state/VERIFY_REPORT.md)"
+						fmt.Println(msg)
+						logEvent("%s", msg)
+					}
+				}
 				verifyDur += time.Since(vStart)
 				return true
 			})
@@ -594,7 +738,7 @@ func main() {
 				printBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+auditorScopeInstruction(planEffortLevel), fb)
+				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+auditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {
@@ -649,7 +793,7 @@ func main() {
 			if isHumanizerRequired() {
 				logEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
-			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
+			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
 
 			aStart := time.Now()
 			res := runAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
@@ -1229,6 +1373,9 @@ func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, att
 // recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
 // (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
 func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string, plan planTelemetry) {
+	if experimentHook != nil {
+		experimentHook(status, tokens, plan)
+	}
 	if demandFile == "" {
 		demandFile = noDemandMarker
 	}

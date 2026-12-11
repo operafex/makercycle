@@ -59,6 +59,22 @@ func railsStack(root string) StackConfig {
 	}
 }
 
+// phpSyntaxCheckCmd valida só a sintaxe dos PHP alterados (HEAD + não rastreados, sem removidos),
+// para projetos PHP sem suíte unitária (ex.: OpenCart).
+const phpSyntaxCheckCmd = "{ git diff --name-only --diff-filter=d HEAD -- '*.php'; git ls-files --others --exclude-standard -- '*.php'; } | sort -u | xargs -r -n1 php -l"
+
+func phpStack(root string) StackConfig {
+	testCmd := phpSyntaxCheckCmd
+	if isFile(filepath.Join(root, "phpunit.xml")) || isFile(filepath.Join(root, "phpunit.xml.dist")) {
+		testCmd = "vendor/bin/phpunit"
+	}
+	lintCmd := ""
+	if isFile(filepath.Join(root, "phpstan.neon")) || isFile(filepath.Join(root, "phpstan.neon.dist")) {
+		lintCmd = "vendor/bin/phpstan analyse --no-progress"
+	}
+	return StackConfig{Name: "PHP", TestCmd: testCmd, TypeCmd: "", LintCmd: lintCmd}
+}
+
 type packageJSON struct {
 	Scripts         map[string]string `json:"scripts"`
 	Dependencies    map[string]string `json:"dependencies"`
@@ -128,6 +144,9 @@ func detectStack(root string) (StackConfig, bool) {
 				return railsStack(root), true
 			}
 		}
+	}
+	if isFile(filepath.Join(root, "composer.json")) {
+		return phpStack(root), true
 	}
 	if isFile(filepath.Join(root, "package.json")) {
 		return nodeStack(root), true

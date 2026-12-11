@@ -20,3 +20,4 @@
 | 2026-12-10 | Go | Implementar perfis de esforço MC_PLAN_EFFORT (low, medium, high), escopo de escrita por Task, telemetria de plano e Humanizer condicional | [`2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md`](2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md) | `APPROVED` |
 | 2026-12-10 | Go | x | [`2026-12-10-x.md`](2026-12-10-x.md) | `IN_PROGRESS` |
 | 2026-12-10 | Go | x | [`2026-12-10-x.md`](2026-12-10-x.md) | `IN_PROGRESS` |
+| 2026-12-10 | Go | Implementar perfis de esforço MC_PLAN_EFFORT (low, medium, high) fase 2 | [`2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md`](2026-12-10-implementar-perfis-de-esforço-mc-plan-effort.md) | `ESCALATE_PLANNER` |

@@ -119,6 +119,7 @@ Creates `<docs>/PROJECT_CONTEXT.md`, `<docs>/demands/INDEX.md`, `<docs>/demands/
 When running `-setup`, `makercycle` deterministically inspects markers in the project root:
 - `go.mod` → Go (`go test -v -race ./...`, `go vet ./...`, and `golangci-lint run` if `.golangci.yml` or `.golangci.yaml` exists);
 - `Gemfile` with `gem 'rails'` → Ruby on Rails (`bundle exec rspec` if `spec/` directory exists, otherwise `bin/rails test`, plus `bundle exec rubocop`);
+- `composer.json` → PHP (`vendor/bin/phpunit` if `phpunit.xml` or `phpunit.xml.dist` exists, otherwise a `php -l` syntax check on changed PHP files; `vendor/bin/phpstan analyse --no-progress` if `phpstan.neon` or `phpstan.neon.dist` exists). Priority: Go, Rails, PHP, then Node.js;
 - `package.json` → Node.js or TypeScript + Node.js (if `tsconfig.json` exists or `typescript` is in dependencies/devDependencies; `npm run lint` if `lint` is defined in `scripts`).
 
 During `-setup`, the detected stack is shown and you are asked to confirm it before anything is written:
@@ -350,6 +351,100 @@ The guidelines come from `.makercycle/skills/humanizer/SKILL.md`, a pinned copy 
 ### Plan telemetry
 
 `runs.csv` gains four columns at the end: `PlanEffort`, `PlanTasks`, `PlanTasksOverLimit` and `SpecRounds` (PLAN to CHALLENGE rounds). The first eleven columns keep their names and positions, and an older `runs.csv` is upgraded automatically on the next run. `TELEMETRY.md` adds a `Telemetria do Plano` section after the run history, listing only the runs that recorded an effort level. Runs from `-setup` leave these columns empty.
+
+## Impact graph & legacy protection
+
+Big or legacy repositories hurt the PLANNER most: it maps the blast radius from memory, and the CRITIC only audits what the plan declared. This section adds three opt-in tools: an impact map built by an external code-graph CLI, a list of paths no stage may touch, and an A/B mode to measure whether the graph pays off. With none of them configured, prompts and banners are identical to before.
+
+### Impact map (`-graph`)
+
+`-graph` (or `MC_GRAPH_ENABLED=true`) generates `.makercycle/state/IMPACT.md` before the PLANNER runs. An explicit `-graph` or `-graph=false` wins over the environment. The map is only generated when the run starts at Stage 1.
+
+`makercycle` does not ship a graph engine. It calls any CLI that can answer an impact query with JSON:
+
+| Key | What it does |
+| :--- | :--- |
+| `MC_GRAPH_BIN` | The graph binary, looked up in your `PATH`. |
+| `MC_GRAPH_ARGS` | Arguments for one query, with `{{TARGET}}` replaced by the target. Default: `impact --json {{TARGET}}`. Without the placeholder, the target is appended at the end. |
+| `MC_GRAPH_INDEX_CMD` | Command that (re)builds the graph index, for example `codegraph index .`. Optional. |
+
+The parser accepts the usual JSON shapes: keys such as `callers`, `dependents`, `affected`, `tests` or `files`, at any depth, with plain paths or objects carrying `file`, `path` or `file_path`. A `:line` suffix is dropped, and test files always land under "Testes relacionados".
+
+How a run goes:
+
+1. The index is fresh when `.makercycle/state/GRAPH_INDEX_HEAD` holds the current `HEAD` and the working tree is clean. `.makercycle/` and the docs folder are ignored in that check. A stale index is rebuilt with `MC_GRAPH_INDEX_CMD`, and the stamp is rewritten afterwards. Without that command, the run aborts and tells you how to reindex and write the stamp (`git rev-parse HEAD > .makercycle/state/GRAPH_INDEX_HEAD`).
+2. `makercycle` picks 2 to 5 targets from the demand: existing file paths and symbols written between backticks, such as `` `Issue#visible?` ``. If it finds fewer than 2, a short PLANNER step writes `.makercycle/state/IMPACT_TARGETS.md` with its best guesses.
+3. It runs one query per target, 60 seconds in total.
+4. The PLANNER receives `@.makercycle/state/IMPACT.md` and uses it to fill `Arquivos:` and `## Impacto de Regressão`. The CRITIC returns `SPEC_STATUS: REVISION_REQUIRED` when the plan ignores a listed dependent with no test and no written justification.
+
+If the binary is not set or not in `PATH`, the directory is not a git repository, or every query fails, the run prints a warning and continues without `IMPACT.md`. A failure on just some targets is listed under "Avisos" in the file.
+
+`IMPACT.md` is just a structural hint. Static analysis cannot see reflection, metaprogramming (Ruby's `send`, `define_method`, `method_missing` and callbacks), dependency injection or templates (PHP views, events and dynamically loaded controllers). The file says so itself, and the stages are told to confirm critical dependents in the code and the tests.
+
+A Redmine (Rails) setup could look like this in `.makercycle/config/project.env`. `codegraph` stands in for whatever graph CLI you use:
+
+```env
+MC_GRAPH_ENABLED="true"
+MC_GRAPH_BIN="codegraph"
+MC_GRAPH_ARGS="impact --json {{TARGET}}"
+MC_GRAPH_INDEX_CMD="codegraph index ."
+MC_FORBIDDEN_PATHS="vendor/,db/schema.rb"
+```
+
+### Forbidden paths (`MC_FORBIDDEN_PATHS`)
+
+A comma-separated list of paths relative to the repository root. A trailing `/` marks a folder (`vendor/`). Without it, the entry matches that exact file or a folder with that name (`db/schema.rb`, `legacy/billing`). Matching is case-sensitive. Globs, absolute paths, `..` and the repository root are rejected, and the run stops before Stage 1.
+
+Every stage gets the rule:
+
+- For the PLANNER and CRITIC, the plan may not list or change those paths in `Arquivos:`. The CRITIC rejects the spec if it does.
+- The MAKER can read them, but must not create, edit or delete anything there.
+- In Stage 4A, `makercycle` itself compares the changed files (against `HEAD`, plus untracked ones) with the list. On a hit, it writes `FORBIDDEN_PATHS_TOUCHED: true` and the offending files to `VERIFY_REPORT.md` and sets `ALL_CHECKS_PASSED: false`.
+- The AUDITOR reports each touched file as a `HIGH` finding with `SEC_STATUS: VULNERABILITY_FOUND`.
+- The GATEKEEPER returns `DECISION: RETRY_EXECUTION`, or `DECISION: ESCALATE_PLANNER` when `ATTEMPT >= max_attempts`.
+
+No new verdict exists: a violation travels through the same decisions as any other failure. It works together with `-manual`, where the 4A result is part of what you review.
+
+### A/B experiment (`-ab-arm`)
+
+To compare setups on the same demand, for example the same plan effort with and without the graph, run each setup as an "arm":
+
+```bash
+makercycle -task "Fix the issue filter" -ab-arm A-high-sem-grafo -ab-expected app/models/issue.rb,app/models/query.rb
+MC_GRAPH_BIN=codegraph makercycle -task "Fix the issue filter" -graph -ab-arm B-high-codegraph -ab-expected app/models/issue.rb,app/models/query.rb
+```
+
+| Flag | What it does |
+| :--- | :--- |
+| `-ab-arm` | Arm name. Required, and it turns the recording on. Letters, digits, `.`, `_` and `-`, up to 64 characters. |
+| `-ab-dir` | Where records go. It must be **outside** the target repository so the experiment never pollutes the `git diff` being measured. Default: `~/.makercycle/experiments/<repo>/<YYYY-MM-DD>/`. |
+| `-ab-expected` | Comma-separated answer key: the files the change should really touch. Used for recall and precision of `IMPACT.md`. |
+
+Each run is saved once, at the end, whatever the outcome (approved, rejected, paused or aborted):
+
+```text
+<ab-dir>/
+├── SCORES.csv                 # one row per run, all arms
+├── RELATORIO.md               # comparison, rebuilt after every run
+└── <arm>/<run-id>/
+    ├── MANIFEST.json          # repo, HEAD, demand, answer key, arm, versions, models, effort
+    ├── git.diff
+    ├── IMPACT.md, PLAN.md, TEST_CASES.md, SPEC_REVIEW.md, DECISION.md
+    └── execucao.log
+```
+
+Artifacts are copied as read-only files and are never overwritten. An artifact that does not exist is listed in `missing_artifacts` in the manifest. `SCORES.csv` records tokens, duration, graph time, PLAN to CHALLENGE rounds, files changed outside the `Arquivos:` lists, forbidden paths touched and the final status. `RELATORIO.md` compares the arms against the first one in alphabetical order, so name your baseline `A-...`. It checks the PRD targets: recall of `IMPACT.md` of at least 80%, precision of at least 50%, graph queries under 60 seconds and tokens up to 1.5x the baseline.
+
+### PHP and OpenCart
+
+A `composer.json` in the project root is detected as PHP, after Go and Rails and before Node.js. If `phpunit.xml` or `phpunit.xml.dist` exists, the test command is `vendor/bin/phpunit`; if `phpstan.neon` or `phpstan.neon.dist` exists, lint is `vendor/bin/phpstan analyse --no-progress`. Without a PHPUnit suite, which is the usual case in OpenCart, the verification step runs `php -l` on every `.php` file changed against `HEAD` or not yet tracked, and removed files are skipped. The same setup written by hand:
+
+```env
+MC_STACK_NAME="PHP (OpenCart)"
+MC_TEST_CMD="{ git diff --name-only --diff-filter=d HEAD -- '*.php'; git ls-files --others --exclude-standard -- '*.php'; } | sort -u | xargs -r -n1 php -l"
+MC_TYPE_CMD=""
+MC_LINT_CMD=""
+```
 
 ## Output layout
 

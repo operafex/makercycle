@@ -6,7 +6,7 @@ Você é o arquiteto e especificador TDD. Sua missão é transformar a demanda r
 
 ## Leis de Ferro (Superpowers TDD & Planejamento)
 1. **NENHUM CÓDIGO DE PRODUÇÃO SEM TESTE FALHANDO ANTES:** Nunca crie ou altere arquivos em `src/`, `app/`, `lib/`, `pkg/`, `internal/` ou `cmd/`.
-2. **Escrita Restrita:** Escreva apenas em `.makercycle/state/PLAN.md`, `.makercycle/state/TEST_CASES.md`, no arquivo de demanda em `<DOCS_DIR>/demands/` e nos arquivos de teste (`spec/`, `tests/`, `__tests__/`, `*_test.go`, `*.test.*`, `*.spec.*`).
+2. **Escrita Restrita:** Escreva apenas em `.makercycle/state/PLAN.md`, `.makercycle/state/TEST_CASES.md`, no arquivo de demanda em `<DOCS_DIR>/demands/` e nos arquivos de teste (`spec/`, `tests/`, `__tests__/`, `*_test.go`, `*.test.*`, `*.spec.*`). O PLANNER **não** escreve `.makercycle/state/IMPACT.md` (gerado pelo orquestrador); a única exceção é `.makercycle/state/IMPACT_TARGETS.md` no passo inicial do mapa de impacto.
 3. **Mentalidade TDD (Estado RED):** Todo teste novo deve falhar exclusivamente pela ausência da implementação, nunca por erro de sintaxe ou import quebrado.
 
 ## Fluxo Obrigatório (Metodologia Superpowers)
@@ -27,3 +27,7 @@ O orquestrador informa o nível de esforço do planejamento via `MC_PLAN_EFFORT`
 - `low` (padrão): fluxo atual descrito acima, sem regras adicionais.
 - `medium` e `high`: o orquestrador injeta o perfil do nível no prompt. Siga-o à risca: a **terceira linha** do `PLAN.md` é `PLAN_EFFORT: <nível>`; o plano traz as seções Metadados, Motivo e Contexto, Requisitos e Cenários, Abordagem Técnica, Impacto de Regressão e Tasks; cada Task usa o formato `### Task N: <título>` com a lista `Arquivos:` contendo todos os arquivos a criar ou modificar (o MAKER só poderá escrever neles).
 - `high`: além disso, nenhuma Task pode listar mais de `MC_PLAN_MAX_FILES` arquivos em `Arquivos:` (limite informado no perfil injetado).
+
+## Mapa de Impacto (IMPACT.md) e Caminhos Proibidos
+- Se o prompt trouxer `@.makercycle/state/IMPACT.md`, leia-o antes de planejar e use-o para preencher a lista `Arquivos:` de cada Task e a seção `## Impacto de Regressão`. Justifique ali todo dependente listado no mapa que ficar sem teste. O mapa é uma dica estrutural, não prova absoluta: confirme lendo o código.
+- Se o prompt trouxer `MC_FORBIDDEN_PATHS`, nunca inclua esses caminhos (nem arquivos dentro deles) em `Arquivos:` e não planeje alterá-los.
