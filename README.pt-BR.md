@@ -489,6 +489,8 @@ As Etapas 1 e 2 rodam como um loop autônomo (veja [Loop autônomo de especifica
 go test -v -race ./... && go vet ./... && go build -o makercycle .
 ```
 
+O código é um único `package main` na raiz do repositório, e cada arquivo `*_test.go` fica ao lado do código que cobre. O Go exige isso: testes que usam símbolos não exportados precisam estar na mesma pasta do pacote, então não podem ir para uma pasta `tests/`. Arquivos como `*_wiring_test.go`, `cli_e2e_test.go` e `regression_contracts_test.go` verificam como as peças se encaixam, não um único arquivo de código. Arquivos temporários ficam fora do repositório (use `mktemp -d`).
+
 ## Licença
 
 Distribuído sob a **Apache License 2.0**. Veja `LICENSE`.

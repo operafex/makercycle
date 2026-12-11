@@ -489,6 +489,8 @@ Stages 1 and 2 run as an autonomous loop (see [Autonomous specification loop](#a
 go test -v -race ./... && go vet ./... && go build -o makercycle .
 ```
 
+The code is a single `package main` at the repository root, and each `*_test.go` file sits next to the code it covers. Go requires this: tests that touch unexported symbols must live in the same directory as the package, so they cannot move to a `tests/` folder. Files such as `*_wiring_test.go`, `cli_e2e_test.go` and `regression_contracts_test.go` check how pieces fit together, not a single source file. Keep temporary files outside the repository (use `mktemp -d`).
+
 ## License
 
 Distributed under the **Apache License 2.0**. See `LICENSE`.
