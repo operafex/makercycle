@@ -11,7 +11,7 @@
 .hermes/
 .openidea/
 .qwen
-skills
+skills/*
 !.makercycle/skills/
 
 # Binário compilado
@@ -24,3 +24,10 @@ makercycle
 .DS_Store
 
 xnotes.md
+
+# Saída local do Graphify (PRD 3)
+graphify-out/
+
+# Skill oficial do makercycle (PRD 4): versionada, apesar de skills/* e do padrão "makercycle" acima.
+# Fica por último: em .gitignore a última regra que casa vence.
+!skills/makercycle/

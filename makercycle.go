@@ -13,8 +13,10 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -97,6 +99,9 @@ func main() {
 	var refFlags stringList
 	flag.Var(&refFlags, "ref", "Arquivo de referência para enriquecer a demanda (repetível; caminho direto ou nome dentro de <DOCS_DIR>/references/)")
 	manualFlag := flag.Bool("manual", false, "Pausa ao fim de cada etapa para revisão humana: [Enter]/c continua, r refaz com feedback, s salva checkpoint, q aborta")
+	watchFlag := flag.Bool("watch", false, "Acompanha .makercycle/state/PROGRESS.json em tempo real (Go puro, sem LLM) até o fim da execução")
+	refineFlag := flag.Bool("refine", false, "Antes da Etapa 1: entrevista curta (até 3 perguntas) e gera <docs>/references/<slug>.md; combine com -task")
+	initSkillsFlag := flag.Bool("init-skills", false, "Com -init: provisiona a skill do makercycle em .claude/, .gemini/ e .agents/ mesmo sem as pastas existirem")
 	jsonMetrics := flag.Bool("json-metrics", true, "Extrai contagem exata de tokens via --output-format json quando suportado")
 
 	// Bindings desacoplados: troque via .makercycle/config/models.env ou flags CLI
@@ -133,6 +138,8 @@ func main() {
 	noUI := flag.Bool("no-ui", false, "Desliga a injeção da skill de UI nesta execução, ignorando o UI_SKILL do PLAN.md")
 
 	graphFlag := flag.Bool("graph", false, "Gera .makercycle/state/IMPACT.md via MC_GRAPH_BIN antes do PLANNER (opt-in; também MC_GRAPH_ENABLED=true)")
+	knowledgeGraphFlag := flag.Bool("knowledge-graph", false, "Gera .makercycle/state/KNOWLEDGE_IMPACT.md via MC_KNOWLEDGE_GRAPH_BIN (Graphify) antes do PLANNER (opt-in; também MC_KNOWLEDGE_GRAPH_ENABLED=true)")
+	graphifyAdapterFlag := flag.String("graphify-adapter", "", "Modo adaptador: executa graphify query <alvo> e imprime JSON para MC_KNOWLEDGE_GRAPH_BIN")
 	abDirFlag := flag.String("ab-dir", "", "Experimento A/B: pasta FORA do repositório para os registros (padrão com -ab-arm: ~/.makercycle/experiments/<repo>/<AAAA-MM-DD>/)")
 	abArmFlag := flag.String("ab-arm", "", "Experimento A/B: nome do braço (ex.: A-high-sem-grafo, B-high-codegraph); ativa o registro")
 	abExpectedFlag := flag.String("ab-expected", "", "Experimento A/B: arquivos gabarito separados por vírgula (recall/precisão do IMPACT.md)")
@@ -145,8 +152,33 @@ func main() {
 		return
 	}
 
+	// Modo adaptador do Graphify (PRD 3, G2): roda antes de logs, RESUME, .makercycle/ e autenticação.
+	if *graphifyAdapterFlag != "" {
+		if err := runGraphifyAdapter(context.Background(), *graphifyAdapterFlag, os.Getenv, execGraphRunner, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
+	// Monitor local (PRD 4, A3): Go puro, sem LLM e sem chave de API; roda antes de validar flags e de criar .makercycle/.
+	if *watchFlag {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		st, werr := runWatch(ctx, watchConfig{Path: progressPath, Out: os.Stdout, TTY: isTerminal(os.Stdout), Interval: time.Second, Now: time.Now})
+		stop()
+		if werr != nil && !errors.Is(werr, context.Canceled) {
+			fmt.Fprintln(os.Stderr, werr)
+			os.Exit(1)
+		}
+		os.Exit(watchExitCode(st))
+	}
+
 	setFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+
+	if *initSkillsFlag && !*initMode {
+		fatal("a flag -init-skills só pode ser usada junto com -init")
+	}
 
 	if *saveGlobal {
 		home, homeErr := os.UserHomeDir()
@@ -168,6 +200,9 @@ func main() {
 	}
 
 	if err := validateRunFlags(*taskFlag, *demandFlag, *resumeFlag, setFlags["stage"]); err != nil {
+		fatal("%v", err)
+	}
+	if err := validateRefineFlags(*refineFlag, *demandFlag, *resumeFlag, *stageFlag, setFlags["stage"]); err != nil {
 		fatal("%v", err)
 	}
 
@@ -197,6 +232,7 @@ func main() {
 			Agents:      []AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
 			Force:       *force,
 			ForceSkills: *forceSkills,
+			InitSkills:  *initSkillsFlag,
 			JSONMetrics: *jsonMetrics,
 			SetFlags:    setFlags,
 			Reader:      reader,
@@ -297,6 +333,37 @@ func main() {
 		}
 	}
 
+	// -refine (PRD 4, A4): entrevista curta, grava <docs>/references/<slug>.md e injeta como -ref.
+	if *refineFlag {
+		if task == "" {
+			fmt.Print("\nDescreva a ideia inicial para o -refine: ")
+			input, _ := reader.ReadString('\n')
+			task = strings.TrimSpace(input)
+		}
+		refiner := resolveRefineBinding(planner, os.Getenv)
+		printBanner("REFINAMENTO — -refine", fmt.Sprintf("Modelo: %s (%s) | até %d perguntas", refiner.Model, refiner.Bin, refineMaxQuestions))
+		res, rerr := runRefine(task, docsDir, refineDeps{
+			Run: func(p string) (string, TokenStats, error) {
+				start := time.Now()
+				r := runAgentStep(refiner, p, *jsonMetrics, authMode, omni)
+				recordEventTelemetry(runID, "S1R", refiner.Alias, r.Model, 1, r.Stats, time.Since(start).Seconds())
+				if r.Quota {
+					return r.Output, r.Stats, errors.New("limite de cota/tokens atingido")
+				}
+				return r.Output, r.Stats, r.Err
+			},
+			In: reader, Out: os.Stdout, Timeout: defaultPromptTimeout,
+			ContextPath: filepath.Join(docsDir, "PROJECT_CONTEXT.md"),
+		})
+		if rerr != nil {
+			fatal("%v", rerr)
+		}
+		if !res.Start {
+			finish(0)
+		}
+		refFlags = append(refFlags, res.RefName)
+	}
+
 	refs, refErr := resolveReferences(refFlags, docsDir)
 	if refErr != nil {
 		fatal("%v", refErr)
@@ -342,7 +409,19 @@ func main() {
 	}
 
 	var totalTokens TokenStats
-	tracker := newStageTracker(os.Stdout)
+	notifyEnabled, err := resolveNotifyEnabled(os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	progressLog := ""
+	if runLog != nil {
+		progressLog = runLog.Path
+	}
+	progress := newProgressReporter(progressConfig{Path: progressPath, Lines: progressLinesWriter(isTerminal(os.Stdout), os.Stderr),
+		Notify: newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached), Now: time.Now,
+		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
+	activeProgress = progress
+	tracker := newStageTrackerWithProgress(os.Stdout, progress)
 
 	if startStage <= 1 && shouldPromptDatabaseOnTask(currentDatabase(projectEnvPath, os.Getenv), task) {
 		if _, dbErr := chooseDatabase(reader, os.Stdout, projectEnvPath, stack.Name, task, defaultPromptTimeout); dbErr != nil {
@@ -376,6 +455,11 @@ func main() {
 		fatal("%v", err)
 	}
 	graphCfg := resolveGraphConfig(os.Getenv, graphEnabled)
+	knowledgeEnabled, err := resolveKnowledgeEnabled(setFlags["knowledge-graph"], *knowledgeGraphFlag, os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	knowledgeCfg := resolveKnowledgeConfig(os.Getenv, knowledgeEnabled)
 	forbiddenPaths, err := resolveForbiddenPaths(os.Getenv)
 	if err != nil {
 		fatal("%v", err)
@@ -436,6 +520,7 @@ func main() {
 		fmt.Println(msg)
 		logEvent("%s", msg)
 		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
+		progress.Finish(progressPaused, "CHECKPOINT")
 		finish(0)
 	}
 	handleManualAbort := func(stageCode string, attempt int) {
@@ -464,6 +549,7 @@ func main() {
 	// ETAPA 1 (PRÉ) — MAPA DE IMPACTO: IMPACT.md via CLI de grafo externa (opt-in, PRD 2 v2.1)
 	// =========================================================================
 	var impactOut impactOutcome
+	var knowledgeOut knowledgeOutcome
 	if startStage <= 1 {
 		clearImpactState(impactReportPath, impactTargetsPath)
 		if graphCfg.Enabled {
@@ -506,10 +592,41 @@ func main() {
 			}
 			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, TokenStats{}, impactOut.Duration.Seconds())
 		}
-	} else if graphCfg.Enabled {
-		fmt.Println("[AVISO] -graph só gera o IMPACT.md ao iniciar na Etapa 1; reaproveitando o existente, se houver")
+
+		// Grafo de conhecimento (PRD 3): independente do CodeGraph; qualquer falha vira [AVISO] e o ciclo segue.
+		clearKnowledgeState()
+		if knowledgeCfg.Enabled {
+			printBanner("ETAPA 1 (PRÉ): MAPA DE CONHECIMENTO — GRAFO DOCUMENTAL",
+				fmt.Sprintf("Binário: %s | Consulta: %s", knowledgeCfg.Bin, knowledgeCfg.Args))
+			logBase := ""
+			if runLog != nil {
+				logBase = filepath.Base(runLog.Path)
+			}
+			knowledgeOut = generateKnowledgeImpact(context.Background(), knowledgeCfg, task, impactOut.Report.Targets, docsDir, newKnowledgeDeps(docsDir, logBase))
+			for _, w := range knowledgeOut.Warnings {
+				fmt.Printf("[AVISO] %s\n", w)
+				logEvent("AVISO: %s", w)
+			}
+			if knowledgeOut.Status == impactGenerated {
+				if wErr := writeKnowledgeReport(knowledgeImpactPath, knowledgeOut.Report, docsDir); wErr != nil {
+					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledgeImpactPath, wErr)
+					logEvent("AVISO: falha ao gravar %s: %v", knowledgeImpactPath, wErr)
+				} else if content, rErr := readFile(knowledgeImpactPath); rErr == nil {
+					logBlock(knowledgeImpactPath, content)
+				}
+			}
+			recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, TokenStats{}, knowledgeOut.Duration.Seconds())
+		}
+	} else {
+		if graphCfg.Enabled {
+			fmt.Println("[AVISO] -graph só gera o IMPACT.md ao iniciar na Etapa 1; reaproveitando o existente, se houver")
+		}
+		if knowledgeCfg.Enabled {
+			fmt.Println("[AVISO] -knowledge-graph só gera o KNOWLEDGE_IMPACT.md ao iniciar na Etapa 1; reaproveitando o existente, se houver")
+		}
 	}
 	impactReady := impactAvailable(impactReportPath)
+	knowledgeReady := knowledgeAvailable(knowledgeImpactPath)
 
 	// Experimento A/B (PRD 2 v2.1, L8): os registros são gravados fora do repositório ao fim da execução.
 	if expCfg.Enabled {
@@ -518,6 +635,7 @@ func main() {
 		expRun := experimentRun{
 			RunID: runID, Demand: demandFile, Head: head, PlanEffort: string(planEffortLevel),
 			GraphEnabled: graphCfg.Enabled, GraphBin: graphCfg.Bin, GraphVersion: impactOut.Report.GraphVersion,
+			KnowledgeEnabled: knowledgeCfg.Enabled, KnowledgeBin: knowledgeCfg.Bin,
 			Version: GetVersion(), DocsDir: docsDir, StartedAt: runStart,
 			WorkspaceClean: dirtyErr == nil && !dirty,
 			Models: map[string]string{
@@ -532,7 +650,7 @@ func main() {
 			experimentHook = nil // finaliza uma vez só
 			res := experimentResult{
 				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
-				GraphDuration: impactOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
+				GraphDuration: impactOut.Duration, KnowledgeDuration: knowledgeOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
 			}
 			res.Changed, _ = gitChangedFiles()
 			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
@@ -543,6 +661,12 @@ func main() {
 				if impactContent, rErr := readFile(impactReportPath); rErr == nil {
 					res.ImpactAvailable = true
 					res.ImpactFiles = parseImpactFiles(impactContent)
+				}
+			}
+			if knowledgeAvailable(knowledgeImpactPath) {
+				if knowledgeContent, rErr := readFile(knowledgeImpactPath); rErr == nil {
+					res.KnowledgeAvailable = true
+					res.KnowledgeFiles = parseKnowledgeFiles(knowledgeContent)
 				}
 			}
 			logPath := ""
@@ -573,8 +697,9 @@ func main() {
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					printBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
-					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
+					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
+					progress.StageStart("S1", a)
 					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
@@ -598,8 +723,9 @@ func main() {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					printBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
+					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
+					progress.StageStart("S2", a)
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
 					recordEventTelemetry(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
@@ -678,6 +804,7 @@ func main() {
 				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
+				progress.StageStart("S3", attempt)
 				res = runAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
 				recordEventTelemetry(runID, "S3", maker.Alias, res.Model, attempt, res.Stats, time.Since(bStart).Seconds())
 				totalTokens.Add(res.Stats)
@@ -700,6 +827,8 @@ func main() {
 		// ETAPA 4A & 4B — VERIFY
 		if shouldRunStage(4, startStage, attempt, firstAttempt) {
 			var verifyDur time.Duration // só o tempo de execução (a espera do revisor humano não conta)
+
+			progress.StageStart("S4B", attempt)
 
 			// ETAPA 4A — VERIFY: CHECK: Verificação Determinística
 			action, err := reviewer.Review("E4A", func(string) bool {
@@ -796,6 +925,7 @@ func main() {
 			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
 
 			aStart := time.Now()
+			progress.StageStart("S5", attempt)
 			res := runAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
 			recordEventTelemetry(runID, "S5", gatekeeper.Alias, res.Model, attempt, res.Stats, time.Since(aStart).Seconds())
 			totalTokens.Add(res.Stats)
@@ -857,6 +987,7 @@ func main() {
 	recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido", planStats)
 	printBanner("CIRCUIT BREAKER ACIONADO",
 		fmt.Sprintf("Limite de %d tentativas atingido | Gasto Total: %s", *maxAttempts, totalTokens.Format()))
+	progress.Finish(progressError, "CIRCUIT_BREAKER_TRIPPED")
 	finish(1)
 }
 
@@ -1497,7 +1628,12 @@ func fatal(format string, args ...any) {
 }
 
 // finish registra o código de saída, informa o caminho do log e encerra o processo.
+//
+// Antes de sair, fecha o PROGRESS.json pelo código (finishActiveProgress). Por isso o tracker do ciclo
+// já não é o `tracker := newStageTracker(os.Stdout)` do SCAN (-init/-setup, sem progresso): em main()
+// ele nasce com newStageTrackerWithProgress e repassa cada etapa concluída ao reporter.
 func finish(code int) {
+	finishActiveProgress(code)
 	if runLog != nil {
 		logEvent("Código de saída final: %d", code)
 		fmt.Printf("\n[LOG] Registro completo salvo em: %s\n", runLog.Path)

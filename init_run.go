@@ -15,6 +15,7 @@ type initOptions struct {
 	Agents      []AgentBinding // scout, planner, critic, maker, auditor, gatekeeper
 	Force       bool
 	ForceSkills bool
+	InitSkills  bool // provisiona a skill do makercycle nas três ferramentas, mesmo sem as pastas
 	JSONMetrics bool
 	SetFlags    map[string]bool
 	Reader      *bufio.Reader
@@ -160,6 +161,22 @@ func runInit(opts initOptions) {
 	for _, r := range results {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
 		logEvent("[OK] %s (%s)", r.Path, r.Action)
+	}
+	skillResults, skillErr := provisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)
+	for _, r := range skillResults {
+		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
+		logEvent("[OK] %s (%s)", r.Path, r.Action)
+	}
+	switch {
+	case skillErr != nil:
+		fmt.Printf("  [FALHA] SKILL.md do makercycle: %v\n", skillErr)
+		logEvent("FALHA SKILL.md do makercycle: %v", skillErr)
+		code = 1
+	case len(skillResults) == 0:
+		// Forma curta equivalente: `npx skills add operafex/makercycle`. A dica usa -y para não pedir confirmação.
+		msg := "[INFO] Nenhuma pasta .claude/, .gemini/ ou .agents/ encontrada — skill do makercycle não provisionada. Use makercycle -init -init-skills ou npx -y skills add operafex/makercycle."
+		fmt.Println(msg)
+		logEvent("%s", msg)
 	}
 	if b, readErr := os.ReadFile(modelsEnvPath); readErr == nil {
 		if msg := modelsEnvKeyWarning(apiKeysInModelsEnv(string(b))); msg != "" {

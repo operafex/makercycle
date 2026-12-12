@@ -77,9 +77,10 @@ func writeGraphIndexStamp(path, head string) error {
 	return writeFileAtomic(path, []byte(head+"\n"), 0o644)
 }
 
-// gitDirtyArgs monta o `git status` que ignora .makercycle/ e o diretório de docs.
+// gitDirtyArgs monta o `git status` que ignora .makercycle/, o diretório de docs e qualquer .md: Markdown
+// pertence ao índice do Graphify (PRD 3, G1/G3) e não deve forçar a reindexação do CodeGraph.
 func gitDirtyArgs(docsDir string) []string {
-	return []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)" + docsDir}
+	return []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)" + docsDir, ":(exclude)*.md"}
 }
 
 func gitHeadCommit() (string, error) {
