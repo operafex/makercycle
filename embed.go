@@ -21,3 +21,9 @@ var embeddedModelsEnv []byte
 //
 //go:embed all:.makercycle/profiles
 var embeddedProfilesFS embed.FS
+
+// embeddedAssistantSkill é a skill oficial do makercycle para assistentes de código (PRD 4, A1).
+// Fonte única: skills/makercycle/SKILL.md (também usada por `npx skills add operafex/makercycle`).
+//
+//go:embed skills/makercycle/SKILL.md
+var embeddedAssistantSkill []byte

@@ -37,6 +37,8 @@ type experimentManifest struct {
 	Timestamp             string            `json:"timestamp"` // StartedAt RFC3339
 	WorkspaceCleanAtStart bool              `json:"workspace_clean_at_start"`
 	MissingArtifacts      []string          `json:"missing_artifacts"`
+	KnowledgeGraphEnabled bool              `json:"knowledge_graph_enabled"`
+	KnowledgeGraphBin     string            `json:"knowledge_graph_bin"`
 }
 
 func experimentRunDir(cfg experimentConfig, runID string) string {
@@ -46,12 +48,14 @@ func experimentRunDir(cfg experimentConfig, runID string) string {
 // experimentArtifacts mapeia o nome de destino para o arquivo de origem copiado ao final da execução.
 func experimentArtifacts(logPath string) map[string]string {
 	return map[string]string{
-		"IMPACT.md":      impactReportPath,
-		"PLAN.md":        planFilePath,
-		"TEST_CASES.md":  ".makercycle/state/TEST_CASES.md",
-		"SPEC_REVIEW.md": specReviewPath,
-		"DECISION.md":    ".makercycle/state/DECISION.md",
-		"execucao.log":   logPath,
+		"IMPACT.md":           impactReportPath,
+		"KNOWLEDGE_IMPACT.md": knowledgeImpactPath,
+		"RECENT_FAILURES.md":  recentFailuresPath,
+		"PLAN.md":             planFilePath,
+		"TEST_CASES.md":       ".makercycle/state/TEST_CASES.md",
+		"SPEC_REVIEW.md":      specReviewPath,
+		"DECISION.md":         ".makercycle/state/DECISION.md",
+		"execucao.log":        logPath,
 	}
 }
 
@@ -121,7 +125,7 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 		MakerCycleVersion: run.Version, GraphBin: run.GraphBin, GraphVersion: run.GraphVersion,
 		GraphEnabled: run.GraphEnabled, PlanEffort: run.PlanEffort, Models: models, RunID: run.RunID,
 		Timestamp: run.StartedAt.Format(time.RFC3339), WorkspaceCleanAtStart: run.WorkspaceClean,
-		MissingArtifacts: missing,
+		MissingArtifacts: missing, KnowledgeGraphEnabled: run.KnowledgeEnabled, KnowledgeGraphBin: run.KnowledgeBin,
 	}
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -132,6 +136,9 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 	}
 
 	scores := filepath.Join(cfg.Dir, experimentScoresFile)
+	if err := migrateCSVHeader(scores, experimentScoresHeader); err != nil {
+		return fmt.Errorf("gravando %s: %w", scores, err)
+	}
 	if err := appendCSVRecord(scores, experimentScoresHeader, experimentScoreRow(cfg, run, res)); err != nil {
 		return fmt.Errorf("gravando %s: %w", scores, err)
 	}
@@ -171,6 +178,7 @@ func columnValue(row []string, idx map[string]int, name string) (float64, bool) 
 type armStats struct {
 	runs, approved                             int
 	recall, precision, tokens, duration, graph []float64
+	docRecall, docPrecision                    []float64
 	outOfScope                                 float64
 	hasOutOfScope                              bool
 }
@@ -226,7 +234,8 @@ func buildExperimentReport(rows [][]string) string {
 			s.approved++
 		}
 		for name, dst := range map[string]*[]float64{"ImpactRecall": &s.recall, "ImpactPrecision": &s.precision,
-			"TotalTokens": &s.tokens, "DurationSeconds": &s.duration, "GraphSeconds": &s.graph} {
+			"TotalTokens": &s.tokens, "DurationSeconds": &s.duration, "GraphSeconds": &s.graph,
+			"KnowledgeRecall": &s.docRecall, "KnowledgePrecision": &s.docPrecision} {
 			if v, ok := columnValue(row, idx, name); ok {
 				*dst = append(*dst, v)
 			}
@@ -250,17 +259,18 @@ func buildExperimentReport(rows [][]string) string {
 	var b strings.Builder
 	b.WriteString("# Relatório do Experimento A/B\n\n")
 	fmt.Fprintf(&b, "Execuções: %d | Braços: %d | Linha de base: %s\n\n", valid, len(arms), baseline)
-	b.WriteString("| Braço | Execuções | Aprovadas | Recall médio | Precisão média | Tokens médios | Duração média (s) | Grafo médio (s) | Fora do escopo (total) |\n")
-	b.WriteString("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
+	b.WriteString("| Braço | Execuções | Aprovadas | Recall médio | Precisão média | Tokens médios | Duração média (s) | Grafo médio (s) | Fora do escopo (total) | Recall doc. médio | Precisão doc. média |\n")
+	b.WriteString("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
 	for _, a := range arms {
 		s := stats[a]
 		oos := "—"
 		if s.hasOutOfScope {
 			oos = strconv.FormatFloat(s.outOfScope, 'f', 0, 64)
 		}
-		fmt.Fprintf(&b, "| %s | %d | %d | %s | %s | %s | %s | %s | %s |\n", a, s.runs, s.approved,
+		fmt.Fprintf(&b, "| %s | %d | %d | %s | %s | %s | %s | %s | %s | %s | %s |\n", a, s.runs, s.approved,
 			fmtMean(s.recall, "%.2f"), fmtMean(s.precision, "%.2f"), fmtMean(s.tokens, "%.0f"),
-			fmtMean(s.duration, "%.1f"), fmtMean(s.graph, "%.1f"), oos)
+			fmtMean(s.duration, "%.1f"), fmtMean(s.graph, "%.1f"), oos,
+			fmtMean(s.docRecall, "%.2f"), fmtMean(s.docPrecision, "%.2f"))
 	}
 
 	b.WriteString("\n## Critérios de sucesso (PRD 2 v2.1)\n\n")

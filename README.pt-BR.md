@@ -446,6 +446,119 @@ MC_TYPE_CMD=""
 MC_LINT_CMD=""
 ```
 
+## Grafo de conhecimento (Graphify)
+
+O grafo de impacto lê código. Ele não sabe nada das decisões escritas em `docs/`, das regras dos READMEs nem dos erros que execuções anteriores já cometeram. Sem isso, o PLANNER pode repetir uma abordagem que falhou na semana passada ou contrariar uma decisão documentada. O grafo de conhecimento acrescenta um segundo mapa, separado e feito só de Markdown, também opcional.
+
+A divisão é estrita. O grafo de código (`MC_GRAPH_BIN`, por exemplo o CodeGraph) só enxerga código e SQL. O Graphify só enxerga Markdown: `docs/PROJECT_CONTEXT.md`, `docs/references/*.md`, `docs/demands/*.md`, os `README*.md` da raiz, `TELEMETRY.md` e `RECENT_FAILURES.md`. Nenhum recebe os arquivos do outro, e você liga cada um sem depender do outro.
+
+### Como ligar (`-knowledge-graph`)
+
+O `-knowledge-graph` (ou `MC_KNOWLEDGE_GRAPH_ENABLED=true`) gera `.makercycle/state/KNOWLEDGE_IMPACT.md` antes de o PLANNER rodar, logo depois do mapa de impacto quando você usa os dois. Um `-knowledge-graph` ou `-knowledge-graph=false` explícito vence o ambiente. Como o `IMPACT.md`, o arquivo só é gerado quando a execução começa na Etapa 1.
+
+| Chave | O que faz |
+| :--- | :--- |
+| `MC_KNOWLEDGE_GRAPH_ENABLED` | `true` ou `false`. Padrão: `false`. |
+| `MC_KNOWLEDGE_GRAPH_BIN` | O binário que responde a uma consulta em JSON, procurado no `PATH`. |
+| `MC_KNOWLEDGE_GRAPH_ARGS` | Argumentos de uma consulta, com `{{TARGET}}` trocado pelo alvo. Padrão: `{{TARGET}}`. |
+| `MC_KNOWLEDGE_GRAPH_INDEX_CMD` | Comando que (re)constrói o índice, por exemplo `graphify update .`. Opcional. |
+| `MC_GRAPHIFY_BIN` | Só para o adaptador abaixo: qual binário do Graphify ele executa. Padrão: `graphify`. |
+
+O Graphify imprime texto puro, não JSON, então o `makercycle` traz um adaptador pequeno. `makercycle -graphify-adapter <alvo>` executa `graphify query <alvo>` e imprime em JSON os documentos e as seções que encontrou. Aponte o grafo de conhecimento para ele:
+
+```env
+MC_KNOWLEDGE_GRAPH_ENABLED="true"
+MC_KNOWLEDGE_GRAPH_BIN="makercycle"
+MC_KNOWLEDGE_GRAPH_ARGS="-graphify-adapter {{TARGET}}"
+MC_KNOWLEDGE_GRAPH_INDEX_CMD="graphify update ."
+```
+
+O adaptador não precisa de chave de API e não cria nada em `.makercycle/`. Ele recusa alvo vazio ou que comece com `-`, e trata os códigos de saída do Graphify para "nenhum resultado" e "nome ambíguo" como resultado vazio.
+
+### O que acontece na execução
+
+1. O `makercycle` lê em `docs/logs/` as últimas 10 execuções que terminaram em nova tentativa ou rejeição e grava o resumo em `.makercycle/state/RECENT_FAILURES.md`, com um título `##` por execução. O Graphify ignora `.log` e `.csv`, então essa cópia em Markdown é o que permite indexar o histórico.
+2. Ele calcula o hash dos `.md` monitorados e compara com `.makercycle/state/KNOWLEDGE_INDEX_STAMP`. Se mudou, roda `MC_KNOWLEDGE_GRAPH_INDEX_CMD` e grava o carimbo novo. Editar código nunca muda esse carimbo, e editar só Markdown deixou de fazer o índice do grafo de código parecer obsoleto.
+3. Ele escolhe até 5 alvos na demanda: os trechos escritos entre crases e, depois, os alvos do mapa de impacto. Sem nenhum deles, o próprio texto da demanda vira a consulta.
+4. Ele faz uma consulta por alvo. De cada documento devolvido, lê do disco só a seção apontada pelo grafo: no máximo 4 KiB por seção e 16 KiB no total.
+5. O resultado vai para `.makercycle/state/KNOWLEDGE_IMPACT.md`, em três blocos: documentação e decisões relacionadas, demandas anteriores e alertas de falhas, e telemetria. O PLANNER recebe `@.makercycle/state/KNOWLEDGE_IMPACT.md` junto com o `IMPACT.md`. O CRITIC devolve `SPEC_STATUS: REVISION_REQUIRED` quando o plano contraria explicitamente uma decisão documentada ou repete uma falha listada em `RECENT_FAILURES.md`.
+
+Os trechos citados são dados, não ordens: o arquivo avisa isso no topo, e cada linha vai entre aspas de citação, então nada dentro dele se passa por título ou instrução.
+
+Nada aqui interrompe a execução. Binário ausente, reindexação que falha, resposta que não é JSON, consultas que falham todas ou nenhum documento no escopo geram um `[AVISO]`, e a execução segue sem o `KNOWLEDGE_IMPACT.md`. É o oposto do grafo de código, que aborta quando o índice está obsoleto e não dá para reconstruí-lo. Se o índice parecer obsoleto e `MC_KNOWLEDGE_GRAPH_INDEX_CMD` estiver vazio, o aviso diz qual chave configurar.
+
+### Mantendo o Graphify no escopo
+
+O Graphify respeita o `.gitignore`, o `.git/info/exclude` e um `.graphifyignore` na raiz do repositório. O `.graphifyignore` deste repositório tira código, SQL, contratos dos agentes, perfis, skills e o `CLAUDE.md`. Depois traz de volta as pastas que o `.gitignore` esconde mas que guardam histórico: `docs/`, `.makercycle/state/` e `.makercycle/telemetry/`.
+
+Use a forma de pasta, `!docs/`. O padrão `!docs/**` não funciona, porque o Graphify nunca entra numa pasta que o git ignora. Vale a última regra que casar, então os arquivos que são só estado transitório (`PLAN.md`, `IMPACT.md` e semelhantes) são excluídos de novo depois das negações.
+
+O Graphify grava o índice em `graphify-out/`, na raiz do repositório. Mantenha essa pasta no `.gitignore`: sem isso ela aparece como arquivos não rastreados e faz o índice do grafo de código parecer obsoleto.
+
+### Eventos e experimento A/B
+
+A etapa é registrada como um evento próprio, `S1K` (`KNOWLEDGE_GRAPH`), separado do `S1G` do grafo de código. Ela não gasta tokens.
+
+Com `-ab-arm`, o `SCORES.csv` ganha sete colunas no fim: `KnowledgeEnabled`, `KnowledgeFiles`, `ExpectedDocs`, `KnowledgeRelevant`, `KnowledgeRecall`, `KnowledgePrecision` e `KnowledgeSeconds`. O recall e a precisão documentais são medidos só contra os `.md` de `-ab-expected`, e o recall de código do `IMPACT.md` só contra o resto. Um `SCORES.csv` no formato anterior é atualizado no próprio arquivo na próxima vez que uma execução for registrada. `KNOWLEDGE_IMPACT.md` e `RECENT_FAILURES.md` são salvos com cada execução, e o `RELATORIO.md` ganha as colunas "Recall doc. médio" e "Precisão doc. média". Assim dá para comparar três braços: sem grafo, só grafo de código, e grafo de código mais Graphify.
+
+## Assistentes de IA e progresso em tempo real
+
+Assistentes de código (Claude Code, Gemini CLI, Codex, Antigravity) costumam chamar o `makercycle` com um pedido vago e sem `-ref`. Também gastam tokens lendo spinner ou fazendo *polling* de logs. Esta seção descreve o que evita os dois problemas.
+
+### Skill oficial
+
+O repositório traz uma skill para assistentes em `skills/makercycle/SKILL.md`. Ela vai embutida no binário, então sempre corresponde à versão instalada. Ela ensina o assistente a:
+
+- conferir `git status` e `.gitignore` antes de gastar tokens;
+- montar com você um arquivo de referência (`## Objetivo`, `## Escopo / Arquivos prováveis`, `## Fora de escopo`, `## Critérios de aceite`) e só então rodar `makercycle -task "..." -ref <slug>.md`;
+- escolher o `MC_PLAN_EFFORT` e as flags certas;
+- executar o ciclo numa única chamada síncrona, sem polling;
+- se recuperar de uma falha com base nos códigos de saída reais.
+
+Há duas formas de instalar:
+
+```bash
+npx skills add operafex/makercycle   # a partir do repositório
+makercycle -init                     # a partir do binário
+```
+
+O `makercycle -init` copia a skill para `.claude/skills/makercycle/SKILL.md`, `.gemini/skills/makercycle/SKILL.md` e `.agents/skills/makercycle/SKILL.md` em cada pasta de ferramenta que já existe, e substitui uma cópia desatualizada. Com `-init-skills`, as três cópias são criadas mesmo sem as pastas. Se nenhuma pasta de ferramenta existir, o `-init` mostra uma dica em vez de criá-las.
+
+### Progresso em tempo real
+
+Cada transição de etapa é gravada (de forma atômica) em `.makercycle/state/PROGRESS.json`. Campos: `run_id`, `demand`, `stage`, `stage_label`, `attempt`, `max_attempts`, `status` (`running`, `paused`, `done` ou `error`), `outcome`, `started_at`, `elapsed`, `tokens_in`, `tokens_out` e `log_file`.
+
+Quando o stdout não é um terminal (por exemplo, quando um assistente executa o comando), o `makercycle` também imprime uma linha curta por transição no **stderr**. Um ciclo inteiro fica abaixo de 100 tokens:
+
+```text
+[E1/5] PLAN iniciado...
+✓ E1 PLAN concluído em 02m14s | +42.1k tokens
+...
+✓ APPROVE_MERGE em 12m19s
+```
+
+Em um terminal nada muda: você continua vendo o spinner e o resumo de cada etapa.
+
+Para acompanhar uma execução, abra outro terminal e rode:
+
+```bash
+makercycle -watch
+```
+
+Ele lê o `PROGRESS.json` em Go puro (sem LLM e sem chave de API), redesenha um painel pequeno e termina quando a execução acaba: `0` para `done` ou `paused`, `1` para `error`. Se o arquivo ainda não existir, ele espera.
+
+Com `MC_NOTIFY="true"` (o padrão no `models.env`), o sistema também mostra uma notificação nativa ao fim de cada etapa e no desfecho. Usa `osascript` no macOS e `notify-send` no Linux. Se a ferramenta não estiver no `PATH`, nada acontece. Use `MC_NOTIFY="false"` para desligar.
+
+### Refinar uma ideia (`-refine`)
+
+```bash
+makercycle -refine -task "exportar o relatório em CSV"
+```
+
+Antes da Etapa 1, roda uma entrevista curta no terminal: até 3 perguntas, com 3 minutos para responder cada uma. O primeiro timeout ou fim da entrada encerra a entrevista, e o agente registra o que ficou sem resposta como premissa. O resultado vai para `<docs>/references/<slug>.md`, com as quatro seções acima, e o `makercycle` pergunta se deve iniciar o ciclo completo com esse arquivo como `-ref`. Se você disser que não, ele imprime o comando para rodar depois.
+
+O `-refine` não combina com `-demand`, `-resume` nem com `-stage` diferente de 1. Por padrão ele usa o modelo do PLANNER. Para usar um modelo mais barato, defina `MC_REFINE_MODEL` (por exemplo `haiku` com o `claude`) e, se precisar, `MC_REFINE_BIN` e `MC_REFINE_ARGS`. Cada chamada é registrada no `events.csv` como evento `S1R`.
+
 ## Estrutura gerada
 
 ```text
@@ -459,6 +572,7 @@ MC_LINT_CMD=""
 ├── agents/                # contratos dos agentes (00_SCOUT.md ... 05_GATEKEEPER.md)
 ├── config/                # models.env (versionado), project.env (versionado), secrets.env (ignorado pelo git)
 ├── state/                 # artefatos transitórios: PLAN, TEST_CASES, DECISION, ... (ignorado)
+│   └── PROGRESS.json      # estado em tempo real da execução (lido por makercycle -watch)
 └── telemetry/             # métricas em CSV (cabeçalho criado no primeiro uso, depois só append)
     ├── runs.csv           # uma linha por execução: tentativas, tokens in/out/total, status final
     ├── events.csv         # uma linha por etapa/agente: tokens, duração, tentativa (junta com runs.csv via RunID)

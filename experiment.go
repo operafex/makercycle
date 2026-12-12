@@ -15,7 +15,9 @@ import (
 
 var experimentScoresHeader = []string{"RunID", "Timestamp", "Repo", "Arm", "Demand", "HeadCommit", "PlanEffort",
 	"GraphEnabled", "ImpactFiles", "ExpectedFiles", "ImpactRecall", "ImpactPrecision", "TokensIn", "TokensOut",
-	"TotalTokens", "DurationSeconds", "GraphSeconds", "SpecRounds", "FilesOutOfScope", "ForbiddenTouched", "FinalStatus"}
+	"TotalTokens", "DurationSeconds", "GraphSeconds", "SpecRounds", "FilesOutOfScope", "ForbiddenTouched", "FinalStatus",
+	// PRD 3 v1.1 (G6): colunas documentais no fim, para que o cabeçalho do PRD 2 continue sendo prefixo.
+	"KnowledgeEnabled", "KnowledgeFiles", "ExpectedDocs", "KnowledgeRelevant", "KnowledgeRecall", "KnowledgePrecision", "KnowledgeSeconds"}
 
 // experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
 var experimentHook func(status string, tokens TokenStats, plan planTelemetry)
@@ -32,7 +34,8 @@ type experimentConfig struct {
 
 type experimentRun struct {
 	RunID, Demand, Head, PlanEffort, GraphBin, GraphVersion, Version, DocsDir string
-	GraphEnabled, WorkspaceClean                                              bool
+	KnowledgeBin                                                              string
+	GraphEnabled, WorkspaceClean, KnowledgeEnabled                            bool
 	Models                                                                    map[string]string // "PLANNER" → "bin/modelo"
 	StartedAt                                                                 time.Time
 }
@@ -44,6 +47,9 @@ type experimentResult struct {
 	Duration, GraphDuration         time.Duration
 	ImpactAvailable                 bool
 	ImpactFiles, Changed, Forbidden []string
+	KnowledgeAvailable              bool
+	KnowledgeFiles                  []string
+	KnowledgeDuration               time.Duration
 	Tasks                           []planTask
 	Diff                            string
 	FinishedAt                      time.Time
@@ -159,6 +165,19 @@ func isPathInside(p, root string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// splitExpectedFiles separa o gabarito em código e documentação (.md): o recall do CodeGraph só mede o código
+// e o do Graphify só mede a documentação.
+func splitExpectedFiles(expected []string) (code, docs []string) {
+	for _, f := range normalizeUniqueFiles(expected) {
+		if strings.EqualFold(filepath.Ext(f), ".md") {
+			docs = append(docs, f)
+		} else {
+			code = append(code, f)
+		}
+	}
+	return code, docs
+}
+
 func scoreImpact(impactFiles, expected []string) impactScore {
 	impact, want := normalizeUniqueFiles(impactFiles), normalizeUniqueFiles(expected)
 	inImpact := map[string]bool{}
@@ -222,9 +241,10 @@ outer:
 }
 
 func experimentScoreRow(cfg experimentConfig, run experimentRun, res experimentResult) []string {
+	codeExpected, docExpected := splitExpectedFiles(cfg.Expected)
 	impactFiles, recall, precision := "", "", ""
 	if res.ImpactAvailable {
-		s := scoreImpact(res.ImpactFiles, cfg.Expected)
+		s := scoreImpact(res.ImpactFiles, codeExpected)
 		impactFiles = strconv.Itoa(len(normalizeUniqueFiles(res.ImpactFiles)))
 		recall = formatRatio(s.Recall, s.HasRecall)
 		precision = formatRatio(s.Precision, s.HasPrecision)
@@ -232,6 +252,17 @@ func experimentScoreRow(cfg experimentConfig, run experimentRun, res experimentR
 	graphSeconds := ""
 	if run.GraphEnabled {
 		graphSeconds = fmt.Sprintf("%.1f", res.GraphDuration.Seconds())
+	}
+	knowledgeFiles, knowledgeRelevant, knowledgeRecall, knowledgePrecision, knowledgeSeconds := "", "", "", "", ""
+	if res.KnowledgeAvailable {
+		s := scoreImpact(res.KnowledgeFiles, docExpected)
+		knowledgeFiles = strconv.Itoa(len(normalizeUniqueFiles(res.KnowledgeFiles)))
+		knowledgeRelevant = strconv.Itoa(s.Hits)
+		knowledgeRecall = formatRatio(s.Recall, s.HasRecall)
+		knowledgePrecision = formatRatio(s.Precision, s.HasPrecision)
+	}
+	if run.KnowledgeEnabled {
+		knowledgeSeconds = fmt.Sprintf("%.1f", res.KnowledgeDuration.Seconds())
 	}
 	outOfScope := ""
 	if n, ok := countFilesOutOfScope(res.Changed, res.Tasks, []string{".makercycle/", run.DocsDir + "/"}); ok {
@@ -243,5 +274,7 @@ func experimentScoreRow(cfg experimentConfig, run experimentRun, res experimentR
 		strconv.Itoa(res.Tokens.Input), strconv.Itoa(res.Tokens.Output), strconv.Itoa(res.Tokens.Total),
 		fmt.Sprintf("%.1f", res.Duration.Seconds()), graphSeconds, strconv.Itoa(res.Plan.SpecRounds),
 		outOfScope, strconv.Itoa(len(forbiddenPathViolations(res.Changed, res.Forbidden))), res.Status,
+		strconv.FormatBool(run.KnowledgeEnabled), knowledgeFiles, strconv.Itoa(len(docExpected)), knowledgeRelevant,
+		knowledgeRecall, knowledgePrecision, knowledgeSeconds,
 	}
 }

@@ -114,9 +114,10 @@ func TestGraphIndexStampRoundTrip(t *testing.T) {
 	}
 }
 
-// IM-H3: argumentos do git status que ignoram .makercycle/ e o diretório de docs.
+// IM-H3: argumentos do git status que ignoram .makercycle/, o diretório de docs e (PRD 3, G3/critério 4)
+// os arquivos .md, que pertencem ao índice do Graphify e não ao do CodeGraph.
 func TestGitDirtyArgs(t *testing.T) {
-	want := []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)docs"}
+	want := []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)docs", ":(exclude)*.md"}
 	if got := gitDirtyArgs("docs"); !reflect.DeepEqual(got, want) {
 		t.Errorf("gitDirtyArgs = %q; want %q", got, want)
 	}

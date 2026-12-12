@@ -31,12 +31,18 @@ func formatStageSummary(stage string, d time.Duration, stageTokens, cumulative T
 
 // stageTracker acumula os tokens das etapas concluídas e imprime o resumo de cada uma.
 type stageTracker struct {
-	out   io.Writer
-	total TokenStats
+	out      io.Writer
+	total    TokenStats
+	progress *progressReporter // opcional (nil-safe): repassa cada etapa concluída ao PROGRESS.json
 }
 
 func newStageTracker(out io.Writer) *stageTracker {
 	return &stageTracker{out: out}
+}
+
+// newStageTrackerWithProgress é o newStageTracker que também repassa as conclusões ao reporter de progresso.
+func newStageTrackerWithProgress(out io.Writer, p *progressReporter) *stageTracker {
+	return &stageTracker{out: out, progress: p}
 }
 
 // Finish registra a etapa concluída, imprime (se houver writer), loga e devolve a linha de resumo.
@@ -47,6 +53,7 @@ func (s *stageTracker) Finish(stageID string, d time.Duration, stats TokenStats)
 		fmt.Fprintln(s.out, line)
 	}
 	logEvent("%s", line)
+	s.progress.StageDone(stageID, d, stats)
 	return line
 }
 

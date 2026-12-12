@@ -1,0 +1,47 @@
+# MakerCycle — escopo do Graphify (PRD 3 v1.1, G1): só Markdown documental e histórico.
+# O Graphify respeita .gitignore, .git/info/exclude e este arquivo; a última regra vence.
+# Reinclua pastas git-ignoradas com negação de pasta (!docs/); a forma !docs/** NÃO funciona.
+
+# Código-fonte, SQL e schemas ficam com o CodeGraph (MC_GRAPH_BIN)
+*.go
+*.rb
+*.php
+*.py
+*.ts
+*.tsx
+*.js
+*.jsx
+*.sql
+*.erb
+*.twig
+*.tpl
+*.sh
+*.ps1
+*.json
+*.yml
+*.yaml
+
+# Pastas e arquivos que não são documentação do projeto
+.makercycle/agents/
+.makercycle/profiles/
+.makercycle/skills/
+.makercycle/config/
+skills/
+graphify-out/
+CLAUDE.md
+
+# Reinclui o escopo documental ignorado pelo .gitignore
+!docs/
+!.makercycle/state/
+!.makercycle/telemetry/
+
+# Estado transitório que não é histórico (evita realimentar o próprio mapa)
+.makercycle/state/PLAN.md
+.makercycle/state/TEST_CASES.md
+.makercycle/state/SPEC_REVIEW.md
+.makercycle/state/VERIFY_REPORT.md
+.makercycle/state/SECURITY_REPORT.md
+.makercycle/state/DECISION.md
+.makercycle/state/IMPACT.md
+.makercycle/state/IMPACT_TARGETS.md
+.makercycle/state/KNOWLEDGE_IMPACT.md

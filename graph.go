@@ -271,7 +271,8 @@ func extractImpactTargets(text string, fileExists func(string) bool) []string {
 	add := func(t string) {
 		// Alvos que começam com "-" nunca entram: viram flag da CLI do grafo (argument injection),
 		// espelhando a proteção de parseImpactTargets.
-		if t != "" && !strings.HasPrefix(t, "-") && !seen[t] && len(out) < maxImpactTargets {
+		// Arquivos .md/.log/.csv pertencem ao Graphify (PRD 3, G1): o CodeGraph nunca os recebe.
+		if t != "" && !strings.HasPrefix(t, "-") && !isKnowledgeOnlyPath(t) && !seen[t] && len(out) < maxImpactTargets {
 			seen[t] = true
 			out = append(out, t)
 		}
@@ -317,7 +318,7 @@ func parseImpactTargets(content string) []string {
 		}
 		t := strings.TrimPrefix(strings.ReplaceAll(f[0], "`", ""), "./")
 		// Alvos vindos do LLM nunca podem virar flag da CLI do grafo (argument injection).
-		if t == "" || strings.HasPrefix(t, "-") || seen[t] {
+		if t == "" || strings.HasPrefix(t, "-") || isKnowledgeOnlyPath(t) || seen[t] {
 			continue
 		}
 		seen[t] = true

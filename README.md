@@ -446,6 +446,119 @@ MC_TYPE_CMD=""
 MC_LINT_CMD=""
 ```
 
+## Knowledge graph (Graphify)
+
+The impact graph reads code. It knows nothing about the decisions written in `docs/`, the rules in the READMEs, or the mistakes earlier runs already made. Without that, the PLANNER can repeat an approach that failed last week or contradict a documented decision. The knowledge graph adds a second, separate map built only from Markdown, and it is opt-in like the first one.
+
+The split is strict. The code graph (`MC_GRAPH_BIN`, for example CodeGraph) only ever sees code and SQL. Graphify only ever sees Markdown: `docs/PROJECT_CONTEXT.md`, `docs/references/*.md`, `docs/demands/*.md`, the root `README*.md`, `TELEMETRY.md` and `RECENT_FAILURES.md`. Neither one gets the other's files, and you can turn each on without the other.
+
+### Turning it on (`-knowledge-graph`)
+
+`-knowledge-graph` (or `MC_KNOWLEDGE_GRAPH_ENABLED=true`) generates `.makercycle/state/KNOWLEDGE_IMPACT.md` before the PLANNER runs, right after the impact map if you use both. An explicit `-knowledge-graph` or `-knowledge-graph=false` wins over the environment. Like `IMPACT.md`, the file is only generated when the run starts at Stage 1.
+
+| Key | What it does |
+| :--- | :--- |
+| `MC_KNOWLEDGE_GRAPH_ENABLED` | `true` or `false`. Default: `false`. |
+| `MC_KNOWLEDGE_GRAPH_BIN` | The binary that answers a query with JSON, looked up in your `PATH`. |
+| `MC_KNOWLEDGE_GRAPH_ARGS` | Arguments for one query, with `{{TARGET}}` replaced by the target. Default: `{{TARGET}}`. |
+| `MC_KNOWLEDGE_GRAPH_INDEX_CMD` | Command that (re)builds the index, for example `graphify update .`. Optional. |
+| `MC_GRAPHIFY_BIN` | Only for the adapter below: which Graphify binary it runs. Default: `graphify`. |
+
+Graphify prints plain text, not JSON, so `makercycle` ships a small adapter. `makercycle -graphify-adapter <target>` runs `graphify query <target>` and prints the documents and sections it found as JSON. Point the knowledge graph at it:
+
+```env
+MC_KNOWLEDGE_GRAPH_ENABLED="true"
+MC_KNOWLEDGE_GRAPH_BIN="makercycle"
+MC_KNOWLEDGE_GRAPH_ARGS="-graphify-adapter {{TARGET}}"
+MC_KNOWLEDGE_GRAPH_INDEX_CMD="graphify update ."
+```
+
+The adapter needs no API key and creates nothing in `.makercycle/`. It refuses an empty target or one that starts with `-`, and it treats Graphify's "no match" and "ambiguous name" exit codes as an empty result.
+
+### What a run does
+
+1. `makercycle` reads the last 10 runs that ended in a retry or a rejection from `docs/logs/` and writes them to `.makercycle/state/RECENT_FAILURES.md`, with one `##` title per run. Graphify skips `.log` and `.csv` files, so this Markdown copy is how the history gets indexed.
+2. It hashes the monitored `.md` files and compares the result with `.makercycle/state/KNOWLEDGE_INDEX_STAMP`. When they differ, it runs `MC_KNOWLEDGE_GRAPH_INDEX_CMD` and saves the new stamp. Editing code never changes this stamp, and editing only Markdown no longer makes the code graph's index look stale.
+3. It picks up to 5 targets from the demand: the snippets written between backticks, then the targets of the impact map. With none of those, the demand text itself becomes the query.
+4. It runs one query per target. For each document that comes back, it reads only the section named by the graph from disk: at most 4 KiB per section and 16 KiB in total.
+5. The result goes to `.makercycle/state/KNOWLEDGE_IMPACT.md`, in three blocks: related documentation and decisions, earlier demands and failure alerts, and telemetry. The PLANNER receives `@.makercycle/state/KNOWLEDGE_IMPACT.md` next to `IMPACT.md`. The CRITIC returns `SPEC_STATUS: REVISION_REQUIRED` when the plan explicitly contradicts a documented decision or repeats a failure listed in `RECENT_FAILURES.md`.
+
+The quoted passages are data, not orders: the file says so at the top, and every line is quoted, so nothing inside it can pass for a heading or an instruction.
+
+Nothing here can stop a run. A missing binary, a failed reindex, a reply that is not JSON, queries that all fail, or no document in scope each print a `[AVISO]` and the run goes on without `KNOWLEDGE_IMPACT.md`. This is the opposite of the code graph, which aborts when its index is stale and cannot be rebuilt. If the index looks stale and `MC_KNOWLEDGE_GRAPH_INDEX_CMD` is empty, the warning tells you which key to set.
+
+### Keeping Graphify in scope
+
+Graphify obeys `.gitignore`, `.git/info/exclude` and a `.graphifyignore` at the repository root. This repository's `.graphifyignore` drops code, SQL, agent contracts, profiles, skills and `CLAUDE.md`. Then it brings back the folders that `.gitignore` hides but that hold history: `docs/`, `.makercycle/state/` and `.makercycle/telemetry/`.
+
+Use the folder form, `!docs/`. The pattern `!docs/**` does not work, because Graphify never goes into a folder that git ignores. The last matching rule wins, so the files that are only scratch state (`PLAN.md`, `IMPACT.md` and the like) are excluded again after the negations.
+
+Graphify writes its index to `graphify-out/` at the repository root. Keep that folder in `.gitignore`: otherwise it shows up as untracked files and makes the code graph's index look stale.
+
+### Events and the A/B experiment
+
+The step is logged as its own event, `S1K` (`KNOWLEDGE_GRAPH`), separate from the code graph's `S1G`. It uses no tokens.
+
+With `-ab-arm`, `SCORES.csv` gains seven columns at the end: `KnowledgeEnabled`, `KnowledgeFiles`, `ExpectedDocs`, `KnowledgeRelevant`, `KnowledgeRecall`, `KnowledgePrecision` and `KnowledgeSeconds`. Documentation recall and precision are measured only against the `.md` files in `-ab-expected`, and the code recall of `IMPACT.md` only against the rest. An existing `SCORES.csv` from the earlier format is upgraded in place the next time a run is recorded. `KNOWLEDGE_IMPACT.md` and `RECENT_FAILURES.md` are saved with each run, and `RELATORIO.md` adds "Recall doc. médio" and "Precisão doc. média" columns. That lets you compare three arms: no graph, code graph only, and code graph plus Graphify.
+
+## AI assistants & live progress
+
+Code assistants (Claude Code, Gemini CLI, Codex, Antigravity) often start `makercycle` from a vague request and no `-ref`. They also tend to burn tokens reading spinners or polling logs. This section covers the pieces that prevent both.
+
+### Official skill
+
+The repository ships a skill for assistants at `skills/makercycle/SKILL.md`. It is embedded in the binary, so it always matches the version you installed. It teaches an assistant to:
+
+- check `git status` and `.gitignore` before spending tokens;
+- draft a reference file with you (`## Objetivo`, `## Escopo / Arquivos prováveis`, `## Fora de escopo`, `## Critérios de aceite`) and only then run `makercycle -task "..." -ref <slug>.md`;
+- pick `MC_PLAN_EFFORT` and the right flags;
+- run the cycle in a single synchronous call, with no polling;
+- recover from a failure using the real exit codes.
+
+Install it in one of two ways:
+
+```bash
+npx skills add operafex/makercycle   # from the repository
+makercycle -init                     # from the binary
+```
+
+`makercycle -init` copies the skill to `.claude/skills/makercycle/SKILL.md`, `.gemini/skills/makercycle/SKILL.md` and `.agents/skills/makercycle/SKILL.md` for each tool folder that already exists, and replaces an outdated copy. Add `-init-skills` to create all three even when the folders are missing. If no tool folder exists, `-init` prints a hint instead of creating them.
+
+### Live progress
+
+Every stage transition is written to `.makercycle/state/PROGRESS.json` (atomically). Fields: `run_id`, `demand`, `stage`, `stage_label`, `attempt`, `max_attempts`, `status` (`running`, `paused`, `done` or `error`), `outcome`, `started_at`, `elapsed`, `tokens_in`, `tokens_out` and `log_file`.
+
+When stdout is not a terminal (for example, when an assistant runs the command), `makercycle` also prints one short line per transition to **stderr**. A whole cycle stays under 100 tokens:
+
+```text
+[E1/5] PLAN iniciado...
+✓ E1 PLAN concluído em 02m14s | +42.1k tokens
+...
+✓ APPROVE_MERGE em 12m19s
+```
+
+In a terminal nothing changes: you keep the spinner and the per-stage summary.
+
+To follow a run yourself, open a second terminal and run:
+
+```bash
+makercycle -watch
+```
+
+It reads `PROGRESS.json` with plain Go (no LLM, no API key), redraws a small panel, and exits when the run ends: `0` for `done` or `paused`, `1` for `error`. If the file does not exist yet, it waits.
+
+`MC_NOTIFY="true"` (the default in `models.env`) also sends a native notification when each stage finishes and when the run ends. It uses `osascript` on macOS and `notify-send` on Linux. If the tool is not on your `PATH`, nothing happens. Set `MC_NOTIFY="false"` to turn it off.
+
+### Refine an idea (`-refine`)
+
+```bash
+makercycle -refine -task "export the report as CSV"
+```
+
+Before Stage 1, a short interview runs in the terminal: up to 3 questions, 3 minutes to answer each. The first timeout or end of input ends the interview, and the agent records unanswered points as assumptions. The result is saved to `<docs>/references/<slug>.md` with the four sections above, and you are asked whether to start the full cycle with that file as `-ref`. If you say no, the command to run later is printed.
+
+`-refine` cannot be combined with `-demand`, `-resume` or `-stage` other than 1. It uses the PLANNER's model by default. To use a cheaper one, set `MC_REFINE_MODEL` (for example `haiku` with `claude`), and optionally `MC_REFINE_BIN` and `MC_REFINE_ARGS`. Each call is recorded in `events.csv` as event `S1R`.
+
 ## Output layout
 
 ```text
@@ -459,6 +572,7 @@ MC_LINT_CMD=""
 ├── agents/                # agent contracts (00_SCOUT.md ... 05_GATEKEEPER.md)
 ├── config/                # models.env (versioned), project.env (versioned), secrets.env (git-ignored)
 ├── state/                 # transient artifacts: PLAN, TEST_CASES, DECISION, ... (git-ignored)
+│   └── PROGRESS.json      # live status of the run (read by makercycle -watch)
 └── telemetry/             # CSV metrics (header written on first use, then append-only)
     ├── runs.csv           # one row per run: attempts, tokens in/out/total, final status
     ├── events.csv         # one row per stage/agent execution: tokens, duration, attempt (joins runs.csv by RunID)
