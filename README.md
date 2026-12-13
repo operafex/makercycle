@@ -114,6 +114,14 @@ makercycle -setup
 
 Creates `<docs>/PROJECT_CONTEXT.md`, `<docs>/demands/INDEX.md`, `<docs>/demands/`, `<docs>/logs/` and `<docs>/references/`.
 
+**Guided graph setup.** After the stack (and the database, if asked), `-setup` asks one question: `[GRAFOS] Do you want to enable CodeGraph (code/SQL) and Graphify (documentation and history)? (Recommended) [S/n]`. Enter means yes. Each tool is handled on its own, so one failing does not block the other:
+
+- **CodeGraph** (impact graph): if `codegraph` is not on your `PATH` and `npm` is, it runs `npm install -g @colbymchenry/codegraph`, then `codegraph index .`. It writes `MC_GRAPH_ENABLED="true"`, `MC_GRAPH_BIN`, `MC_GRAPH_ARGS` and `MC_GRAPH_INDEX_CMD` to `.makercycle/config/project.env`.
+- **Graphify** (knowledge graph): if `graphify` is missing, it tries whichever of `uv tool install graphify`, `pipx install graphify` or `pip install --user graphify` you have, in that order, then runs `graphify update .`. It writes `MC_KNOWLEDGE_GRAPH_ENABLED="true"`, `MC_KNOWLEDGE_GRAPH_BIN`, `MC_KNOWLEDGE_GRAPH_ARGS` and `MC_KNOWLEDGE_GRAPH_INDEX_CMD`.
+- If a tool can't be installed, `-setup` warns you, writes `false` for its flag (only if the key isn't already set) and links to the manual install: https://github.com/colbymchenry/codegraph and https://github.com/Graphify-Labs/graphify. If only the first indexing fails, the tool stays enabled and is reindexed on every `-task`.
+- Answering `n` writes `MC_GRAPH_ENABLED="false"` and `MC_KNOWLEDGE_GRAPH_ENABLED="false"` (existing keys are kept) and installs nothing.
+- With no answer (non-interactive terminal or timeout), nothing is installed and nothing is written. Run `makercycle -setup` again to enable the graphs.
+
 ### Auto-Detected & Custom Stacks
 
 When running `-setup`, `makercycle` deterministically inspects markers in the project root:
@@ -381,7 +389,7 @@ If the binary is not set or not in `PATH`, the directory is not a git repository
 
 `IMPACT.md` is just a structural hint. Static analysis cannot see reflection, metaprogramming (Ruby's `send`, `define_method`, `method_missing` and callbacks), dependency injection or templates (PHP views, events and dynamically loaded controllers). The file says so itself, and the stages are told to confirm critical dependents in the code and the tests.
 
-A Redmine (Rails) setup could look like this in `.makercycle/config/project.env`. `codegraph` stands in for whatever graph CLI you use:
+A setup for a Rails project could look like this in `.makercycle/config/project.env`. `codegraph` stands in for whatever graph CLI you use:
 
 ```env
 MC_GRAPH_ENABLED="true"
@@ -435,12 +443,12 @@ Each run is saved once, at the end, whatever the outcome (approved, rejected, pa
 
 Artifacts are copied as read-only files and are never overwritten. An artifact that does not exist is listed in `missing_artifacts` in the manifest. `SCORES.csv` records tokens, duration, graph time, PLAN to CHALLENGE rounds, files changed outside the `Arquivos:` lists, forbidden paths touched and the final status. `RELATORIO.md` compares the arms against the first one in alphabetical order, so name your baseline `A-...`. It checks the PRD targets: recall of `IMPACT.md` of at least 80%, precision of at least 50%, graph queries under 60 seconds and tokens up to 1.5x the baseline.
 
-### PHP and OpenCart
+### Legacy PHP projects
 
-A `composer.json` in the project root is detected as PHP, after Go and Rails and before Node.js. If `phpunit.xml` or `phpunit.xml.dist` exists, the test command is `vendor/bin/phpunit`; if `phpstan.neon` or `phpstan.neon.dist` exists, lint is `vendor/bin/phpstan analyse --no-progress`. Without a PHPUnit suite, which is the usual case in OpenCart, the verification step runs `php -l` on every `.php` file changed against `HEAD` or not yet tracked, and removed files are skipped. The same setup written by hand:
+A `composer.json` in the project root is detected as PHP, after Go and Rails and before Node.js. If `phpunit.xml` or `phpunit.xml.dist` exists, the test command is `vendor/bin/phpunit`; if `phpstan.neon` or `phpstan.neon.dist` exists, lint is `vendor/bin/phpstan analyse --no-progress`. Without a PHPUnit suite, which is the usual case in legacy PHP projects, the verification step runs `php -l` on every `.php` file changed against `HEAD` or not yet tracked, and removed files are skipped. The same setup written by hand:
 
 ```env
-MC_STACK_NAME="PHP (OpenCart)"
+MC_STACK_NAME="PHP"
 MC_TEST_CMD="{ git diff --name-only --diff-filter=d HEAD -- '*.php'; git ls-files --others --exclude-standard -- '*.php'; } | sort -u | xargs -r -n1 php -l"
 MC_TYPE_CMD=""
 MC_LINT_CMD=""

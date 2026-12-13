@@ -78,6 +78,13 @@ func runProjectSetupWith(reader *bufio.Reader, scout AgentBinding, defaultDocs s
 		}
 	}
 
+	graphRes, graphErr := runGuidedGraphSetup(reader, os.Stdout, projectEnvPath, setupGraphDeps, defaultPromptTimeout)
+	if graphErr != nil {
+		fmt.Printf("[AVISO] Não foi possível salvar a configuração dos grafos: %v\n", graphErr)
+		logEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
+	}
+	logEvent("GRAFOS: resposta=%v aceite=%v codegraph=%v graphify=%v", graphRes.Answered, graphRes.Accepted, graphRes.CodeGraph, graphRes.Graphify)
+
 	scoutStart := now()
 	stats, scoutErr := runScout(scout, targetDocsDir, existingDocs, detectedName, jsonMetrics)
 	tel.RecordScout(stats, now().Sub(scoutStart).Seconds(), scoutErr)

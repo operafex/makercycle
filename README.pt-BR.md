@@ -114,6 +114,14 @@ makercycle -setup
 
 Cria `<docs>/PROJECT_CONTEXT.md`, `<docs>/demands/INDEX.md`, `<docs>/demands/`, `<docs>/logs/` e `<docs>/references/`.
 
+**Setup guiado de grafos.** Depois da stack (e do banco, se perguntado), o `-setup` faz uma pergunta: `[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]`. Enter significa sim. Cada ferramenta é tratada separadamente, então a falha de uma não trava a outra:
+
+- **CodeGraph** (grafo de impacto): se `codegraph` não está no `PATH` e `npm` está, roda `npm install -g @colbymchenry/codegraph` e depois `codegraph index .`. Grava `MC_GRAPH_ENABLED="true"`, `MC_GRAPH_BIN`, `MC_GRAPH_ARGS` e `MC_GRAPH_INDEX_CMD` em `.makercycle/config/project.env`.
+- **Graphify** (grafo de conhecimento): se `graphify` não existe, tenta o que você tiver entre `uv tool install graphify`, `pipx install graphify` e `pip install --user graphify`, nessa ordem, e então roda `graphify update .`. Grava `MC_KNOWLEDGE_GRAPH_ENABLED="true"`, `MC_KNOWLEDGE_GRAPH_BIN`, `MC_KNOWLEDGE_GRAPH_ARGS` e `MC_KNOWLEDGE_GRAPH_INDEX_CMD`.
+- Se uma ferramenta não puder ser instalada, o `-setup` avisa, grava `false` no flag dela (só se a chave ainda não existir) e indica a instalação manual: https://github.com/colbymchenry/codegraph e https://github.com/Graphify-Labs/graphify. Se só a primeira indexação falhar, a ferramenta continua habilitada e é reindexada a cada `-task`.
+- Responder `n` grava `MC_GRAPH_ENABLED="false"` e `MC_KNOWLEDGE_GRAPH_ENABLED="false"` (chaves já existentes são mantidas) e não instala nada.
+- Sem resposta (terminal não interativo ou timeout), nada é instalado nem gravado. Rode `makercycle -setup` de novo para habilitar os grafos.
+
 ### Detecção Automática e Personalização de Stack
 
 Durante o `-setup`, o `makercycle` inspeciona deterministicamente marcadores na raiz do projeto:
@@ -381,7 +389,7 @@ Se o binário não estiver configurado nem no `PATH`, se o diretório não for u
 
 O `IMPACT.md` serve apenas como dica estrutural. A análise estática não enxerga reflexão, metaprogramação (`send`, `define_method`, `method_missing` e callbacks do Ruby), injeção de dependência nem templates (views, eventos e controllers carregados dinamicamente no PHP). O próprio arquivo avisa isso, e as etapas são instruídas a confirmar dependentes críticos no código e nos testes.
 
-Uma configuração para o Redmine (Rails) poderia ficar assim em `.makercycle/config/project.env`. `codegraph` representa a CLI de grafo que você usar:
+Uma configuração para um projeto Rails poderia ficar assim em `.makercycle/config/project.env`. `codegraph` representa a CLI de grafo que você usar:
 
 ```env
 MC_GRAPH_ENABLED="true"
@@ -435,12 +443,12 @@ Cada execução é gravada uma vez, no fim, qualquer que seja o desfecho (aprova
 
 Os artefatos são copiados como arquivos somente leitura e nunca são sobrescritos. Um artefato que não existe aparece em `missing_artifacts` no manifesto. O `SCORES.csv` registra tokens, duração, tempo do grafo, rodadas PLAN ↔ CHALLENGE, arquivos alterados fora das listas `Arquivos:`, caminhos proibidos tocados e o status final. O `RELATORIO.md` compara os braços com o primeiro em ordem alfabética, então batize a linha de base como `A-...`. Ele confere as metas do PRD: recall do `IMPACT.md` de pelo menos 80%, precisão de pelo menos 50%, consultas ao grafo abaixo de 60 segundos e tokens até 1,5x a linha de base.
 
-### PHP e OpenCart
+### Projetos PHP legados
 
-Um `composer.json` na raiz do projeto é detectado como PHP, depois de Go e Rails e antes de Node.js. Se existir `phpunit.xml` ou `phpunit.xml.dist`, o comando de testes é `vendor/bin/phpunit`; se existir `phpstan.neon` ou `phpstan.neon.dist`, o lint é `vendor/bin/phpstan analyse --no-progress`. Sem suíte PHPUnit, o caso comum no OpenCart, a verificação roda `php -l` em cada arquivo `.php` alterado contra o `HEAD` ou ainda não rastreado, ignorando os removidos. A mesma configuração escrita à mão:
+Um `composer.json` na raiz do projeto é detectado como PHP, depois de Go e Rails e antes de Node.js. Se existir `phpunit.xml` ou `phpunit.xml.dist`, o comando de testes é `vendor/bin/phpunit`; se existir `phpstan.neon` ou `phpstan.neon.dist`, o lint é `vendor/bin/phpstan analyse --no-progress`. Sem suíte PHPUnit, o caso comum em projetos PHP legados, a verificação roda `php -l` em cada arquivo `.php` alterado contra o `HEAD` ou ainda não rastreado, ignorando os removidos. A mesma configuração escrita à mão:
 
 ```env
-MC_STACK_NAME="PHP (OpenCart)"
+MC_STACK_NAME="PHP"
 MC_TEST_CMD="{ git diff --name-only --diff-filter=d HEAD -- '*.php'; git ls-files --others --exclude-standard -- '*.php'; } | sort -u | xargs -r -n1 php -l"
 MC_TYPE_CMD=""
 MC_LINT_CMD=""
