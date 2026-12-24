@@ -98,20 +98,6 @@ func newWorktreeSession(cfg worktreeConfig, mainDir, docsDir string) (*worktreeS
 	}, nil
 }
 
-// resolveExistingSymlinks resolve os symlinks do ancestral existente mais próximo de p.
-func resolveExistingSymlinks(p string) string {
-	rest := ""
-	for cur := p; ; cur = filepath.Dir(cur) {
-		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(real, rest)
-		}
-		if filepath.Dir(cur) == cur {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-	}
-}
-
 func planWorktree(cfg worktreeConfig, mainDir, home, docsDir, runID string) (*worktreeSession, error) {
 	s, err := newWorktreeSession(cfg, mainDir, docsDir)
 	if err != nil {
@@ -135,7 +121,7 @@ func planWorktree(cfg worktreeConfig, mainDir, home, docsDir, runID string) (*wo
 		dir = filepath.Join(s.MainDir, dir)
 	}
 	dir = filepath.Clean(dir)
-	if isPathInside(resolveExistingSymlinks(dir), resolveExistingSymlinks(s.TopLevel)) {
+	if isPathInside(dir, s.TopLevel) {
 		return nil, fmt.Errorf("a pasta dos worktrees deve ficar fora do repositório: %s", dir)
 	}
 	s.Path = filepath.Join(dir, sanitizeRepoName(filepath.Base(s.TopLevel))+"-"+runID)
