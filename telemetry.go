@@ -111,6 +111,13 @@ func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, att
 	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planTelemetry{})
 }
 
+// experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
+var experimentHook func(status string, tokens TokenStats, plan planTelemetry)
+
+// telemetryPath resolve o caminho de um arquivo de telemetria. Por padrão é a identidade; numa execução isolada
+// em worktree o main o aponta para o repositório principal, para que a telemetria sobreviva ao worktree.
+var telemetryPath = func(p string) string { return p }
+
 // recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
 // (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
 func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string, plan planTelemetry) {
@@ -127,7 +134,7 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 		status, note,
 	}
 	record = append(record, plan.csvFields()...)
-	runsPath, eventsPath := activeWorktree.MainPath(runsCSVPath), activeWorktree.MainPath(eventsCSVPath)
+	runsPath, eventsPath := telemetryPath(runsCSVPath), telemetryPath(eventsCSVPath)
 	if err := migrateCSVHeader(runsPath, runsCSVHeader); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)
 		fmt.Println(msg)
@@ -139,7 +146,7 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 		logEvent("%s", msg)
 		return
 	}
-	refreshTelemetryMarkdown(os.Stdout, runsPath, eventsPath, activeWorktree.MainPath(telemetryMDPath))
+	refreshTelemetryMarkdown(os.Stdout, runsPath, eventsPath, telemetryPath(telemetryMDPath))
 }
 
 // recordEventTelemetry registra em .makercycle/telemetry/events.csv uma linha por etapa/agente executado.
@@ -150,7 +157,7 @@ func recordEventTelemetry(runID, stage, agent, model string, attempt int, tokens
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),
 		strconv.FormatFloat(duration, 'f', 3, 64),
 	}
-	eventsPath := activeWorktree.MainPath(eventsCSVPath)
+	eventsPath := telemetryPath(eventsCSVPath)
 	if err := appendCSVRecord(eventsPath, eventsCSVHeader, record); err != nil {
 		fmt.Printf("[AVISO] Falha ao gravar %s: %v\n", eventsPath, err)
 	}

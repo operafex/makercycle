@@ -288,26 +288,36 @@ func TestProgressLinesWriter(t *testing.T) {
 	}
 }
 
-// PG-H11: finish() fecha o PROGRESS.json pelo código de saída; sem reporter ativo é no-op.
-func TestFinishActiveProgress(t *testing.T) {
-	old := activeProgress
-	t.Cleanup(func() { activeProgress = old })
+// PG-H11: finish() roda os ganchos de encerramento na ordem de registro; o do progresso fecha o PROGRESS.json
+// pelo código de saída e um Finish explícito anterior (ex.: CHECKPOINT do -manual) prevalece.
+func TestExitHooksRunInOrderAndCloseProgress(t *testing.T) {
+	old := exitHooks
+	t.Cleanup(func() { exitHooks = old })
+	exitHooks = nil
 
-	activeProgress = nil
-	finishActiveProgress(0) // sem pânico
+	runExitHooks(0) // sem ganchos: sem pânico
 
 	clock, _ := testClock()
-	activeProgress = newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
-	activeProgress.StageStart("S5", 1)
-	finishActiveProgress(4)
-	if st := activeProgress.State(); st.Status != progressError || st.Outcome != "ESCALATE_PLANNER" {
+	var order []string
+	p := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
+	p.StageStart("S5", 1)
+	onExit(func(code int) { order = append(order, "antes") })
+	onExit(func(code int) { p.Finish(progressExitOutcome(code)) })
+	onExit(func(code int) { order = append(order, "depois") })
+	runExitHooks(4)
+	if strings.Join(order, ",") != "antes,depois" {
+		t.Errorf("ordem dos ganchos = %v; want antes,depois", order)
+	}
+	if st := p.State(); st.Status != progressError || st.Outcome != "ESCALATE_PLANNER" {
 		t.Errorf("estado = %s/%s; want error/ESCALATE_PLANNER", st.Status, st.Outcome)
 	}
-	// Um Finish explícito anterior (ex.: CHECKPOINT do -manual) prevalece sobre o finish(0).
-	activeProgress = newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
-	activeProgress.Finish(progressPaused, "CHECKPOINT")
-	finishActiveProgress(0)
-	if st := activeProgress.State(); st.Status != progressPaused || st.Outcome != "CHECKPOINT" {
+
+	exitHooks = nil
+	q := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
+	q.Finish(progressPaused, "CHECKPOINT")
+	onExit(func(code int) { q.Finish(progressExitOutcome(code)) })
+	runExitHooks(0)
+	if st := q.State(); st.Status != progressPaused || st.Outcome != "CHECKPOINT" {
 		t.Errorf("estado = %s/%s; want paused/CHECKPOINT", st.Status, st.Outcome)
 	}
 }

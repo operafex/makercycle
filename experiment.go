@@ -19,9 +19,6 @@ var experimentScoresHeader = []string{"RunID", "Timestamp", "Repo", "Arm", "Dema
 	// PRD 3 v1.1 (G6): colunas documentais no fim, para que o cabeçalho do PRD 2 continue sendo prefixo.
 	"KnowledgeEnabled", "KnowledgeFiles", "ExpectedDocs", "KnowledgeRelevant", "KnowledgeRecall", "KnowledgePrecision", "KnowledgeSeconds"}
 
-// experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
-var experimentHook func(status string, tokens TokenStats, plan planTelemetry)
-
 var experimentArmRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 type experimentConfig struct {
