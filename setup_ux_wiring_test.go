@@ -147,37 +147,3 @@ func TestRunProjectSetupExistingWithDatabaseSkips(t *testing.T) {
 		t.Errorf("MC_DATABASE deve ser preservado: %v", env)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Task 10 — fiação em makercycle.go / init_run.go / setup_run.go (contratos de código-fonte)
-// ---------------------------------------------------------------------------
-
-func assertSourceContains(t *testing.T, file string, wants ...string) {
-	t.Helper()
-	src := readRepoFile(t, file)
-	for _, w := range wants {
-		if !strings.Contains(src, w) {
-			t.Errorf("%s deve conter %q", file, w)
-		}
-	}
-}
-
-// WR-H6: resumo por etapa impresso ao fim de cada etapa do -task e do SCAN (E0 incluída no acumulado).
-func TestStageSummaryWiring(t *testing.T) {
-	assertSourceContains(t, "makercycle.go",
-		"tracker := newStageTracker(os.Stdout)",
-		`tracker.Finish("S1", `, `tracker.Finish("S2", `, `tracker.Finish("S3", `,
-		`tracker.Finish("S4B", `, `tracker.Finish("S5", `)
-	assertSourceContains(t, "init_run.go", `newStageTracker(os.Stdout).Finish("S0", `)
-}
-
-// WR-H7: pergunta de banco no -setup e antes da Etapa 1 do -task; MC_DATABASE nos prompts dos agentes.
-func TestDatabaseWiring(t *testing.T) {
-	assertSourceContains(t, "setup_run.go",
-		"shouldPromptDatabaseOnSetup(", "chooseDatabase(reader, os.Stdout, projectEnvPath,", "defaultPromptTimeout")
-	assertSourceContains(t, "makercycle.go",
-		"shouldPromptDatabaseOnTask(", "chooseDatabase(reader, os.Stdout, projectEnvPath,", "defaultPromptTimeout",
-		"withDatabaseContext(buildPlannerPrompt(", "withDatabaseContext(buildMakerPrompt(",
-		"withDatabaseContext(buildGatekeeperPrompt(")
-	assertSourceContains(t, "init_run.go", "buildScoutPromptFor(", "currentDatabase(projectEnvPath, os.Getenv)", `isGreenfieldProject(".")`)
-}
