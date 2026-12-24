@@ -166,6 +166,7 @@ func TestParseJSONUsageToleratesBraceNoise(t *testing.T) {
 		"P-R1a ruído antes":  "[warn] config {legacy} ignorada\n" + payload,
 		"P-R1b ruído depois": payload + "\n[info] done {ok}",
 		"P-R1c ambos":        "{x}\n" + payload + "\n{y}",
+
 		"P-R1d log JSON sem chaves conhecidas antes": `{"level":"warn","msg":"slow"}` + "\n" + payload,
 	}
 	want := TokenStats{Input: 10, Output: 5, Total: 15}

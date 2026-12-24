@@ -25,6 +25,9 @@ makercycle
 
 xnotes.md
 
+# Lock das skills de desenvolvimento instaladas localmente (npx skills add)
+skills-lock.json
+
 # Saída local do Graphify (PRD 3)
 graphify-out/
 
