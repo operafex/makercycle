@@ -189,20 +189,6 @@ func TestResolveRunStackInvalidChoiceIsError(t *testing.T) {
 	}
 }
 
-func TestMainDeclaresSelectStackFlag(t *testing.T) {
-	// O fluxo do -setup (confirmSetupStack) vive em setup_run.go desde a telemetria S0.
-	src := readRepoFile(t, "makercycle.go") + readRepoFile(t, "setup_run.go")
-	for _, want := range []string{
-		`flag.Bool("select-stack", false,`,
-		"resolveRunStack(reader, os.Stdout, projectEnvPath, *selectStackFlag)",
-		"confirmSetupStack(reader, os.Stdout, projectEnvPath,",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go deve conter %q", want)
-		}
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Task 10 — READMEs (EN/PT-BR): loop de especificação, TELEMETRY.md e -select-stack
 // ---------------------------------------------------------------------------

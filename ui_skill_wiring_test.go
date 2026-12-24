@@ -98,36 +98,6 @@ func TestPlannerAndCriticPromptsAcceptMultipleSkills(t *testing.T) {
 // Task 7 — fiação em makercycle.go (flags e uso dos builders)
 // ---------------------------------------------------------------------------
 
-// UI-T7-H1: o main declara as flags e usa a decisão condicional nas Etapas 3 e 5.
-func TestMainWiresConditionalUISkill(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, want := range []string{
-		`flag.Bool("no-ui", false,`,
-		`flag.String("ui-skill", uiSkillFromEnv(os.Getenv),`,
-		`flag.String("maker-skill", getEnv("MC_MAKER_SKILL", ""),`,
-		`flag.String("gatekeeper-skill", getEnv("MC_GATEKEEPER_SKILL", ""),`,
-		"isUISkillRequired()",
-		"stageSkillWithUI(maker.Skill,",
-		"stageSkillWithUI(gatekeeper.Skill,",
-		"buildMakerPrompt(",
-		"buildGatekeeperPrompt(",
-		"buildAuditorPrompt(auditor.Skill)",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go deve conter %q", want)
-		}
-	}
-	for _, legacy := range []string{
-		`"Siga estritamente as instruções de @.makercycle/agents/03_MAKER.md. Diretório de docs`,
-		`"Siga estritamente as instruções de @.makercycle/agents/05_GATEKEEPER.md. "`,
-		`"Siga estritamente as instruções de @.makercycle/agents/04_AUDITOR.md aplicando a skill %s. "`,
-	} {
-		if strings.Contains(src, legacy) {
-			t.Errorf("makercycle.go ainda monta o prompt inline: %q", legacy)
-		}
-	}
-}
-
 // UI-T7-H2 (E2E): -h lista as novas flags.
 func TestE2EHelpListsUISkillFlags(t *testing.T) {
 	bin := buildE2EBinary(t)

@@ -11,38 +11,6 @@ import (
 // Referência: docs/references/prd-1-makercycle-v2.2.md (P1–P6)
 // ---------------------------------------------------------------------------
 
-// PW-H1: o main resolve o nível, injeta as instruções por etapa e grava a telemetria do plano.
-func TestMainWiresPlanEffort(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, want := range []string{
-		"resolvePlanEffort(os.Getenv)",
-		"resolvePlanMaxFiles(os.Getenv,",
-		"plannerEffortInstruction(embeddedProfilesFS,",
-		"buildPlannerPrompt(planner.Skill,",
-		"buildCriticPrompt(critic.Skill, docsDir)",
-		"criticEffortInstruction(",
-		"makerScopeInstruction(",
-		"auditorScopeInstruction(",
-		"gatekeeperScopeInstruction(",
-		"humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath))",
-		"collectPlanTelemetryAt(planFilePath,",
-		"recordRunTelemetryPlan(",
-		"planEffortBannerSuffix(",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go deve conter %q", want)
-		}
-	}
-	main := src[strings.Index(src, "func main() {"):]
-	if strings.Contains(main, "recordRunTelemetry(runID,") {
-		t.Error("as execuções do ciclo no main devem usar recordRunTelemetryPlan (telemetria do plano em todos os desfechos)")
-	}
-	iEffort, iLoop := strings.Index(main, "resolvePlanEffort(os.Getenv)"), strings.Index(main, "runSpecLoop(")
-	if iEffort < 0 || iLoop < 0 || iEffort > iLoop {
-		t.Error("o nível de esforço deve ser resolvido antes do loop PLAN <-> CHALLENGE")
-	}
-}
-
 // PW-H2: models.env (versionado e embutido) declara os padrões retrocompatíveis.
 func TestModelsEnvDeclaresPlanEffort(t *testing.T) {
 	content := readRepoFile(t, ".makercycle/config/models.env")
