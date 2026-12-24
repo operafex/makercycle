@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -104,4 +105,22 @@ func runProjectSetupWith(reader *bufio.Reader, scout AgentBinding, defaultDocs s
 	bannerMsg += "\nDispare novas demandas com: makercycle -task \"...\""
 	printBanner("ETAPA 0 CONCLUÍDA", bannerMsg)
 	return out, nil
+}
+
+func runProjectSetup(reader *bufio.Reader, scout AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
+	var err error
+	if manual {
+		runner := manualScoutRunner(manualReviewer{Enabled: true, In: reader, Out: os.Stdout}, runScoutAgentWithFeedback)
+		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now)
+	} else {
+		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runScoutAgent, time.Now)
+	}
+	if err != nil {
+		if errors.Is(err, errManualAborted) {
+			fmt.Println("[MANUAL] Execução abortada pelo usuário (ABORTED).")
+			finish(exitManualAbort)
+			return
+		}
+		fatal("%v", err)
+	}
 }

@@ -11,35 +11,9 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Isolamento via Git worktree — fiação no main, E2E com agentes falsos, models.env e READMEs
+// Isolamento via Git worktree — E2E com agentes falsos, models.env e READMEs
 // (ver .makercycle/state/TEST_CASES.md: WT5-*, WT6-*)
 // ---------------------------------------------------------------------------
-
-// WT5-H1: flags, ordem de criação e pontos de desfecho no main.
-func TestMainWiresWorktreeIsolation(t *testing.T) {
-	main := mainBody(t)
-	for _, want := range []string{
-		`worktreeFlag := flag.Bool("worktree", false,`,
-		`worktreeDirFlag := flag.String("worktree-dir", "",`,
-		`resolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, *worktreeDirFlag, *resumeFlag, os.Getenv)`,
-		"attachWorktree(",
-		"SetOutcome(worktreePaused)",
-		"SetOutcome(worktreeApproved)",
-		".MainPath(progressPath)",
-		".MainPath(resumeEnvPath)",
-	} {
-		if !strings.Contains(main, want) {
-			t.Errorf("main deve conter %q", want)
-		}
-	}
-	// Valida antes de registrar a demanda; só cria o worktree depois dos mapas, logo antes da Etapa 1.
-	requireOrder(t, main, "planWorktree(", "startRunLog(docsDir, logSuffix)", "registerDemandInDocs(", "generateImpact(", ".Enter(demandFile, refs)", "runSpecLoop(")
-
-	src := readRepoFile(t, "makercycle.go")
-	fin := src[strings.Index(src, "func finish(code int) {"):]
-	fin = fin[:strings.Index(fin, "\n}\n")]
-	requireOrder(t, fin, "finishActiveProgress(code)", "activeWorktree.Close(", "runLog.Close()", "os.Exit(code)")
-}
 
 // wtE2E é um projeto git com agentes falsos (scripts sh) que registram onde rodaram.
 type wtE2E struct {

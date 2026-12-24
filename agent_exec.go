@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+)
+
+func agentLabel(a AgentBinding) string {
+	stage := a.Label
+	if a.Stage != "" {
+		stage = a.Label + ": " + a.Stage
+	}
+	return fmt.Sprintf("%s — %s | %s", stage, a.Alias, a.Model)
+}
+
+// runAgent executa o agente preservando a assinatura legada (utilizada no setup da Etapa 0 e testes legados).
+func runAgent(agent AgentBinding, prompt string, tryJSON bool) (TokenStats, error) {
+	mode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+	if err != nil {
+		mode = authModeAPIKey
+	}
+	res := runAgentStep(agent, prompt, tryJSON, mode, loadOmniRouteConfig(os.Getenv))
+	return res.Stats, res.Err
+}
+
+// runAgentStep executa uma etapa de agente com telemetria, fallback OmniRoute e registro limpo de logs.
+func runAgentStep(agent AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
+	runner := func(a AgentBinding, env []string, p string, tj bool) (TokenStats, string, error) {
+		label := agentLabel(a)
+		start := time.Now()
+		logBlock("PROMPT ENVIADO — "+label, p)
+		stats, text, err := runAgentCore(a, label, p, tj, env)
+		logBlock("RESPOSTA RECEBIDA — "+label, text)
+		logEvent("%s concluído em %s (erro: %v)", label, formatElapsed(time.Since(start)), err)
+		return stats, text, err
+	}
+	holdIfInterrupted()
+	res := runAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, yellowWriter(os.Stdout))
+	holdIfInterrupted()
+	return res
+}
+
+func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []string) (TokenStats, string, error) {
+	if env == nil {
+		// Nunca deixar o subprocesso herdar o ambiente cru: aplica a mesma montagem de autenticação.
+		env = agentEnvFromProcess()
+	}
+	baseArgs := []string{}
+	if strings.TrimSpace(agent.Model) != "" {
+		baseArgs = append(baseArgs, "--model", agent.Model)
+	}
+	baseArgs = append(baseArgs, strings.Fields(agent.Args)...)
+	baseArgs = append(baseArgs, "-p", prompt)
+
+	// A saída do agente é sempre capturada (nunca transmitida ao vivo) enquanto o spinner redesenha a linha;
+	// ela só é impressa depois que o spinner limpa a linha.
+	run := func(args []string) (out string, err error) {
+		withSpinner(label, func() { out, err = execCaptureEnv(agent.Bin, args, env) })
+		return out, err
+	}
+
+	if tryJSON {
+		jsonArgs := append(append([]string{}, baseArgs...), "--output-format", "json")
+		rawOut, err := run(jsonArgs)
+		if err == nil {
+			// Comando executou com sucesso: NUNCA reexecutar (evita trabalho duplicado e efeitos colaterais).
+			text, stats, hasUsage, ok := parseJSONUsage(rawOut)
+			if !ok || text == "" {
+				text = rawOut
+			}
+			fmt.Println(text)
+			if !ok || !hasUsage {
+				stats = extractOrEstimateTokens(prompt, text)
+			}
+			return stats, text, nil
+		}
+		if !isUnsupportedFlagError(rawOut) {
+			// Falha real do agente (não é incompatibilidade de flag): não reexecutar.
+			fmt.Print(rawOut)
+			return extractOrEstimateTokens(prompt, rawOut), rawOut, err
+		}
+		// Flag --output-format não suportada pelo binário: fallback único para modo texto.
+		logEvent("%s: --output-format não suportado; fallback único para modo texto", label)
+	}
+
+	rawOut, err := run(baseArgs)
+	fmt.Print(rawOut)
+	return extractOrEstimateTokens(prompt, rawOut), rawOut, err
+}
+
+var unsupportedFlagRe = regexp.MustCompile(`(?i)(unknown|unrecognized|invalid|unexpected)\s+(option|flag|argument)|flag provided but not defined|no such option`)
+
+func isUnsupportedFlagError(output string) bool {
+	return unsupportedFlagRe.MatchString(output)
+}
+
+// execCaptureEnv executa o comando capturando stdout+stderr (sem escrever no console), permitindo passar variáveis de ambiente customizadas.
+func execCaptureEnv(bin string, args, env []string) (string, error) {
+	cmd := exec.Command(bin, args...)
+	if env != nil {
+		cmd.Env = env
+	}
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	return buf.String(), err
+}
+
+// execCapture executa o comando capturando stdout+stderr (sem escrever no console).
+func execCapture(bin string, args []string) (string, error) {
+	return execCaptureEnv(bin, args, agentEnvFromProcess())
+}
+
+// agentEnvFromProcess monta o ambiente do subprocesso a partir de os.Environ() (já com models.env/project.env carregados)
+// usando o modo de autenticação configurado.
+func agentEnvFromProcess() []string {
+	mode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+	if err != nil {
+		mode = authModeAPIKey
+	}
+	return buildAgentEnv(os.Environ(), mode, loadOmniRouteConfig(os.Getenv), false)
+}
+
+func runShellCommand(command string) (string, error) {
+	cmd := exec.Command("sh", "-c", command)
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
+	err := cmd.Run()
+	return buf.String(), err
+}
