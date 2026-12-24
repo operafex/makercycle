@@ -275,21 +275,8 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Task 4 — makercycle.go delega o -setup ao fluxo com telemetria
-// ---------------------------------------------------------------------------
-
-func TestRunProjectSetupDelegatesToTelemetryAwareFlow(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	call := "runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runScoutAgent, time.Now)"
-	if !strings.Contains(src, call) {
-		t.Fatalf("runProjectSetup deve delegar para %s", call)
-	}
-	if strings.Contains(src, "runScoutAgent(scout, targetDocsDir") {
-		t.Errorf("makercycle.go não deve mais chamar runScoutAgent diretamente no -setup")
-	}
-}
-
+// Política de mensagens: as fontes não sugerem `go run` ao usuário (a delegação do -setup ao fluxo com
+// telemetria é testada por comportamento em cycle_env_test.go: TestSetupCommandRecordsS0Telemetry).
 func TestGoSourcesDoNotSuggestGoRunToUsers(t *testing.T) {
 	for _, file := range []string{"makercycle.go", "stack.go", "init.go", "init_run.go", "setup_run.go", "setup_telemetry.go"} {
 		c := readRepoFile(t, file)

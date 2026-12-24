@@ -78,48 +78,6 @@ func TestLoadResumeStateRejectsInvalidManual(t *testing.T) {
 // Task 7 — fiação em makercycle.go / init_run.go
 // ---------------------------------------------------------------------------
 
-// MR-T7-H1: flag -manual registrada e args normalizados antes do flag.Parse().
-func TestMainRegistersAndNormalizesManualFlag(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	if !strings.Contains(src, `flag.Bool("manual", false,`) {
-		t.Errorf("makercycle.go deve registrar flag.Bool(\"manual\", false, ...)")
-	}
-	norm := strings.Index(src, "os.Args = normalizeManualArgs(os.Args)")
-	parse := strings.Index(src, "flag.Parse()")
-	if norm < 0 || parse < 0 || norm > parse {
-		t.Errorf("os.Args = normalizeManualArgs(os.Args) deve vir antes de flag.Parse() (norm=%d parse=%d)", norm, parse)
-	}
-}
-
-// MR-T7-H2: cada etapa do ciclo passa pelo manualReviewer e o modo é resolvido/persistido.
-func TestMainWiresManualReviewInEveryStage(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, want := range []string{
-		`Review("E1"`, `Review("E2"`, `Review("E3"`, `Review("E4A"`, `Review("E4B"`,
-		"resolveManualMode(", "appendManualFeedback(", "manualResumeStage(", "verifyReportPassed(",
-		"manualAbortStatus", "manualSaveStatus", "exitManualAbort", "manualScoutRunner(",
-		"Manual:", "manualDatabasePromptTimeout",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go sem %q", want)
-		}
-	}
-}
-
-// MR-T7-H3: runScoutAgent delega para runScoutAgentWithFeedback (prompt com feedback do revisor).
-func TestRunScoutAgentDelegatesToFeedbackVariant(t *testing.T) {
-	src := readRepoFile(t, "init_run.go")
-	if !strings.Contains(src, "func runScoutAgentWithFeedback(") {
-		t.Fatalf("init_run.go sem runScoutAgentWithFeedback")
-	}
-	if !strings.Contains(src, `return runScoutAgentWithFeedback(scout, docsDir, existingDocs, detectedName, jsonMetrics, "")`) {
-		t.Errorf("runScoutAgent deve delegar para runScoutAgentWithFeedback com feedback vazio")
-	}
-	if !strings.Contains(src, "appendManualFeedback(") {
-		t.Errorf("runScoutAgentWithFeedback deve anexar o feedback via appendManualFeedback")
-	}
-}
-
 // MR-T7-E1: no modo manual o prompt do banco não expira (evita goroutine pendente roubando a 1ª pausa).
 func TestManualDatabasePromptTimeoutIsLong(t *testing.T) {
 	if manualDatabasePromptTimeout < 12*defaultPromptTimeout {

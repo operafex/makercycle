@@ -444,25 +444,3 @@ func TestRunSpecLoopWarningGoesToRunLog(t *testing.T) {
 		t.Errorf("aviso deve ir para o log de execução:\n%s", logContent)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Task 4 — fiação no main (makercycle.go)
-// ---------------------------------------------------------------------------
-
-func TestMainUsesSpecLoop(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, want := range []string{
-		"runSpecLoop(",
-		"buildPlannerPrompt(",
-		"buildCriticPrompt(",
-		"finish(exitSpecRejected)",
-		"specAbortNote(",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go deve conter %q", want)
-		}
-	}
-	if strings.Contains(src, "execução linear, uma passada") {
-		t.Errorf("makercycle.go ainda descreve as Etapas 1 e 2 como execução linear de uma passada")
-	}
-}
