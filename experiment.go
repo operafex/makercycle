@@ -145,17 +145,18 @@ func resolveExperimentConfig(abDir, abArm, abExpected, home, repoRoot string, no
 	return experimentConfig{Enabled: true, Dir: dir, Arm: abArm, Repo: repo, Expected: parseExpectedFiles(abExpected)}, nil
 }
 
-// isPathInside informa se p é igual a root ou está dentro dele (comparação léxica, sem seguir symlinks).
+// isPathInside informa se p é igual a root ou está dentro dele. Os dois caminhos são resolvidos pelos symlinks
+// antes da comparação (veja resolveExistingPath): vale onde o caminho realmente aponta, e não como foi escrito.
 func isPathInside(p, root string) bool {
-	ap, err := filepath.Abs(p)
+	rp, err := resolveExistingPath(p)
 	if err != nil {
 		return false
 	}
-	ar, err := filepath.Abs(root)
+	rr, err := resolveExistingPath(root)
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(filepath.Clean(ar), filepath.Clean(ap))
+	rel, err := filepath.Rel(rr, rp)
 	if err != nil {
 		return false
 	}
@@ -163,6 +164,29 @@ func isPathInside(p, root string) bool {
 		return true
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// resolveExistingPath devolve o caminho absoluto de p com os symlinks resolvidos. O trecho que ainda não existe
+// (como a pasta do experimento, criada só depois) é mantido como está, anexado ao ancestral existente mais próximo.
+func resolveExistingPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	abs = filepath.Clean(abs)
+	existing, rest := abs, ""
+	for {
+		resolved, err := filepath.EvalSymlinks(existing)
+		if err == nil {
+			return filepath.Join(resolved, rest), nil
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing { // chegou à raiz sem achar nada resolvível: usa o caminho léxico
+			return abs, nil
+		}
+		rest = filepath.Join(filepath.Base(existing), rest)
+		existing = parent
+	}
 }
 
 // splitExpectedFiles separa o gabarito em código e documentação (.md): o recall do CodeGraph só mede o código

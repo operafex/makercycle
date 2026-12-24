@@ -122,6 +122,57 @@ func TestIsPathInside(t *testing.T) {
 	}
 }
 
+// AB-H5b: symlinks não driblam a checagem: o que vale é onde o caminho realmente aponta, mesmo que a pasta
+// do experimento ainda não exista.
+func TestIsPathInsideFollowsSymlinks(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(base, "repo")
+	outside := filepath.Join(base, "outside")
+	for _, d := range []string{repo, outside} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// alias -> repo (fora do repositório, mas aponta para dentro dele)
+	alias := filepath.Join(outside, "alias")
+	if err := os.Symlink(repo, alias); err != nil {
+		t.Skipf("symlinks indisponíveis: %v", err)
+	}
+	// escape -> outside (dentro do repositório, mas aponta para fora dele)
+	escape := filepath.Join(repo, "escape")
+	if err := os.Symlink(outside, escape); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		p    string
+		want bool
+	}{
+		{"alias para o repo, pasta inexistente", filepath.Join(alias, "exp", "A"), true},
+		{"alias para o repo, o próprio repo", alias, true},
+		{"link dentro do repo apontando para fora", filepath.Join(escape, "exp"), false},
+		{"pasta inexistente fora do repo", filepath.Join(outside, "novo", "exp"), false},
+		{"pasta inexistente dentro do repo", filepath.Join(repo, "novo", "exp"), true},
+	}
+	for _, c := range cases {
+		if got := isPathInside(c.p, repo); got != c.want {
+			t.Errorf("%s: isPathInside(%q) = %v; want %v", c.name, c.p, got, c.want)
+		}
+	}
+	// A raiz também pode ser passada por um alias.
+	if !isPathInside(filepath.Join(repo, "exp"), alias) {
+		t.Error("raiz via alias: o caminho real dentro do repo deve contar como dentro")
+	}
+	// resolveExperimentConfig recusa o -ab-dir que chega ao repo por um alias.
+	if _, err := resolveExperimentConfig(filepath.Join(alias, "exp"), "A", "", base, repo, abNow); err == nil ||
+		!strings.Contains(err.Error(), "fora do repositório") {
+		t.Errorf("-ab-dir via alias do repo deve ser recusado: %v", err)
+	}
+}
+
 // AB-H6/AB-E2: recall e precisão do IMPACT.md contra o gabarito.
 func TestScoreImpact(t *testing.T) {
 	s := scoreImpact([]string{"a.rb", "./b.rb", "x.rb", "y.rb"}, []string{"a.rb", "b.rb", "c.rb", "d.rb", "e.rb"})
