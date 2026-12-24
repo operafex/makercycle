@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -14,17 +13,6 @@ import (
 // (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: PW-*)
 // Referência: docs/references/prd-4-assistant-skill-and-preflight.md (critérios 1 a 5)
 // ---------------------------------------------------------------------------
-
-func mainBody(t *testing.T) string {
-	t.Helper()
-	src := readRepoFile(t, "makercycle.go")
-	i := strings.Index(src, "func main() {")
-	j := strings.Index(src, "\nfunc runProjectSetup(")
-	if i < 0 || j < i {
-		t.Fatal("não foi possível isolar func main em makercycle.go")
-	}
-	return src[i:j]
-}
 
 func requireOrder(t *testing.T, src string, needles ...string) {
 	t.Helper()
@@ -41,96 +29,6 @@ func requireOrder(t *testing.T, src string, needles ...string) {
 		}
 		last = i
 	}
-}
-
-// PW-H1: flag -init-skills, validação antes da autenticação e repasse ao runInit.
-func TestMainWiresAssistantSkill(t *testing.T) {
-	main := mainBody(t)
-	for _, want := range []string{`initSkillsFlag := flag.Bool("init-skills", false,`, `*initSkillsFlag && !*initMode`, "-init-skills"} {
-		if !strings.Contains(main, want) {
-			t.Errorf("main deve conter %q", want)
-		}
-	}
-	if !regexp.MustCompile(`InitSkills:\s+\*initSkillsFlag,`).MatchString(main) {
-		t.Error("runInit deve receber InitSkills: *initSkillsFlag")
-	}
-	requireOrder(t, main, `*initSkillsFlag && !*initMode`, "runInit(initOptions{", "validateAuthConfig(")
-
-	initSrc := readRepoFile(t, "init_run.go")
-	if !regexp.MustCompile(`InitSkills\s+bool`).MatchString(initSrc) {
-		t.Error("initOptions deve ter o campo InitSkills bool")
-	}
-	requireOrder(t, initSrc, "provisionInitAssets(", `provisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)`, "initSkillsToInstall(")
-	if !strings.Contains(initSrc, "npx skills add operafex/makercycle") {
-		t.Error("o -init deve sugerir npx skills add operafex/makercycle quando nenhuma pasta de ferramenta existe")
-	}
-}
-
-// PW-H2: PROGRESS.json, linhas no stderr fora do TTY e notificações ligados ao ciclo.
-func TestMainWiresProgress(t *testing.T) {
-	main := mainBody(t)
-	for _, want := range []string{
-		"resolveNotifyEnabled(os.Getenv)",
-		"newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached)",
-		"newProgressReporter(progressConfig{",
-		"progressLinesWriter(isTerminal(os.Stdout), os.Stderr)",
-		"activeProgress = progress",
-		"newStageTrackerWithProgress(os.Stdout, progress)",
-		`progress.Finish(progressPaused, "CHECKPOINT")`,
-		`progress.Finish(progressError, "CIRCUIT_BREAKER_TRIPPED")`,
-	} {
-		if !strings.Contains(main, want) {
-			t.Errorf("main deve conter %q", want)
-		}
-	}
-	if strings.Contains(main, "tracker := newStageTracker(os.Stdout)") {
-		t.Error("o tracker do ciclo deve ser criado com newStageTrackerWithProgress")
-	}
-	requireOrder(t, main, `progress.StageStart("S1", a)`, "runAgentStep(planner, prompt,")
-	requireOrder(t, main, `progress.StageStart("S2", a)`, "runAgentStep(critic, prompt,")
-	requireOrder(t, main, `progress.StageStart("S3", attempt)`, "runAgentStep(maker, execPrompt,")
-	requireOrder(t, main, `progress.StageStart("S4B", attempt)`, "runDeterministicChecks(stack)")
-	requireOrder(t, main, `progress.StageStart("S5", attempt)`, "runAgentStep(gatekeeper, arbPrompt,")
-	requireOrder(t, main, "newProgressReporter(progressConfig{", "runSpecLoop(")
-
-	src := readRepoFile(t, "makercycle.go")
-	fin := src[strings.Index(src, "func finish(code int) {"):]
-	fin = fin[:strings.Index(fin, "\n}\n")]
-	if !strings.Contains(fin, "finishActiveProgress(code)") {
-		t.Error("finish(code) deve fechar o PROGRESS.json com finishActiveProgress(code)")
-	}
-	if !strings.Contains(readRepoFile(t, "stage_summary.go"), "progress.StageDone(") {
-		t.Error("stageTracker.Finish deve repassar a conclusão ao progressReporter")
-	}
-}
-
-// PW-H3: -watch roda antes da validação de flags/autenticação e de criar .makercycle/ (zero LLM, sem chave).
-func TestMainWiresWatch(t *testing.T) {
-	main := mainBody(t)
-	for _, want := range []string{`watchFlag := flag.Bool("watch", false,`, "runWatch(", "watchConfig{Path: progressPath", "watchExitCode("} {
-		if !strings.Contains(main, want) {
-			t.Errorf("main deve conter %q", want)
-		}
-	}
-	requireOrder(t, main, "flag.Parse()", "runWatch(", "validateRunFlags(", "ensureMakerCycleDirs()", "validateAuthConfig(")
-}
-
-// PW-H4: -refine roda depois da autenticação, grava a referência e a injeta como -ref antes do registro da demanda.
-func TestMainWiresRefine(t *testing.T) {
-	main := mainBody(t)
-	for _, want := range []string{
-		`refineFlag := flag.Bool("refine", false,`,
-		"validateRefineFlags(*refineFlag, *demandFlag, *resumeFlag, *stageFlag, setFlags[\"stage\"])",
-		"resolveRefineBinding(planner, os.Getenv)",
-		"runRefine(task, docsDir, refineDeps{",
-		`recordEventTelemetry(runID, "S1R", refiner.Alias,`,
-		"refFlags = append(refFlags, res.RefName)",
-	} {
-		if !strings.Contains(main, want) {
-			t.Errorf("main deve conter %q", want)
-		}
-	}
-	requireOrder(t, main, "validateRefineFlags(", "validateAuthConfig(", "runRefine(", "resolveReferences(refFlags, docsDir)", "registerDemandInDocs(")
 }
 
 // PW-H5: os dois READMEs documentam a skill, o progresso, -watch, MC_NOTIFY e -refine, na seção nova e na ordem certa.

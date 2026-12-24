@@ -154,17 +154,6 @@ func TestEmbeddedProfilesMatchRepo(t *testing.T) {
 	}
 }
 
-// PE-H6: embed.go declara a diretiva dos perfis (sem ocupar a flag -ref).
-func TestEmbedGoDeclaresProfiles(t *testing.T) {
-	src := readRepoFile(t, "embed.go")
-	if !strings.Contains(src, "//go:embed all:.makercycle/profiles\n") {
-		t.Error("embed.go deve conter //go:embed all:.makercycle/profiles")
-	}
-	if !strings.Contains(src, "var embeddedProfilesFS embed.FS") {
-		t.Error("embed.go deve declarar var embeddedProfilesFS embed.FS")
-	}
-}
-
 // PE-H7: medium e high trazem a estrutura OpenSpec (P4) e a lista Arquivos: (P2); só o high usa o placeholder do limite (P3).
 func TestEmbeddedProfilesContent(t *testing.T) {
 	read := func(n string) string {

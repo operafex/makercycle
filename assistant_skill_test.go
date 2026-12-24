@@ -52,9 +52,6 @@ func TestAssistantSkillFileFrontmatter(t *testing.T) {
 
 // AS-H2: o binário embute a skill byte a byte igual ao arquivo do repositório (critério 1).
 func TestEmbeddedAssistantSkillMatchesRepo(t *testing.T) {
-	if !strings.Contains(readRepoFile(t, "embed.go"), "//go:embed skills/makercycle/SKILL.md\n") {
-		t.Error("embed.go deve conter //go:embed skills/makercycle/SKILL.md")
-	}
 	if len(embeddedAssistantSkill) == 0 {
 		t.Fatal("embeddedAssistantSkill vazio")
 	}

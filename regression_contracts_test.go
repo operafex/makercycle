@@ -8,60 +8,10 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Tasks 3, 4 e 5: fiação do carregamento em camadas, contratos anti-regressão,
-// .gitignore/secrets.env do próprio repositório e READMEs.
+// Tasks 3, 4 e 5: contratos anti-regressão, .gitignore/secrets.env do próprio repositório e READMEs.
+// (o carregamento em camadas do env é testado por comportamento em cycle_env_test.go: WR-*)
 // (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: WR-*, AR-*, RH-*)
 // ---------------------------------------------------------------------------
-
-// WR-H1: o main carrega as três camadas (e não mais models.env/project.env isolados) e avisa sobre chaves no project.env.
-func TestMainWiresEnvLayers(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, s := range []string{
-		"loadEnvLayers(envLayerPaths)",
-		"projectEnvKeyWarning(apiKeysInModelsEnv(",
-	} {
-		if !strings.Contains(src, s) {
-			t.Errorf("makercycle.go deve conter %q", s)
-		}
-	}
-	for _, s := range []string{
-		`loadEnvFile(".makercycle/config/project.env")`,
-		"loadEnvFile(modelsEnvPath)",
-	} {
-		if strings.Contains(src, s) {
-			t.Errorf("makercycle.go não deve mais conter %q (substituído por loadEnvLayers)", s)
-		}
-	}
-	main := src[strings.Index(src, "func main() {"):]
-	iLoad := strings.Index(main, "loadEnvLayers(envLayerPaths)")
-	iFlag := strings.Index(main, "flag.Bool(")
-	if iLoad < 0 || iFlag < 0 || iLoad > iFlag {
-		t.Error("loadEnvLayers deve rodar no início do main, antes da declaração das flags")
-	}
-}
-
-// WR-H2: o -init herda o secrets.env da home e recarrega as camadas após o provisionamento.
-func TestInitWiresSecretsEnv(t *testing.T) {
-	src := readRepoFile(t, "init_run.go")
-	for _, s := range []string{
-		"globalSecretsEnvPath(home)",
-		"GlobalSecretsEnv:",
-		"loadEnvLayers(envLayerPaths)",
-	} {
-		if !strings.Contains(src, s) {
-			t.Errorf("init_run.go deve conter %q", s)
-		}
-	}
-	if strings.Contains(src, "loadEnvFile(modelsEnvPath)") {
-		t.Error("init_run.go deve usar loadEnvLayers(envLayerPaths) no lugar de loadEnvFile(modelsEnvPath)")
-	}
-	iProv := strings.Index(src, "provisionInitAssets(")
-	iLoad := strings.Index(src, "loadEnvLayers(envLayerPaths)")
-	iAuth := strings.Index(src, "else if authErr := initAuthError()")
-	if iProv < 0 || iLoad < iProv || iAuth < iLoad {
-		t.Error("ordem esperada em runInit: provisionInitAssets -> loadEnvLayers -> initAuthError")
-	}
-}
 
 // ---------------------------------------------------------------------------
 // Contratos anti-regressão (.makercycle/agents/*.md, embutidos no binário)

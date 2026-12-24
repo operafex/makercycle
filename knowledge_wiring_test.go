@@ -18,60 +18,6 @@ import (
 // Referência: docs/references/prd-3-dual-graph-architecture.md (G2, G4, G5, G6; critérios 1 a 5)
 // ---------------------------------------------------------------------------
 
-// KW-H1: flags, resolução na fronteira, geração antes do loop PLAN <-> CHALLENGE, S1K e prompts.
-func TestMainWiresKnowledgeGraph(t *testing.T) {
-	src := readRepoFile(t, "makercycle.go")
-	for _, want := range []string{
-		`knowledgeGraphFlag := flag.Bool("knowledge-graph", false,`,
-		`graphifyAdapterFlag := flag.String("graphify-adapter", "",`,
-		`resolveKnowledgeEnabled(setFlags["knowledge-graph"], *knowledgeGraphFlag, os.Getenv)`,
-		"resolveKnowledgeConfig(os.Getenv,",
-		"clearKnowledgeState()",
-		"generateKnowledgeImpact(",
-		"impactOut.Report.Targets",
-		"newKnowledgeDeps(docsDir,",
-		"writeKnowledgeReport(knowledgeImpactPath,",
-		"knowledgeAvailable(knowledgeImpactPath)",
-		`recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH",`,
-		`recordEventTelemetry(runID, "S1G", "GRAPH",`,
-		"runGraphifyAdapter(",
-		"*graphifyAdapterFlag",
-		"KnowledgeEnabled:",
-		"parseKnowledgeFiles(",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("makercycle.go deve conter %q", want)
-		}
-	}
-	main := src[strings.Index(src, "func main() {"):]
-	iAdapter := strings.Index(main, "runGraphifyAdapter(")
-	iAuth := strings.Index(main, "validateAuthConfig(")
-	if iAdapter < 0 || iAuth < 0 || iAdapter > iAuth {
-		t.Error("o modo -graphify-adapter roda antes da validação de autenticação (não precisa de chave)")
-	}
-	iImpact := strings.Index(main, "generateImpact(")
-	iKnowledge := strings.Index(main, "generateKnowledgeImpact(")
-	iLoop := strings.Index(main, "runSpecLoop(")
-	if iImpact < 0 || iKnowledge < 0 || iLoop < 0 || !(iImpact < iKnowledge && iKnowledge < iLoop) {
-		t.Errorf("ordem esperada: generateImpact < generateKnowledgeImpact < runSpecLoop (%d, %d, %d)", iImpact, iKnowledge, iLoop)
-	}
-	var plannerLine, criticLine string
-	for _, line := range strings.Split(main, "\n") {
-		if strings.Contains(line, "buildPlannerPrompt(planner.Skill") {
-			plannerLine = line
-		}
-		if strings.Contains(line, "buildCriticPrompt(critic.Skill") {
-			criticLine = line
-		}
-	}
-	if !strings.Contains(plannerLine, "impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)") {
-		t.Errorf("prompt do PLANNER deve receber IMPACT.md e KNOWLEDGE_IMPACT.md juntos: %s", strings.TrimSpace(plannerLine))
-	}
-	if !strings.Contains(criticLine, "criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)") {
-		t.Errorf("prompt do CRITIC deve receber a auditoria do mapa de conhecimento: %s", strings.TrimSpace(criticLine))
-	}
-}
-
 // KW-H2 (G2): project.env versionado declara as chaves do Graphify, opt-in e sem segredos.
 func TestRepoProjectEnvDeclaresKnowledgeGraphKeys(t *testing.T) {
 	content := readRepoFile(t, ".makercycle/config/project.env")

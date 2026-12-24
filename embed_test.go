@@ -19,20 +19,6 @@ func TestGoModModulePath(t *testing.T) {
 	}
 }
 
-// EM-H2: embed.go usa exatamente as diretivas da referência.
-func TestEmbedGoDirectives(t *testing.T) {
-	src := readRepoFile(t, "embed.go")
-	for _, d := range []string{
-		"//go:embed all:.makercycle/agents\n",
-		"//go:embed all:.makercycle/config/models.env\n",
-		"package main",
-	} {
-		if !strings.Contains(src, d) {
-			t.Errorf("embed.go sem %q", d)
-		}
-	}
-}
-
 // EM-H3: os seis contratos de agente estão embutidos, byte a byte iguais aos do repositório.
 func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 	entries, err := fs.ReadDir(embeddedAgentsFS, embeddedAgentsDir)
