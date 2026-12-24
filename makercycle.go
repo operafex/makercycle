@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 )
@@ -143,6 +145,9 @@ func main() {
 	abDirFlag := flag.String("ab-dir", "", "Experimento A/B: pasta FORA do repositório para os registros (padrão com -ab-arm: ~/.makercycle/experiments/<repo>/<AAAA-MM-DD>/)")
 	abArmFlag := flag.String("ab-arm", "", "Experimento A/B: nome do braço (ex.: A-high-sem-grafo, B-high-codegraph); ativa o registro")
 	abExpectedFlag := flag.String("ab-expected", "", "Experimento A/B: arquivos gabarito separados por vírgula (recall/precisão do IMPACT.md)")
+
+	worktreeFlag := flag.Bool("worktree", false, "Executa o ciclo num git worktree isolado, criado do HEAD (também MC_ISOLATE_WORKTREE=true)")
+	worktreeDirFlag := flag.String("worktree-dir", "", "Pasta-mãe dos worktrees, fora do repositório (padrão: ~/.makercycle/worktrees)")
 
 	os.Args = normalizeManualArgs(os.Args)
 	flag.Parse()
@@ -271,6 +276,16 @@ func main() {
 		docsDir = "docs"
 	}
 
+	wtCfg, err := resolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, *worktreeDirFlag, *resumeFlag, os.Getenv)
+	if err != nil {
+		fatal("%v", err)
+	}
+	var wt *worktreeSession // nil = sem isolamento
+	mainDir, err := os.Getwd()
+	if err != nil {
+		fatal("%v", err)
+	}
+
 	var (
 		startStage   int
 		firstAttempt = 1
@@ -299,6 +314,13 @@ func main() {
 		}
 		stack = resStack
 		manual = resolveManualMode(st.Manual, *manualFlag, setFlags["manual"])
+		if st.Worktree != "" {
+			if wt, err = attachWorktree(wtCfg, mainDir, docsDir, st); err != nil {
+				fatal("%v", err)
+			}
+		} else if wtCfg.Enabled {
+			fmt.Println("[AVISO] A execução pausada não usava worktree; a retomada segue sem isolamento.")
+		}
 	} else {
 		var stageErr error
 		startStage, stageErr = resolveStage(*stageFlag)
@@ -319,6 +341,17 @@ func main() {
 			fatal("%v", err)
 		}
 		stack = s
+
+		if wtCfg.Enabled {
+			// Valida antes de registrar a demanda; o worktree só é criado antes da Etapa 1.
+			home, _ := os.UserHomeDir()
+			if wt, err = planWorktree(wtCfg, mainDir, home, docsDir, runID); err != nil {
+				fatal("%v", err)
+			}
+			if dirty, dirtyErr := gitWorkspaceDirty(docsDir); dirtyErr == nil && dirty {
+				fmt.Println("[AVISO] Há alterações não commitadas: elas ficam fora do worktree, que é criado a partir do HEAD.")
+			}
+		}
 	}
 
 	if manual {
@@ -417,7 +450,7 @@ func main() {
 	if runLog != nil {
 		progressLog = runLog.Path
 	}
-	progress := newProgressReporter(progressConfig{Path: progressPath, Lines: progressLinesWriter(isTerminal(os.Stdout), os.Stderr),
+	progress := newProgressReporter(progressConfig{Path: wt.MainPath(progressPath), Lines: progressLinesWriter(isTerminal(os.Stdout), os.Stderr),
 		Notify: newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached), Now: time.Now,
 		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
 	activeProgress = progress
@@ -493,7 +526,9 @@ func main() {
 			Attempt: attempt,
 			Manual:  manual,
 		}
-		if err := writeResumeState(resumeEnvPath, st); err != nil {
+		st = activeWorktree.WithResume(st)
+		activeWorktree.SetOutcome(worktreePaused)
+		if err := writeResumeState(activeWorktree.MainPath(resumeEnvPath), st); err != nil {
 			fatal("Erro ao salvar estado de retomada: %v", err)
 		}
 		report := quotaInterruptionReport(st, stageLabel, formatResetETA(time.Now(), res.ResetIn, res.HasReset))
@@ -513,10 +548,13 @@ func main() {
 			fatal("%v", err)
 		}
 		st := ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true}
-		if err := writeResumeState(resumeEnvPath, st); err != nil {
+		st = activeWorktree.WithResume(st)
+		activeWorktree.SetOutcome(worktreePaused)
+		resumePath := activeWorktree.MainPath(resumeEnvPath)
+		if err := writeResumeState(resumePath, st); err != nil {
 			fatal("Erro ao salvar estado de retomada: %v", err)
 		}
-		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumeEnvPath, next)
+		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumePath, next)
 		fmt.Println(msg)
 		logEvent("%s", msg)
 		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
@@ -682,6 +720,25 @@ func main() {
 			fmt.Println(msg)
 			logEvent("%s", msg)
 		}
+	}
+
+	// Os mapas e o experimento A/B já foram preparados na main: daqui em diante os agentes rodam no worktree.
+	refs, err = wt.Enter(demandFile, refs)
+	if err != nil {
+		fatal("Falha ao preparar o worktree: %v", err)
+	}
+	if wt != nil {
+		activeWorktree = wt
+		msg := fmt.Sprintf("[WORKTREE] Execução isolada em %s", wt.WorkDir)
+		fmt.Println(msg)
+		logEvent("%s", msg)
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			<-signals
+			interrupted.Store(true)
+			finish(exitInterrupted)
+		}()
 	}
 
 	// =========================================================================
@@ -948,7 +1005,8 @@ func main() {
 
 			switch {
 			case strings.Contains(decisionContent, "DECISION: APPROVE_MERGE"):
-				clearResumeState(resumeEnvPath)
+				clearResumeState(activeWorktree.MainPath(resumeEnvPath))
+				activeWorktree.SetOutcome(worktreeApproved)
 				updateDemandStatus(demandFile, "APPROVED", attempt, totalTokens)
 				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados", planStats)
 				printBanner("MAKERCYCLE CONCLUÍDO — APPROVE_MERGE",
@@ -1154,6 +1212,7 @@ func runDeterministicChecks(stack StackConfig) bool {
 		logEvent("ETAPA 4A: executando %s: %s", c.label, c.cmd)
 		var output string
 		var err error
+		holdIfInterrupted()
 		t0 := time.Now()
 		withSpinner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK | %s", c.cmd), func() {
 			output, err = runShellCommand(c.cmd)
@@ -1205,7 +1264,10 @@ func runAgentStep(agent AgentBinding, prompt string, tryJSON bool, authMode stri
 		logEvent("%s concluído em %s (erro: %v)", label, formatElapsed(time.Since(start)), err)
 		return stats, text, err
 	}
-	return runAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, yellowWriter(os.Stdout))
+	holdIfInterrupted()
+	res := runAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, yellowWriter(os.Stdout))
+	holdIfInterrupted()
+	return res
 }
 
 func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []string) (TokenStats, string, error) {
@@ -1517,18 +1579,19 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 		status, note,
 	}
 	record = append(record, plan.csvFields()...)
-	if err := migrateCSVHeader(runsCSVPath, runsCSVHeader); err != nil {
-		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsCSVPath, err)
+	runsPath, eventsPath := activeWorktree.MainPath(runsCSVPath), activeWorktree.MainPath(eventsCSVPath)
+	if err := migrateCSVHeader(runsPath, runsCSVHeader); err != nil {
+		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)
 		fmt.Println(msg)
 		logEvent("%s", msg)
 	}
-	if err := appendCSVRecord(runsCSVPath, runsCSVHeader, record); err != nil {
-		msg := fmt.Sprintf("[AVISO] Falha ao gravar %s: %v", runsCSVPath, err)
+	if err := appendCSVRecord(runsPath, runsCSVHeader, record); err != nil {
+		msg := fmt.Sprintf("[AVISO] Falha ao gravar %s: %v", runsPath, err)
 		fmt.Println(msg)
 		logEvent("%s", msg)
 		return
 	}
-	refreshTelemetryMarkdown(os.Stdout, runsCSVPath, eventsCSVPath, telemetryMDPath)
+	refreshTelemetryMarkdown(os.Stdout, runsPath, eventsPath, activeWorktree.MainPath(telemetryMDPath))
 }
 
 // recordEventTelemetry registra em .makercycle/telemetry/events.csv uma linha por etapa/agente executado.
@@ -1539,8 +1602,9 @@ func recordEventTelemetry(runID, stage, agent, model string, attempt int, tokens
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),
 		strconv.FormatFloat(duration, 'f', 3, 64),
 	}
-	if err := appendCSVRecord(eventsCSVPath, eventsCSVHeader, record); err != nil {
-		fmt.Printf("[AVISO] Falha ao gravar %s: %v\n", eventsCSVPath, err)
+	eventsPath := activeWorktree.MainPath(eventsCSVPath)
+	if err := appendCSVRecord(eventsPath, eventsCSVHeader, record); err != nil {
+		fmt.Printf("[AVISO] Falha ao gravar %s: %v\n", eventsPath, err)
 	}
 }
 
@@ -1627,13 +1691,28 @@ func fatal(format string, args ...any) {
 	finish(1)
 }
 
+var (
+	finishMu    sync.Mutex
+	interrupted atomic.Bool // SIGINT/SIGTERM numa execução isolada
+)
+
+// holdIfInterrupted segura o fluxo principal enquanto o tratamento do sinal encerra o processo, para
+// que nenhum agente ou comando seja lançado na main depois que o worktree for fechado.
+func holdIfInterrupted() {
+	if interrupted.Load() {
+		select {}
+	}
+}
+
 // finish registra o código de saída, informa o caminho do log e encerra o processo.
 //
 // Antes de sair, fecha o PROGRESS.json pelo código (finishActiveProgress). Por isso o tracker do ciclo
 // já não é o `tracker := newStageTracker(os.Stdout)` do SCAN (-init/-setup, sem progresso): em main()
 // ele nasce com newStageTrackerWithProgress e repassa cada etapa concluída ao reporter.
 func finish(code int) {
+	finishMu.Lock() // nunca destravado: o sinal e o fluxo principal podem chegar juntos, e o processo termina aqui
 	finishActiveProgress(code)
+	activeWorktree.Close(os.Stdout)
 	if runLog != nil {
 		logEvent("Código de saída final: %d", code)
 		fmt.Printf("\n[LOG] Registro completo salvo em: %s\n", runLog.Path)

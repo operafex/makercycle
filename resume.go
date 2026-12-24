@@ -32,6 +32,9 @@ type ResumeState struct {
 	Stack   string
 	Attempt int
 	Manual  bool
+
+	Worktree     string // raiz do worktree isolado ("" = sem isolamento)
+	WorktreeBase string // árvore git do ponto de partida do worktree
 }
 
 // writeResumeState valida e salva o estado de retomada em RESUME.env.
@@ -50,12 +53,19 @@ func writeResumeState(path string, st ResumeState) error {
 		return fmt.Errorf("valor de stack contém caracteres inválidos")
 	}
 
+	if strings.ContainsAny(st.Worktree, "\n\r\"") || strings.ContainsAny(st.WorktreeBase, "\n\r\"") {
+		return fmt.Errorf("valor de worktree contém caracteres inválidos")
+	}
+
 	updates := map[string]string{
 		"MC_RESUME_STAGE":   strconv.Itoa(st.Stage),
 		"MC_RESUME_DEMAND":  st.Demand,
 		"MC_RESUME_STACK":   st.Stack,
 		"MC_RESUME_ATTEMPT": strconv.Itoa(st.Attempt),
 		"MC_RESUME_MANUAL":  strconv.FormatBool(st.Manual),
+		// Gravadas mesmo vazias: o merge do arquivo manteria o worktree de uma pausa anterior.
+		"MC_RESUME_WORKTREE":      st.Worktree,
+		"MC_RESUME_WORKTREE_BASE": st.WorktreeBase,
 	}
 	return writeProjectEnv(path, updates)
 }
@@ -104,6 +114,9 @@ func loadResumeState(path string) (ResumeState, error) {
 		Stack:   env["MC_RESUME_STACK"],
 		Attempt: attempt,
 		Manual:  manual,
+
+		Worktree:     env["MC_RESUME_WORKTREE"],
+		WorktreeBase: env["MC_RESUME_WORKTREE_BASE"],
 	}, nil
 }
 
@@ -149,6 +162,10 @@ func quotaInterruptionReport(st ResumeState, stageLabel, eta string) string {
 	} else {
 		cmd = fmt.Sprintf("./makercycle -stage %d", st.Stage)
 	}
+	if st.Worktree != "" {
+		// -stage/-demand rodaria fora do worktree e perderia o trabalho feito nele.
+		cmd = "Worktree mantido em: " + st.Worktree
+	}
 	return fmt.Sprintf("Etapa interrompida: %s\nTentativa atual: %d\nMotivo: bloqueio por limite de tokens/cota\nTempo para continuar: %s\n\nComandos prontos para continuar:\n  ./makercycle -resume\n  %s\n",
 		stageLabel, st.Attempt, eta, cmd)
 }
@@ -162,6 +179,46 @@ func validateRunFlags(task, demand string, resume, stageSet bool) error {
 		return errors.New("a flag -resume não pode ser combinada com -task, -demand ou -stage")
 	}
 	return nil
+}
+
+// parseWorktreeBool lê um booleano das chaves MC_*; vazio é falso.
+func parseWorktreeBool(key, raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off", "":
+		return false, nil
+	}
+	return false, fmt.Errorf("%s inválido: %q (use true ou false)", key, raw)
+}
+
+func resolveWorktreeConfig(flagSet, flagValue bool, dir string, resume bool, getenv func(string) string) (worktreeConfig, error) {
+	var cfg worktreeConfig
+	for _, k := range []struct {
+		key string
+		dst *bool
+	}{
+		{"MC_ISOLATE_WORKTREE", &cfg.Enabled},
+		{"MC_WORKTREE_KEEP_ON_FAILURE", &cfg.KeepOnFailure},
+		{"MC_WORKTREE_APPLY_ON_APPROVE", &cfg.ApplyOnApprove},
+	} {
+		v, err := parseWorktreeBool(k.key, getenv(k.key))
+		if err != nil {
+			return worktreeConfig{}, err
+		}
+		*k.dst = v
+	}
+	if flagSet {
+		cfg.Enabled = flagValue
+	}
+	cfg.Dir = strings.TrimSpace(dir)
+	if cfg.Dir != "" && resume {
+		return worktreeConfig{}, errors.New("-worktree-dir não pode ser usado com -resume: a retomada volta ao worktree salvo")
+	}
+	if cfg.Dir != "" && !cfg.Enabled {
+		return worktreeConfig{}, errors.New("-worktree-dir exige -worktree (ou MC_ISOLATE_WORKTREE=true)")
+	}
+	return cfg, nil
 }
 
 // resolveDemandFlag valida e normaliza o caminho do arquivo de demanda.
@@ -222,4 +279,54 @@ func demandTitle(path string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("título da demanda ausente em %s (esperado '# Demanda: ...')", path)
+}
+
+func attachWorktree(cfg worktreeConfig, mainDir, docsDir string, st ResumeState) (*worktreeSession, error) {
+	s, err := newWorktreeSession(cfg, mainDir, docsDir)
+	if err != nil {
+		return nil, fmt.Errorf("retomando o worktree %s: %w", st.Worktree, err)
+	}
+	wtInfo, err := os.Stat(st.Worktree)
+	if err != nil || !wtInfo.IsDir() {
+		return nil, fmt.Errorf("o worktree salvo não existe mais: %s", st.Worktree)
+	}
+	if topInfo, err := os.Stat(s.TopLevel); err == nil && os.SameFile(wtInfo, topInfo) {
+		return nil, fmt.Errorf("o worktree salvo é o próprio repositório principal: %s", st.Worktree)
+	}
+	list, err := worktreeGit(s.TopLevel, nil, nil, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, fmt.Errorf("retomando o worktree %s: %w", st.Worktree, err)
+	}
+	registered := false
+	for _, line := range strings.Split(string(list), "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok {
+			if fi, err := os.Stat(p); err == nil && os.SameFile(fi, wtInfo) {
+				registered = true
+			}
+		}
+	}
+	if !registered {
+		return nil, fmt.Errorf("a pasta salva não é um worktree deste repositório: %s", st.Worktree)
+	}
+	if st.WorktreeBase == "" {
+		return nil, fmt.Errorf("MC_RESUME_WORKTREE_BASE ausente para o worktree %s", st.Worktree)
+	}
+	s.Path, s.BaseTree = st.Worktree, st.WorktreeBase
+	s.WorkDir = filepath.Join(s.Path, filepath.FromSlash(s.prefix))
+	return s, nil
+}
+
+func (s *worktreeSession) WithResume(st ResumeState) ResumeState {
+	if s != nil {
+		st.Worktree, st.WorktreeBase = s.Path, s.BaseTree
+	}
+	return st
+}
+
+// clearOwnResume apaga o RESUME.env da main somente se ele apontar para este worktree.
+func (s *worktreeSession) clearOwnResume() {
+	p := s.MainPath(resumeEnvPath)
+	if content, err := readFile(p); err == nil && parseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
+		_ = clearResumeState(p)
+	}
 }
