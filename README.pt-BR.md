@@ -567,6 +567,42 @@ Antes da Etapa 1, roda uma entrevista curta no terminal: até 3 perguntas, com 3
 
 O `-refine` não combina com `-demand`, `-resume` nem com `-stage` diferente de 1. Por padrão ele usa o modelo do PLANNER. Para usar um modelo mais barato, defina `MC_REFINE_MODEL` (por exemplo `haiku` com o `claude`) e, se precisar, `MC_REFINE_BIN` e `MC_REFINE_ARGS`. Cada chamada é registrada no `events.csv` como evento `S1R`.
 
+## Execução isolada (Git worktree)
+
+Por padrão, os agentes editam o seu workspace. Com `-worktree`, o ciclo roda num Git worktree separado e destacado; assim, uma execução reprovada não deixa código pela metade misturado ao seu trabalho local.
+
+```bash
+makercycle -task "exportar o relatório em CSV" -worktree
+```
+
+| Flag ou chave | Efeito |
+| :--- | :--- |
+| `-worktree` / `MC_ISOLATE_WORKTREE` | Liga o isolamento. A flag tem prioridade sobre a chave. |
+| `-worktree-dir` | Diretório-pai dos worktrees. Precisa ficar fora do repositório. Padrão: `~/.makercycle/worktrees/`. |
+| `MC_WORKTREE_KEEP_ON_FAILURE` | `true` mantém o worktree depois de uma falha. Padrão: `false`. |
+| `MC_WORKTREE_APPLY_ON_APPROVE` | `true` aplica a entrega aprovada nos seus arquivos, sem commit e sem mexer no índice. Padrão: `false`. |
+
+O worktree é criado a partir do `HEAD`. Código não commitado fica de fora, e você é avisado quando houver algum. `.makercycle/` e a pasta de docs são copiados para lá, menos `secrets.env`, telemetria e logs. Log, telemetria e `PROGRESS.json` são gravados no seu repositório durante a execução. O arquivo da demanda e os demais arquivos de estado são copiados de volta no fim.
+
+| Desfecho | Worktree | Seu repositório |
+| :--- | :--- | :--- |
+| Aprovado, com aplicação | Removido | Entrega aplicada |
+| Aprovado, sem aplicação | Mantido | `.makercycle/state/WORKTREE.patch` salvo, com o comando para aplicar |
+| Aprovado, patch em conflito | Mantido | Nada aplicado, patch salvo, `[AVISO]`, código de saída `0` |
+| Aprovado sem mudança de código | Removido | Nada |
+| Reprovado, erro, abortado ou interrompido | Removido, ou mantido com `MC_WORKTREE_KEEP_ON_FAILURE` | Patch salvo se houver mudanças |
+| Pausa (cota ou checkpoint do `-manual`) | Mantido | `RESUME.env` aponta para ele |
+| Falha ao copiar arquivos ou salvar o patch | Mantido | `[AVISO]` com o caminho |
+
+O `WORKTREE.patch` é substituído ou removido quando a próxima execução isolada termina, então aplique ou copie antes disso. `makercycle -resume` volta ao worktree salvo, mesmo sem `-worktree`.
+
+Limitações: arquivos ignorados pelo Git, como `node_modules` ou `vendor/`, não existem no worktree, e o seu comando de testes pode precisar instalá-los. Um `kill -9` pode deixar um worktree órfão. Para limpar à mão:
+
+```bash
+git worktree list
+git worktree remove --force <caminho>
+```
+
 ## Estrutura gerada
 
 ```text
@@ -604,6 +640,7 @@ As Etapas 1 e 2 rodam como um loop autônomo (veja [Loop autônomo de especifica
 | `4` | `ESCALATE_PLANNER` |
 | `5` | Limite de cota ou tokens atingido (estado gravado em `RESUME.env`, retomável com `-resume`) |
 | `6` | Execução abortada pelo usuário com `[q]` no modo `-manual` (`ABORTED`) |
+| `130` | Execução isolada (`-worktree`) interrompida por Ctrl-C ou SIGTERM |
 
 ## Testes
 

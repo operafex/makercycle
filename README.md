@@ -567,6 +567,42 @@ Before Stage 1, a short interview runs in the terminal: up to 3 questions, 3 min
 
 `-refine` cannot be combined with `-demand`, `-resume` or `-stage` other than 1. It uses the PLANNER's model by default. To use a cheaper one, set `MC_REFINE_MODEL` (for example `haiku` with `claude`), and optionally `MC_REFINE_BIN` and `MC_REFINE_ARGS`. Each call is recorded in `events.csv` as event `S1R`.
 
+## Isolated runs (Git worktree)
+
+By default the agents edit your workspace. With `-worktree`, the cycle runs in a separate, detached Git worktree, so a rejected run never leaves half-written code mixed with your local work.
+
+```bash
+makercycle -task "export the report as CSV" -worktree
+```
+
+| Flag or key | Effect |
+| :--- | :--- |
+| `-worktree` / `MC_ISOLATE_WORKTREE` | Turns isolation on. The flag wins over the key. |
+| `-worktree-dir` | Parent folder for worktrees. It must be outside the repository. Default: `~/.makercycle/worktrees/`. |
+| `MC_WORKTREE_KEEP_ON_FAILURE` | `true` keeps the worktree after a failed run. Default: `false`. |
+| `MC_WORKTREE_APPLY_ON_APPROVE` | `true` applies an approved change to your files, without committing or staging. Default: `false`. |
+
+The worktree starts from `HEAD`. Uncommitted code stays out of it, and you get a warning when there is any. `.makercycle/` and the docs folder are copied in, except `secrets.env`, telemetry and logs. Log, telemetry and `PROGRESS.json` are written to your repository while the run goes on. The demand file and the other state files are copied back at the end.
+
+| Outcome | Worktree | Your repository |
+| :--- | :--- | :--- |
+| Approved, apply on | Removed | Change applied |
+| Approved, apply off | Kept | `.makercycle/state/WORKTREE.patch` saved, with the command to apply it |
+| Approved, patch conflicts | Kept | Nothing applied, patch saved, `[AVISO]` warning, exit code `0` |
+| Approved, no code change | Removed | Nothing |
+| Rejected, error, aborted or interrupted | Removed, or kept with `MC_WORKTREE_KEEP_ON_FAILURE` | Patch saved if there are changes |
+| Paused (quota or `-manual` checkpoint) | Kept | `RESUME.env` points to it |
+| Copying files or saving the patch fails | Kept | `[AVISO]` warning with the path |
+
+`WORKTREE.patch` is replaced or removed when the next isolated run ends, so apply or copy it before then. `makercycle -resume` goes back to the saved worktree, even without `-worktree`.
+
+Limitations: files ignored by Git, such as `node_modules` or `vendor/`, do not exist in the worktree, so your test command may need to install them. `kill -9` can leave a worktree behind. To clean it up by hand:
+
+```bash
+git worktree list
+git worktree remove --force <path>
+```
+
 ## Output layout
 
 ```text
@@ -604,6 +640,7 @@ Stages 1 and 2 run as an autonomous loop (see [Autonomous specification loop](#a
 | `4` | `ESCALATE_PLANNER` |
 | `5` | Quota or token limit reached (state saved in `RESUME.env`, resumable with `-resume`) |
 | `6` | Run aborted by the user with `[q]` in `-manual` mode (`ABORTED`) |
+| `130` | Isolated (`-worktree`) run interrupted with Ctrl-C or SIGTERM |
 
 ## Tests
 
