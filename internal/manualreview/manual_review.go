@@ -1,4 +1,4 @@
-package main
+package manualreview
 
 import (
 	"bufio"
@@ -14,29 +14,29 @@ import (
 
 // Ações devolvidas pela pausa do modo -manual, status gravados e código de saída do abort.
 const (
-	manualActionContinue = "continue"
-	manualActionRedo     = "redo"
-	manualActionSave     = "save"
-	manualActionAbort    = "abort"
-	manualAbortStatus    = "ABORTED"
-	manualSaveStatus     = "MANUAL_PAUSED"
-	exitManualAbort      = 6
+	ActionContinue = "continue"
+	ActionRedo     = "redo"
+	ActionSave     = "save"
+	ActionAbort    = "abort"
+	AbortStatus    = "ABORTED"
+	SaveStatus     = "MANUAL_PAUSED"
+	ExitAbort      = 6
 )
 
 const (
-	manualFeedbackMarker        = "FEEDBACK DO REVISOR HUMANO (modo -manual):"
-	manualDatabasePromptTimeout = 24 * time.Hour
+	FeedbackMarker        = "FEEDBACK DO REVISOR HUMANO (modo -manual):"
+	DatabasePromptTimeout = 24 * time.Hour
 )
 
 var (
-	errManualNonInteractive = errors.New("o modo -manual requer um terminal interativo: a entrada padrão terminou (EOF) sem resposta")
-	errManualAborted        = errors.New("execução abortada pelo usuário no modo -manual")
+	ErrNonInteractive = errors.New("o modo -manual requer um terminal interativo: a entrada padrão terminou (EOF) sem resposta")
+	ErrAborted        = errors.New("execução abortada pelo usuário no modo -manual")
 )
 
 // normalizeManualArgs move os tokens -manual/--manual (e -manual=.../--manual=...) para logo após args[0].
 // Assim o pacote flag os reconhece mesmo depois de uma flag que consome valor (ex.: -task "x" -manual).
 // Para no primeiro "--" e nunca altera o slice de entrada.
-func normalizeManualArgs(args []string) []string {
+func NormalizeArgs(args []string) []string {
 	if len(args) == 0 {
 		return args
 	}
@@ -67,9 +67,9 @@ func normalizeManualArgs(args []string) []string {
 
 // pauseForManualReview exibe o menu de revisão e lê a escolha do humano.
 // Devolve a ação (manualAction*) e, em "redo", o feedback aparado. Em erro, action == "".
-func pauseForManualReview(stageCode, stageLabel, artifactHint string, in io.Reader, out io.Writer) (action string, feedback string, err error) {
+func PauseForReview(stageCode, stageLabel, artifactHint string, in io.Reader, out io.Writer) (action string, feedback string, err error) {
 	if in == nil {
-		return "", "", errManualNonInteractive
+		return "", "", ErrNonInteractive
 	}
 	if out == nil {
 		out = io.Discard
@@ -90,27 +90,27 @@ func pauseForManualReview(stageCode, stageLabel, artifactHint string, in io.Read
 	for {
 		line, readErr := reader.ReadString('\n')
 		if readErr != nil && line == "" {
-			return "", "", errManualNonInteractive
+			return "", "", ErrNonInteractive
 		}
 		choice := strings.ToLower(strings.TrimSpace(line))
 		switch choice {
 		case "", "c":
 			if choice == "" && readErr != nil {
-				return "", "", errManualNonInteractive
+				return "", "", ErrNonInteractive
 			}
-			return manualActionContinue, "", nil
+			return ActionContinue, "", nil
 		case "r":
 			fmt.Fprint(out, "Feedback para a nova tentativa (Enter para nenhum): ")
 			fb, _ := reader.ReadString('\n')
-			return manualActionRedo, strings.TrimSpace(fb), nil
+			return ActionRedo, strings.TrimSpace(fb), nil
 		case "s":
-			return manualActionSave, "", nil
+			return ActionSave, "", nil
 		case "q":
-			return manualActionAbort, "", nil
+			return ActionAbort, "", nil
 		}
 		fmt.Fprintf(out, "[MANUAL] Opção inválida: %q. Use Enter, c, r, s ou q.\n", strings.TrimSpace(line))
 		if readErr != nil {
-			return "", "", errManualNonInteractive
+			return "", "", ErrNonInteractive
 		}
 		fmt.Fprint(out, "Escolha: ")
 	}
@@ -159,16 +159,16 @@ func manualArtifactHint(stageCode, docsDir string) string {
 }
 
 // appendManualFeedback anexa o feedback do revisor ao prompt do agente (vazio mantém o prompt).
-func appendManualFeedback(prompt, feedback string) string {
+func AppendFeedback(prompt, feedback string) string {
 	fb := strings.TrimSpace(feedback)
 	if fb == "" {
 		return prompt
 	}
-	return prompt + " " + manualFeedbackMarker + " " + fb
+	return prompt + " " + FeedbackMarker + " " + fb
 }
 
 // manualResumeStage devolve a etapa em que o -resume deve retomar após um [s] na etapa informada.
-func manualResumeStage(stageCode string, specApproved bool) (int, error) {
+func ResumeStage(stageCode string, specApproved bool) (int, error) {
 	switch stageCode {
 	case "E1":
 		return 2, nil
@@ -186,7 +186,7 @@ func manualResumeStage(stageCode string, specApproved bool) (int, error) {
 }
 
 // resolveManualMode aplica a precedência: flag explícita > valor salvo no checkpoint.
-func resolveManualMode(saved, flagValue, flagSet bool) bool {
+func ResolveMode(saved, flagValue, flagSet bool) bool {
 	if flagSet {
 		return flagValue
 	}
@@ -194,7 +194,7 @@ func resolveManualMode(saved, flagValue, flagSet bool) bool {
 }
 
 // verifyReportPassed relê o VERIFY_REPORT.md (que o humano pode ter editado); erro de leitura devolve fallback.
-func verifyReportPassed(path string, fallback bool) bool {
+func VerifyReportPassed(path string, fallback bool) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fallback
@@ -203,7 +203,7 @@ func verifyReportPassed(path string, fallback bool) bool {
 }
 
 // manualReviewer encapsula o laço executar → pausar → refazer de cada etapa.
-type manualReviewer struct {
+type Reviewer struct {
 	Enabled bool
 	In      io.Reader
 	Out     io.Writer
@@ -212,26 +212,26 @@ type manualReviewer struct {
 
 // Review executa run(feedback); com Enabled e run==true, pausa. "redo" reexecuta run com o novo feedback.
 // Devolve continue/save/abort. Desligado: run("") uma vez e continue, sem ler In nem escrever em Out.
-func (m manualReviewer) Review(stageCode string, run func(feedback string) bool) (string, error) {
+func (m Reviewer) Review(stageCode string, run func(feedback string) bool) (string, error) {
 	label := manualStageLabel(stageCode)
 	if label == "" {
 		return "", fmt.Errorf("etapa desconhecida no modo -manual: %q", stageCode)
 	}
 	if !m.Enabled {
 		run("")
-		return manualActionContinue, nil
+		return ActionContinue, nil
 	}
 	hint := manualArtifactHint(stageCode, m.DocsDir)
 	feedback := ""
 	for {
 		if !run(feedback) {
-			return manualActionContinue, nil
+			return ActionContinue, nil
 		}
-		action, fb, err := pauseForManualReview(stageCode, label, hint, m.In, m.Out)
+		action, fb, err := PauseForReview(stageCode, label, hint, m.In, m.Out)
 		if err != nil {
 			return "", err
 		}
-		if action != manualActionRedo {
+		if action != ActionRedo {
 			return action, nil
 		}
 		feedback = fb
@@ -239,10 +239,10 @@ func (m manualReviewer) Review(stageCode string, run func(feedback string) bool)
 }
 
 // scoutFeedbackRunner é o runner do SCOUT que aceita o feedback do revisor humano.
-type scoutFeedbackRunner func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error)
+type ScoutFeedbackRunner func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error)
 
 // manualScoutRunner adapta a pausa da E0 ao scoutRunner do -setup, somando os tokens de todas as execuções.
-func manualScoutRunner(m manualReviewer, base scoutFeedbackRunner) scoutRunner {
+func WrapScout(m Reviewer, base ScoutFeedbackRunner) ScoutRunner {
 	return func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
 		rev := m
 		rev.DocsDir = docsDir
@@ -260,8 +260,8 @@ func manualScoutRunner(m manualReviewer, base scoutFeedbackRunner) scoutRunner {
 		if err != nil {
 			return total, err
 		}
-		if action == manualActionAbort {
-			return total, errManualAborted
+		if action == ActionAbort {
+			return total, ErrAborted
 		}
 		return total, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -20,7 +21,7 @@ import (
 // ---------------------------------------------------------------------------
 
 // Garante em tempo de compilação que runScoutAgent devolve os tokens do SCOUT.
-var _ scoutRunner = runScoutAgent
+var _ manualreview.ScoutRunner = runScoutAgent
 
 var setupScout = core.AgentBinding{Label: "ETAPA 0: SCAN", Alias: "SCOUT", Bin: "claude", Model: "opus"}
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -71,7 +72,7 @@ func runScoutAgent(scout core.AgentBinding, docsDir, existingDocs, detectedName 
 // runScoutAgentWithFeedback é o runScoutAgent com o feedback do revisor humano (modo -manual) anexado ao prompt.
 func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
 	start := time.Now()
-	prompt := appendManualFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, currentDatabase(projectEnvPath, os.Getenv), isGreenfieldProject(".")), feedback)
+	prompt := manualreview.AppendFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, currentDatabase(projectEnvPath, os.Getenv), isGreenfieldProject(".")), feedback)
 	stats, err := runAgent(scout, prompt, jsonMetrics)
 	if err != nil {
 		return stats, fmt.Errorf("Falha na Etapa 0 (SCOUT): %w", err)

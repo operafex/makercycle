@@ -9,11 +9,9 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
 )
-
-// scoutRunner abstrai runScoutAgent para testes.
-type scoutRunner func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error)
 
 // setupOutcome resume uma execução do -setup.
 type setupOutcome struct {
@@ -26,7 +24,7 @@ type setupOutcome struct {
 // runProjectSetupWith executa o -setup (Etapa 0 / SCAN) registrando telemetria em sucesso e erro.
 // Devolve error em vez de chamar fatal para que a execução seja gravada antes de qualquer os.Exit.
 func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics bool,
-	runScout scoutRunner, now func() time.Time) (out setupOutcome, err error) {
+	runScout manualreview.ScoutRunner, now func() time.Time) (out setupOutcome, err error) {
 	if now == nil {
 		now = time.Now
 	}
@@ -113,15 +111,15 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 func runProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
 	var err error
 	if manual {
-		runner := manualScoutRunner(manualReviewer{Enabled: true, In: reader, Out: os.Stdout}, runScoutAgentWithFeedback)
+		runner := manualreview.WrapScout(manualreview.Reviewer{Enabled: true, In: reader, Out: os.Stdout}, runScoutAgentWithFeedback)
 		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now)
 	} else {
 		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runScoutAgent, time.Now)
 	}
 	if err != nil {
-		if errors.Is(err, errManualAborted) {
+		if errors.Is(err, manualreview.ErrAborted) {
 			fmt.Println("[MANUAL] Execução abortada pelo usuário (ABORTED).")
-			runlog.Finish(exitManualAbort)
+			runlog.Finish(manualreview.ExitAbort)
 			return
 		}
 		runlog.Fatal("%v", err)

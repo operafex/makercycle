@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 )
 
 // Literais de contrato da telemetria da Etapa 0 (-setup).
@@ -86,8 +87,8 @@ func (s *setupTelemetry) Finish(stack string, setupErr error) string {
 		return s.status
 	}
 	status := setupRunStatusOK
-	if errors.Is(setupErr, errManualAborted) {
-		status = manualAbortStatus
+	if errors.Is(setupErr, manualreview.ErrAborted) {
+		status = manualreview.AbortStatus
 	} else if setupErr != nil {
 		status = setupRunStatusError
 	}

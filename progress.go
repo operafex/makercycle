@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -243,7 +244,7 @@ func progressExitOutcome(code int) (status, outcome string) {
 		return progressError, "ESCALATE_PLANNER"
 	case exitQuota:
 		return progressPaused, "QUOTA_PAUSED"
-	case exitManualAbort:
+	case manualreview.ExitAbort:
 		return progressError, "ABORTED"
 	}
 	return progressError, fmt.Sprintf("EXIT_%d", code)

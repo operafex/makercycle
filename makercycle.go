@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/runlog"
 )
@@ -105,7 +106,7 @@ func main() {
 	worktreeFlag := flag.Bool("worktree", false, "Executa o ciclo num git worktree isolado, criado do HEAD (também MC_ISOLATE_WORKTREE=true)")
 	worktreeDirFlag := flag.String("worktree-dir", "", "Pasta-mãe dos worktrees, fora do repositório (padrão: ~/.makercycle/worktrees)")
 
-	os.Args = normalizeManualArgs(os.Args)
+	os.Args = manualreview.NormalizeArgs(os.Args)
 	flag.Parse()
 
 	if *versionFlag {
@@ -220,7 +221,7 @@ func main() {
 	manual := *manualFlag
 	if *setupMode {
 		if manual {
-			defaultPromptTimeout = manualDatabasePromptTimeout
+			defaultPromptTimeout = manualreview.DatabasePromptTimeout
 		}
 		runProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
 		runlog.Finish(0)
@@ -269,7 +270,7 @@ func main() {
 			runlog.Fatal("%v", err)
 		}
 		stack = resStack
-		manual = resolveManualMode(st.Manual, *manualFlag, setFlags["manual"])
+		manual = manualreview.ResolveMode(st.Manual, *manualFlag, setFlags["manual"])
 		if st.Worktree != "" {
 			if wt, err = attachWorktree(wtCfg, mainDir, docsDir, st); err != nil {
 				runlog.Fatal("%v", err)
@@ -311,9 +312,9 @@ func main() {
 	}
 
 	if manual {
-		defaultPromptTimeout = manualDatabasePromptTimeout
+		defaultPromptTimeout = manualreview.DatabasePromptTimeout
 	}
-	reviewer := manualReviewer{Enabled: manual, In: reader, Out: os.Stdout, DocsDir: docsDir}
+	reviewer := manualreview.Reviewer{Enabled: manual, In: reader, Out: os.Stdout, DocsDir: docsDir}
 
 	if demandFile != "" {
 		t, err := demandTitle(demandFile)
@@ -499,7 +500,7 @@ func main() {
 
 	// Encerramentos do modo -manual: [s] salva checkpoint (sai com 0) e [q] aborta (sai com 6).
 	handleManualSave := func(stageCode string, attempt int, specApproved bool) {
-		next, err := manualResumeStage(stageCode, specApproved)
+		next, err := manualreview.ResumeStage(stageCode, specApproved)
 		if err != nil {
 			runlog.Fatal("%v", err)
 		}
@@ -513,16 +514,16 @@ func main() {
 		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumePath, next)
 		fmt.Println(msg)
 		runlog.LogEvent("%s", msg)
-		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
+		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.SaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
 		progress.Finish(progressPaused, "CHECKPOINT")
 		runlog.Finish(0)
 	}
 	handleManualAbort := func(stageCode string, attempt int) {
-		updateDemandStatus(demandFile, manualAbortStatus, attempt, totalTokens)
-		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualAbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
+		updateDemandStatus(demandFile, manualreview.AbortStatus, attempt, totalTokens)
+		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.AbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
 		runlog.PrintBanner("MAKERCYCLE ABORTADO — MODO MANUAL",
 			fmt.Sprintf("Execução abortada pelo usuário após a etapa %s | Gasto Total: %s", stageCode, totalTokens.Format()))
-		runlog.Finish(exitManualAbort)
+		runlog.Finish(manualreview.ExitAbort)
 	}
 	// pending = tokens ainda não somados a totalTokens (só não-zero nas E1/E2, cujo total é somado pelo runSpecLoop).
 	handleManualAction := func(stageCode, action string, err error, attempt int, specApproved bool, pending core.TokenStats) {
@@ -530,10 +531,10 @@ func main() {
 			runlog.Fatal("%v", err)
 		}
 		switch action {
-		case manualActionSave:
+		case manualreview.ActionSave:
 			totalTokens.Add(pending)
 			handleManualSave(stageCode, attempt, specApproved)
-		case manualActionAbort:
+		case manualreview.ActionAbort:
 			totalTokens.Add(pending)
 			handleManualAbort(stageCode, attempt)
 		}
@@ -712,7 +713,7 @@ func main() {
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planning.EffortBannerSuffix(planEffortLevel, planMaxFiles)))
-					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
+					prompt := manualreview.AppendFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
 					progress.StageStart("S1", a)
 					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
@@ -738,7 +739,7 @@ func main() {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
+					prompt := manualreview.AppendFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
 					progress.StageStart("S2", a)
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
@@ -754,7 +755,7 @@ func main() {
 				})
 				res.Stats = acc
 				specApproved := false
-				if action == manualActionSave {
+				if action == manualreview.ActionSave {
 					review, _ := core.ReadFile(specReviewPath)
 					specApproved = strings.Contains(review, specApprovedMarker)
 				}
@@ -816,7 +817,7 @@ func main() {
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
+				execPrompt := manualreview.AppendFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
@@ -873,7 +874,7 @@ func main() {
 			})
 			handleManualAction("E4A", action, err, attempt, false, core.TokenStats{})
 			if reviewer.Enabled {
-				checksPassed = verifyReportPassed(".makercycle/state/VERIFY_REPORT.md", checksPassed) // vale a edição manual
+				checksPassed = manualreview.VerifyReportPassed(".makercycle/state/VERIFY_REPORT.md", checksPassed) // vale a edição manual
 			}
 
 			// ETAPA 4B — VERIFY: HARDEN: AUDITOR
@@ -882,7 +883,7 @@ func main() {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
+				secPrompt := manualreview.AppendFeedback(buildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {

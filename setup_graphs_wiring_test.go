@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -223,7 +224,7 @@ func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
 }
 
 // runSetupFlowWithScout é runSetupFlow com um SCOUT injetado pelo teste.
-func runSetupFlowWithScout(t *testing.T, input string, runScout scoutRunner) (setupOutcome, string, error) {
+func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.ScoutRunner) (setupOutcome, string, error) {
 	t.Helper()
 	closeGlobalRunLog(t)
 	t.Setenv("MC_DATABASE", "")

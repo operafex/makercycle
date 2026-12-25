@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/manualreview"
 )
 
 // ---------------------------------------------------------------------------
@@ -199,8 +201,8 @@ func TestManualAbortarEmCadaEtapa(t *testing.T) {
 		t.Run(tc.stage, func(t *testing.T) {
 			h := newCycleHarness(t)
 			r := h.RunWithStdin(manualStdin(tc.stage, "q"), "-task", "demo abortar", "-manual")
-			if r.Code != exitManualAbort {
-				t.Fatalf("código = %d; want %d\n%s", r.Code, exitManualAbort, r.Out)
+			if r.Code != manualreview.ExitAbort {
+				t.Fatalf("código = %d; want %d\n%s", r.Code, manualreview.ExitAbort, r.Out)
 			}
 			if got := joinRoles(h.Roles()); got != tc.roles {
 				t.Errorf("agentes chamados = %s; want %s", got, tc.roles)
@@ -338,15 +340,15 @@ func TestManualRefazerEnviaFeedbackAoAgente(t *testing.T) {
 			if len(calls) != 2 {
 				t.Fatalf("%s chamado %d vez(es); want 2\n%s", tc.role, len(calls), r.Out)
 			}
-			wantFB := manualFeedbackMarker + " refaça com X-" + tc.stage
-			if strings.Contains(calls[0].Prompt, manualFeedbackMarker) {
+			wantFB := manualreview.FeedbackMarker + " refaça com X-" + tc.stage
+			if strings.Contains(calls[0].Prompt, manualreview.FeedbackMarker) {
 				t.Errorf("a 1ª execução não pode levar feedback")
 			}
 			if !strings.Contains(calls[1].Prompt, wantFB) {
 				t.Errorf("a 2ª execução deve terminar com %q\n%s", wantFB, calls[1].Prompt)
 			}
 			for _, c := range h.Calls() {
-				if c.Role != tc.role && strings.Contains(c.Prompt, manualFeedbackMarker) {
+				if c.Role != tc.role && strings.Contains(c.Prompt, manualreview.FeedbackMarker) {
 					t.Errorf("o feedback de %s vazou para o prompt de %s", tc.stage, c.Role)
 				}
 			}
@@ -402,10 +404,10 @@ func TestManualSetupPausaERefazOScout(t *testing.T) {
 		if len(calls) != 2 {
 			t.Fatalf("SCOUT chamado %d vez(es); want 2\n%s", len(calls), r.Out)
 		}
-		if strings.Contains(calls[0].Prompt, manualFeedbackMarker) {
+		if strings.Contains(calls[0].Prompt, manualreview.FeedbackMarker) {
 			t.Errorf("a 1ª execução do SCOUT não pode levar feedback")
 		}
-		if !strings.HasSuffix(calls[1].Prompt, manualFeedbackMarker+" mais detalhes") {
+		if !strings.HasSuffix(calls[1].Prompt, manualreview.FeedbackMarker+" mais detalhes") {
 			t.Errorf("a 2ª execução deve terminar com o feedback\n%s", calls[1].Prompt)
 		}
 		if n := strings.Count(r.Out, "[MANUAL] Etapa E0 SCAN concluída."); n != 2 {
@@ -416,8 +418,8 @@ func TestManualSetupPausaERefazOScout(t *testing.T) {
 		h := newCycleHarness(t)
 		h.Hook("scout", scoutHook)
 		r := h.RunWithStdin(setup+"q\n", "-setup", "-manual")
-		if r.Code != exitManualAbort || !strings.Contains(r.Out, "ABORTED") {
-			t.Errorf("código %d; want %d com ABORTED\n%s", r.Code, exitManualAbort, r.Out)
+		if r.Code != manualreview.ExitAbort || !strings.Contains(r.Out, "ABORTED") {
+			t.Errorf("código %d; want %d com ABORTED\n%s", r.Code, manualreview.ExitAbort, r.Out)
 		}
 	})
 	t.Run("sem manual", func(t *testing.T) {
@@ -428,7 +430,7 @@ func TestManualSetupPausaERefazOScout(t *testing.T) {
 			t.Fatalf("código %d; sem -manual não há pausa\n%s", r.Code, r.Out)
 		}
 		calls := h.CallsOf("scout")
-		if len(calls) != 1 || strings.Contains(calls[0].Prompt, manualFeedbackMarker) {
+		if len(calls) != 1 || strings.Contains(calls[0].Prompt, manualreview.FeedbackMarker) {
 			t.Errorf("o SCOUT deve rodar 1 vez, sem feedback: %d chamada(s)", len(calls))
 		}
 	})
