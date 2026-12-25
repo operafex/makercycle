@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Índice do grafo ligado ao HEAD do git e geração do mapa de impacto (PRD 2 v2.1, L2/L3/L4).
@@ -74,7 +76,7 @@ func writeGraphIndexStamp(path, head string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, []byte(head+"\n"), 0o644)
+	return core.WriteFileAtomic(path, []byte(head+"\n"), 0o644)
 }
 
 // gitDirtyArgs monta o `git status` que ignora .makercycle/, o diretório de docs e qualquer .md: Markdown

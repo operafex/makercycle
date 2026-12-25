@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -488,10 +489,10 @@ func TestEnsureGitignoreEntriesPathIsDirErrors(t *testing.T) {
 func TestWriteFileAtomic(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.txt")
-	if err := writeFileAtomic(path, []byte("v1"), 0o600); err != nil {
+	if err := core.WriteFileAtomic(path, []byte("v1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeFileAtomic(path, []byte("v2"), 0o600); err != nil {
+	if err := core.WriteFileAtomic(path, []byte("v2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := testutil.ReadString(t, path); got != "v2" {

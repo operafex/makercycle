@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -34,7 +35,7 @@ func TestRunsCSVHeaderExtendedAtTheEnd(t *testing.T) {
 func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 	testutil.ChdirTemp(t)
 	recordRunTelemetryPlan("7", "Go", "docs/demands/x.md", 3, 1, core.TokenStats{Total: 9}, "APPROVED", "ok",
-		planTelemetry{Effort: planEffortHigh, Tasks: 6, TasksOverLimit: 1, SpecRounds: 2})
+		planning.Telemetry{Effort: planning.EffortHigh, Tasks: 6, TasksOverLimit: 1, SpecRounds: 2})
 	rows := testutil.ReadCSV(t, runsCSVPath)
 	if len(rows) != 2 {
 		t.Fatalf("esperava cabeçalho + 1 linha: %v", rows)
@@ -65,7 +66,7 @@ func TestRecordRunTelemetryMigratesLegacyRunsCSV(t *testing.T) {
 	testutil.WriteTestFile(t, runsCSVPath, legacy)
 
 	recordRunTelemetryPlan("200", "Go", "e.md", 3, 1, core.TokenStats{Total: 2}, "APPROVED", "ok",
-		planTelemetry{Effort: planEffortMedium, Tasks: 2, SpecRounds: 1})
+		planning.Telemetry{Effort: planning.EffortMedium, Tasks: 2, SpecRounds: 1})
 
 	rows := testutil.ReadCSV(t, runsCSVPath) // valida mesmo nº de colunas em todas as linhas
 	if len(rows) != 3 {

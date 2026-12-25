@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Zonas proibidas (PRD 2 v2.1, L7): MC_FORBIDDEN_PATHS lista caminhos que nenhuma etapa pode alterar.
@@ -139,7 +141,7 @@ func applyForbiddenPathsCheck(reportPath string, forbidden, changed []string) (b
 	} else {
 		b.WriteString("\n## Caminhos Proibidos (MC_FORBIDDEN_PATHS) — PASSED\n\nFORBIDDEN_PATHS_TOUCHED: false\n")
 	}
-	if err := writeFileAtomic(reportPath, []byte(content+b.String()), 0o644); err != nil {
+	if err := core.WriteFileAtomic(reportPath, []byte(content+b.String()), 0o644); err != nil {
 		return false, err
 	}
 	return len(violations) == 0, nil

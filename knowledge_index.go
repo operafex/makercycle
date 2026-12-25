@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Carimbo do índice documental (PRD 3 v1.1, G3): SHA-256 do conteúdo dos .md monitorados. Reindexa só
@@ -90,7 +92,7 @@ func writeKnowledgeStamp(p, stamp string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(p, []byte(stamp+"\n"), 0o644)
+	return core.WriteFileAtomic(p, []byte(stamp+"\n"), 0o644)
 }
 
 func knowledgeIndexFresh(stored, current string) bool {

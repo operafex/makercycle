@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -420,20 +421,20 @@ func main() {
 	database := currentDatabase(projectEnvPath, os.Getenv)
 
 	// Perfil de esforço do planejamento (PRD 1 v2.2): valida na fronteira, antes da Etapa 1.
-	planEffortLevel, err := resolvePlanEffort(os.Getenv)
+	planEffortLevel, err := planning.ResolveEffort(os.Getenv)
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	planMaxFiles, err := resolvePlanMaxFiles(os.Getenv, planEffortLevel)
+	planMaxFiles, err := planning.ResolveMaxFiles(os.Getenv, planEffortLevel)
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	effortPrompt, err := plannerEffortInstruction(embeddedProfilesFS, planEffortLevel, planMaxFiles)
+	effortPrompt, err := planning.PlannerEffortInstruction(embeddedProfilesFS, planEffortLevel, planMaxFiles)
 	if err != nil {
 		runlog.Fatal("Perfil de esforço %q: %v", planEffortLevel, err)
 	}
-	planStats := planTelemetry{Effort: planEffortLevel}
-	if planEffortLevel != planEffortLow {
+	planStats := planning.Telemetry{Effort: planEffortLevel}
+	if planEffortLevel != planning.EffortLow {
 		runlog.LogEvent("Perfil de esforço do PLANNER: %s", planEffortLevel)
 	}
 
@@ -639,7 +640,7 @@ func main() {
 				"GATEKEEPER": gatekeeper.Bin + "/" + gatekeeper.Model,
 			},
 		}
-		experimentHook = func(status string, tokens core.TokenStats, plan planTelemetry) {
+		experimentHook = func(status string, tokens core.TokenStats, plan planning.Telemetry) {
 			experimentHook = nil // finaliza uma vez só
 			res := experimentResult{
 				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
@@ -648,7 +649,7 @@ func main() {
 			res.Changed, _ = gitChangedFiles()
 			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
 			if planContent, rErr := core.ReadFile(planFilePath); rErr == nil {
-				res.Tasks = parsePlanTasks(planContent)
+				res.Tasks = planning.ParseTasks(planContent)
 			}
 			if impactAvailable(impactReportPath) {
 				if impactContent, rErr := core.ReadFile(impactReportPath); rErr == nil {
@@ -710,7 +711,7 @@ func main() {
 				var acc core.TokenStats
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
-						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
+						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planning.EffortBannerSuffix(planEffortLevel, planMaxFiles)))
 					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
 					progress.StageStart("S1", a)
@@ -737,7 +738,7 @@ func main() {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
+					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
 					progress.StageStart("S2", a)
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
@@ -772,7 +773,7 @@ func main() {
 		}
 		outcome := runSpecLoop(specLoopConfig{StartStage: startStage, MaxAttempts: *maxAttempts}, deps)
 		totalTokens.Add(outcome.Tokens)
-		planStats = collectPlanTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, outcome.Attempts)
+		planStats = planning.CollectTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, outcome.Attempts)
 
 		switch outcome.Status {
 		case specLoopQuota:
@@ -800,7 +801,7 @@ func main() {
 	// =========================================================================
 	var checksPassed bool
 	if startStage > 2 {
-		planStats = collectPlanTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, 0)
+		planStats = planning.CollectTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, 0)
 	}
 	for attempt := firstAttempt; attempt <= *maxAttempts; attempt++ {
 		// ETAPA 3 — MAKE: MAKER (Contexto Limpo)
@@ -815,7 +816,7 @@ func main() {
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
+				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
@@ -881,7 +882,7 @@ func main() {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+auditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
+				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {
@@ -936,7 +937,7 @@ func main() {
 			if isHumanizerRequired() {
 				runlog.LogEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
-			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
+			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
 
 			aStart := time.Now()
 			progress.StageStart("S5", attempt)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/planning"
 )
 
 // Grafo de conhecimento (PRD 3 v1.1, G1/G2/G4): camada documental (Graphify) separada do CodeGraph.
@@ -237,7 +239,7 @@ func extractKnowledgeTargets(task string, codeTargets []string) []string {
 		seen[t] = true
 		out = append(out, t)
 	}
-	for _, m := range planBackticksRe.FindAllStringSubmatch(task, -1) {
+	for _, m := range planning.BackticksRe.FindAllStringSubmatch(task, -1) {
 		add(m[1])
 	}
 	for _, t := range codeTargets {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -193,13 +194,13 @@ func TestScoreImpact(t *testing.T) {
 
 // AB-H7/AB-E3: arquivos alterados fora das listas Arquivos: (ignorando .makercycle/ e docs/).
 func TestCountFilesOutOfScope(t *testing.T) {
-	tasks := []planTask{{Title: "Task 1", Files: []string{"app/a.rb"}, HasFilesList: true}, {Title: "Task 2", Files: []string{"test/a_test.rb"}, HasFilesList: true}}
+	tasks := []planning.Task{{Title: "Task 1", Files: []string{"app/a.rb"}, HasFilesList: true}, {Title: "Task 2", Files: []string{"test/a_test.rb"}, HasFilesList: true}}
 	n, ok := countFilesOutOfScope([]string{"app/a.rb", "app/b.rb", "docs/demands/x.md", ".makercycle/state/PLAN.md", "test/a_test.rb", "lib/c.rb"},
 		tasks, []string{".makercycle/", "docs/"})
 	if !ok || n != 2 {
 		t.Errorf("countFilesOutOfScope = %d, %v; want 2, true", n, ok)
 	}
-	if _, ok := countFilesOutOfScope([]string{"x"}, []planTask{{Title: "Task 1"}}, nil); ok {
+	if _, ok := countFilesOutOfScope([]string{"x"}, []planning.Task{{Title: "Task 1"}}, nil); ok {
 		t.Error("plano sem Arquivos: (nível low) não permite medir o escopo")
 	}
 }
@@ -215,11 +216,11 @@ func sampleExperiment(t *testing.T) (experimentConfig, experimentRun, experiment
 	}
 	res := experimentResult{
 		Status: "APPROVED", Tokens: core.TokenStats{Input: 1000, Output: 200, Total: 1200},
-		Plan:     planTelemetry{Effort: planEffortHigh, Tasks: 3, SpecRounds: 2},
+		Plan:     planning.Telemetry{Effort: planning.EffortHigh, Tasks: 3, SpecRounds: 2},
 		Duration: 125 * time.Second, GraphDuration: 1500 * time.Millisecond,
 		ImpactAvailable: true, ImpactFiles: []string{"app/a.rb", "app/c.rb"},
 		Changed:    []string{"app/a.rb", "app/z.rb", "vendor/x.rb", "docs/demands/x.md", ".makercycle/state/PLAN.md"},
-		Tasks:      []planTask{{Title: "Task 1", Files: []string{"app/a.rb"}, HasFilesList: true}},
+		Tasks:      []planning.Task{{Title: "Task 1", Files: []string{"app/a.rb"}, HasFilesList: true}},
 		Forbidden:  []string{"vendor/"},
 		Diff:       "diff --git a/app/a.rb b/app/a.rb\n",
 		FinishedAt: abNow.Add(125 * time.Second),

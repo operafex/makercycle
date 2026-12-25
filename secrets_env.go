@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // secretsEnvPath é o secrets.env do projeto (git-ignored; só chaves de API).
@@ -43,7 +45,7 @@ func provisionSecretsEnv(projectPath, globalPath string) (initFileResult, error)
 	if err := os.MkdirAll(filepath.Dir(projectPath), 0755); err != nil {
 		return initFileResult{}, err
 	}
-	if err := writeFileAtomic(projectPath, data, 0600); err != nil {
+	if err := core.WriteFileAtomic(projectPath, data, 0600); err != nil {
 		return initFileResult{}, err
 	}
 	return initFileResult{Path: projectPath, Action: initActionFromGlobal}, nil

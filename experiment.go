@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/planning"
 )
 
 // Modo de experimento A/B (PRD 2 v2.1, L8): configuração e métricas. Os registros são gravados
@@ -42,14 +43,14 @@ type experimentRun struct {
 type experimentResult struct {
 	Status                          string
 	Tokens                          core.TokenStats
-	Plan                            planTelemetry
+	Plan                            planning.Telemetry
 	Duration, GraphDuration         time.Duration
 	ImpactAvailable                 bool
 	ImpactFiles, Changed, Forbidden []string
 	KnowledgeAvailable              bool
 	KnowledgeFiles                  []string
 	KnowledgeDuration               time.Duration
-	Tasks                           []planTask
+	Tasks                           []planning.Task
 	Diff                            string
 	FinishedAt                      time.Time
 }
@@ -233,7 +234,7 @@ func formatRatio(v float64, ok bool) string {
 
 // countFilesOutOfScope conta os arquivos alterados fora da união das listas Arquivos: das Tasks.
 // Sem nenhuma Task com lista (plano de nível low), o escopo não é mensurável (ok=false).
-func countFilesOutOfScope(changed []string, tasks []planTask, ignorePrefixes []string) (int, bool) {
+func countFilesOutOfScope(changed []string, tasks []planning.Task, ignorePrefixes []string) (int, bool) {
 	inScope := map[string]bool{}
 	measurable := false
 	for _, t := range tasks {

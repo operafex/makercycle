@@ -102,7 +102,7 @@ func (p *progressReporter) write() error {
 	if err := os.MkdirAll(filepath.Dir(p.cfg.Path), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(p.cfg.Path, append(data, '\n'), 0o644)
+	return core.WriteFileAtomic(p.cfg.Path, append(data, '\n'), 0o644)
 }
 
 func (p *progressReporter) emit(line string) {

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Leitura dirigida e relatório do grafo de conhecimento (PRD 3 v1.1, G4/G5): o orquestrador lê do disco
@@ -270,7 +272,7 @@ func writeKnowledgeReport(path string, r knowledgeReport, docsDir string) error 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, []byte(renderKnowledgeMarkdown(r, docsDir)), 0o644)
+	return core.WriteFileAtomic(path, []byte(renderKnowledgeMarkdown(r, docsDir)), 0o644)
 }
 
 // knowledgeAvailable: o mapa existe, é arquivo regular e não está vazio.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -172,7 +173,7 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 		dir  string
 	}{
 		{"agentes", embeddedAgentsFS, embeddedAgentsDir},
-		{"perfis", embeddedProfilesFS, embeddedProfilesDir},
+		{"perfis", embeddedProfilesFS, planning.EmbeddedProfilesDir},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

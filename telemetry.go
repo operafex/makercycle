@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -106,16 +107,16 @@ func migrateCSVHeader(path string, header []string) error {
 	if err := w.Error(); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, buf.Bytes(), 0644)
+	return core.WriteFileAtomic(path, buf.Bytes(), 0644)
 }
 
 // recordRunTelemetry registra uma execução sem telemetria de plano (ex.: -setup): as colunas do plano ficam vazias.
 func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string) {
-	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planTelemetry{})
+	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planning.Telemetry{})
 }
 
 // experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
-var experimentHook func(status string, tokens core.TokenStats, plan planTelemetry)
+var experimentHook func(status string, tokens core.TokenStats, plan planning.Telemetry)
 
 // telemetryPath resolve o caminho de um arquivo de telemetria. Por padrão é a identidade; numa execução isolada
 // em worktree o main o aponta para o repositório principal, para que a telemetria sobreviva ao worktree.
@@ -123,7 +124,7 @@ var telemetryPath = func(p string) string { return p }
 
 // recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
 // (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
-func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string, plan planTelemetry) {
+func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string, plan planning.Telemetry) {
 	if experimentHook != nil {
 		experimentHook(status, tokens, plan)
 	}
@@ -136,7 +137,7 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),
 		status, note,
 	}
-	record = append(record, plan.csvFields()...)
+	record = append(record, plan.CSVFields()...)
 	runsPath, eventsPath := telemetryPath(runsCSVPath), telemetryPath(eventsCSVPath)
 	if err := migrateCSVHeader(runsPath, runsCSVHeader); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Ponte Go (PRD 3 v1.1, G1): o Graphify ignora .log e .csv, então os logs de execução com falha
@@ -184,7 +186,7 @@ func writeRecentFailures(path, logsDir, skipLog string) (int, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return 0, err
 	}
-	if err := writeFileAtomic(path, []byte(renderRecentFailuresMarkdown(fails)), 0o644); err != nil {
+	if err := core.WriteFileAtomic(path, []byte(renderRecentFailuresMarkdown(fails)), 0o644); err != nil {
 		return 0, err
 	}
 	return len(fails), nil

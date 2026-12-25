@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -38,7 +39,7 @@ func writeProgressFile(t *testing.T, path string, st ProgressState) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeFileAtomic(path, b, 0o644); err != nil {
+	if err := core.WriteFileAtomic(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -149,7 +150,7 @@ func TestRunWatchFollowsUntilDone(t *testing.T) {
 	write := func(st ProgressState) { // sem t.Fatal fora da goroutine do teste
 		b, _ := json.Marshal(st)
 		_ = os.MkdirAll(filepath.Dir(path), 0o755)
-		_ = writeFileAtomic(path, b, 0o644)
+		_ = core.WriteFileAtomic(path, b, 0o644)
 	}
 	go func() {
 		time.Sleep(40 * time.Millisecond)

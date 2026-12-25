@@ -1,4 +1,4 @@
-package main
+package planning
 
 import (
 	"os"
@@ -7,18 +7,14 @@ import (
 	"strings"
 )
 
-// Parser de Tasks/Arquivos do PLAN.md e métricas estruturais do plano (telemetria).
-// O Go só mede; o escopo de escrita é verificado pelos agentes (MAKER/AUDITOR/GATEKEEPER).
-// Referência: docs/references/prd-1-makercycle-v2.2.md (P2, P3, P5)
-
-type planTask struct {
+type Task struct {
 	Title        string   // texto do heading sem os '#' (ex.: "Task 1: Parser")
 	Files        []string // nil quando não há arquivos
 	HasFilesList bool     // rótulo Arquivos: presente (mesmo vazio)
 }
 
-type planTelemetry struct {
-	Effort                            planEffort // "" = execução sem plano (ex.: -setup)
+type Telemetry struct {
+	Effort                            Effort // "" = execução sem plano (ex.: -setup)
 	Tasks, TasksOverLimit, SpecRounds int
 }
 
@@ -27,12 +23,12 @@ var (
 	planAnyHeadingRe  = regexp.MustCompile(`^(#{1,6})\s`)
 	planFilesLabelRe  = regexp.MustCompile(`^\s*(?:[-*+]\s+)?(?:\*\*|__)?Arquivos(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.*)$`)
 	planFileItemRe    = regexp.MustCompile(`^\s*[-*+]\s+(.+)$`)
-	planBackticksRe   = regexp.MustCompile("`([^`]*)`")
+	BackticksRe       = regexp.MustCompile("`([^`]*)`")
 )
 
 // firstPathToken extrai o caminho de um item: 1º trecho entre crases, senão o 1º campo.
 func firstPathToken(s string) string {
-	if m := planBackticksRe.FindStringSubmatch(s); m != nil {
+	if m := BackticksRe.FindStringSubmatch(s); m != nil {
 		return strings.TrimSpace(m[1])
 	}
 	if f := strings.Fields(s); len(f) > 0 {
@@ -45,7 +41,7 @@ func firstPathToken(s string) string {
 func inlinePaths(rest string) []string {
 	if strings.Contains(rest, "`") {
 		var out []string
-		for _, m := range planBackticksRe.FindAllStringSubmatch(rest, -1) {
+		for _, m := range BackticksRe.FindAllStringSubmatch(rest, -1) {
 			out = append(out, strings.TrimSpace(m[1]))
 		}
 		return out
@@ -80,18 +76,18 @@ func addPlanFile(files []string, path string) []string {
 
 // parsePlanTasks lê as Tasks (headings "## Task N", "### Task N" ou "#### Task N") do PLAN.md e a lista
 // Arquivos: de cada uma. Sem nenhuma Task devolve nil.
-func parsePlanTasks(content string) []planTask {
+func ParseTasks(content string) []Task {
 	content = strings.TrimPrefix(content, "\uFEFF")
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	content = strings.ReplaceAll(content, "\r", "\n")
 
-	var tasks []planTask
+	var tasks []Task
 	inTask, collecting, labelSeen := false, false, false
 	level := 0
 
 	for _, line := range strings.Split(content, "\n") {
 		if m := planTaskHeadingRe.FindStringSubmatch(line); m != nil {
-			tasks = append(tasks, planTask{Title: strings.TrimSpace(m[2])})
+			tasks = append(tasks, Task{Title: strings.TrimSpace(m[2])})
 			inTask, collecting, labelSeen, level = true, false, false, len(m[1])
 			continue
 		}
@@ -135,7 +131,7 @@ func parsePlanTasks(content string) []planTask {
 }
 
 // countTasksOverLimit conta as Tasks com mais de maxFiles arquivos; maxFiles <= 0 = sem limite rígido.
-func countTasksOverLimit(tasks []planTask, maxFiles int) int {
+func countTasksOverLimit(tasks []Task, maxFiles int) int {
 	if maxFiles <= 0 {
 		return 0
 	}
@@ -149,9 +145,9 @@ func countTasksOverLimit(tasks []planTask, maxFiles int) int {
 }
 
 // collectPlanTelemetry consolida as métricas estruturais do plano.
-func collectPlanTelemetry(planContent string, effort planEffort, maxFiles, specRounds int) planTelemetry {
-	tasks := parsePlanTasks(planContent)
-	return planTelemetry{
+func collectPlanTelemetry(planContent string, effort Effort, maxFiles, specRounds int) Telemetry {
+	tasks := ParseTasks(planContent)
+	return Telemetry{
 		Effort:         effort,
 		Tasks:          len(tasks),
 		TasksOverLimit: countTasksOverLimit(tasks, maxFiles),
@@ -160,7 +156,7 @@ func collectPlanTelemetry(planContent string, effort planEffort, maxFiles, specR
 }
 
 // collectPlanTelemetryAt lê o PLAN.md em path; qualquer erro de leitura equivale a plano vazio.
-func collectPlanTelemetryAt(path string, effort planEffort, maxFiles, specRounds int) planTelemetry {
+func CollectTelemetryAt(path string, effort Effort, maxFiles, specRounds int) Telemetry {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		data = nil
@@ -170,7 +166,7 @@ func collectPlanTelemetryAt(path string, effort planEffort, maxFiles, specRounds
 
 // csvFields devolve as 4 colunas de runs.csv (PlanEffort, PlanTasks, PlanTasksOverLimit, SpecRounds);
 // sem nível (execução sem plano) as quatro ficam vazias.
-func (p planTelemetry) csvFields() []string {
+func (p Telemetry) CSVFields() []string {
 	if p.Effort == "" {
 		return []string{"", "", "", ""}
 	}

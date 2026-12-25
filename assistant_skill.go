@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // assistantSkillSourcePath é a cópia versionada da skill oficial (origem do `npx skills add operafex/makercycle`).
@@ -130,7 +132,7 @@ func provisionAssistantSkill(root string, content []byte, all bool) ([]initFileR
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return res, err
 		}
-		if err := writeFileAtomic(dest, content, 0o644); err != nil {
+		if err := core.WriteFileAtomic(dest, content, 0o644); err != nil {
 			return res, err
 		}
 		res = append(res, initFileResult{Path: dest, Action: action})

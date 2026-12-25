@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Gravação imutável dos registros do experimento A/B e geração do RELATORIO.md (PRD 2 v2.1, L8).
@@ -162,7 +164,7 @@ func refreshExperimentReport(dir string) error {
 	if len(records) > 1 {
 		rows = records[1:]
 	}
-	return writeFileAtomic(filepath.Join(dir, experimentReportFile), []byte(buildExperimentReport(rows)), 0o644)
+	return core.WriteFileAtomic(filepath.Join(dir, experimentReportFile), []byte(buildExperimentReport(rows)), 0o644)
 }
 
 // columnValue devolve o valor numérico de uma coluna (vazio = sem dado).

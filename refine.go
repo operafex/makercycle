@@ -223,7 +223,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 		return res, fmt.Errorf("Falha no -refine: %w", err)
 	}
 	res.Path, res.RefName = uniqueReferencePath(refDir, core.Slugify(task))
-	if err := writeFileAtomic(res.Path, []byte(md), 0o644); err != nil {
+	if err := core.WriteFileAtomic(res.Path, []byte(md), 0o644); err != nil {
 		return res, fmt.Errorf("Falha no -refine: %w", err)
 	}
 	fmt.Fprintf(out, "[REFINE] Referência gravada em %s\n", res.Path)

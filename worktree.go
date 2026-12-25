@@ -143,7 +143,7 @@ func copyRegularFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(dst, data, info.Mode().Perm())
+	return core.WriteFileAtomic(dst, data, info.Mode().Perm())
 }
 
 // copyTree copia os arquivos regulares de from/root para to/root, ignorando symlinks e os caminhos
@@ -387,7 +387,7 @@ func (s *worktreeSession) savePatch(out io.Writer, patch []byte) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(dst, patch, 0o644); err != nil {
+	if err := core.WriteFileAtomic(dst, patch, 0o644); err != nil {
 		return err
 	}
 	s.say(out, "[WORKTREE]", "Alterações salvas em %s. Para aplicar: git -C %q apply %q", dst, s.TopLevel, dst)

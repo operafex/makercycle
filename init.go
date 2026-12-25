@@ -48,32 +48,6 @@ type initPaths struct {
 	GlobalSecretsEnv string // "" = sem home
 }
 
-// writeFileAtomic grava data em path via arquivo temporário na mesma pasta + rename.
-func writeFileAtomic(path string, data []byte, perm os.FileMode) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".makercycle-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmpName)
-		}
-	}()
-	if _, err = tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
-}
-
 // extractEmbeddedAgents grava os *.md de nível superior de embeddedAgentsDir em destDir.
 // Arquivos existentes são mantidos, salvo com force.
 func extractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]initFileResult, error) {
@@ -104,7 +78,7 @@ func extractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]initFile
 		} else if !errors.Is(statErr, fs.ErrNotExist) {
 			return res, statErr
 		}
-		if err := writeFileAtomic(dest, data, 0644); err != nil {
+		if err := core.WriteFileAtomic(dest, data, 0644); err != nil {
 			return res, err
 		}
 		res = append(res, initFileResult{Path: dest, Action: action})
@@ -162,7 +136,7 @@ func provisionModelsEnv(projectPath, globalPath string, template []byte) (initFi
 		}
 		data, action = b, initActionFromGlobal
 	}
-	if err := writeFileAtomic(projectPath, data, 0644); err != nil {
+	if err := core.WriteFileAtomic(projectPath, data, 0644); err != nil {
 		return initFileResult{}, err
 	}
 	return initFileResult{Path: projectPath, Action: action}, nil
@@ -180,7 +154,7 @@ func saveGlobalModelsEnv(projectPath, globalPath string) error {
 	if err := os.MkdirAll(filepath.Dir(globalPath), 0700); err != nil {
 		return err
 	}
-	return writeFileAtomic(globalPath, b, 0600)
+	return core.WriteFileAtomic(globalPath, b, 0600)
 }
 
 // normalizeGitignoreEntry descarta espaços, '\r' e uma barra inicial e uma final.

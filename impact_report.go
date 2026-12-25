@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Markdown do mapa de impacto (.makercycle/state/IMPACT.md), leitura e instruções de prompt
@@ -88,7 +90,7 @@ func writeImpactReport(path string, r impactReport) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, []byte(renderImpactMarkdown(r)), 0o644)
+	return core.WriteFileAtomic(path, []byte(renderImpactMarkdown(r)), 0o644)
 }
 
 // impactAvailable informa se há um IMPACT.md utilizável (arquivo regular não vazio).

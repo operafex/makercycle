@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/planning"
 )
 
 // Grafo de impacto (PRD 2 v2.1, L1/L2/L4): ativação opt-in, contrato genérico de CLI externa,
@@ -277,7 +279,7 @@ func extractImpactTargets(text string, fileExists func(string) bool) []string {
 			out = append(out, t)
 		}
 	}
-	for _, m := range planBackticksRe.FindAllStringSubmatch(text, -1) {
+	for _, m := range planning.BackticksRe.FindAllStringSubmatch(text, -1) {
 		snippet := strings.TrimSpace(m[1])
 		switch {
 		case snippet == "":
@@ -289,7 +291,7 @@ func extractImpactTargets(text string, fileExists func(string) bool) []string {
 			add(snippet)
 		}
 	}
-	rest := planBackticksRe.ReplaceAllString(text, " ")
+	rest := planning.BackticksRe.ReplaceAllString(text, " ")
 	for _, w := range strings.Fields(rest) {
 		w = strings.Trim(w, targetPunctuation)
 		if w == "" || !isPathCandidate(w) {
