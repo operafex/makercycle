@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/telemetry"
 )
 
 // Gravação imutável dos registros do experimento A/B e geração do RELATORIO.md (PRD 2 v2.1, L8).
@@ -138,10 +139,10 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 	}
 
 	scores := filepath.Join(cfg.Dir, experimentScoresFile)
-	if err := migrateCSVHeader(scores, experimentScoresHeader); err != nil {
+	if err := telemetry.MigrateCSVHeader(scores, experimentScoresHeader); err != nil {
 		return fmt.Errorf("gravando %s: %w", scores, err)
 	}
-	if err := appendCSVRecord(scores, experimentScoresHeader, experimentScoreRow(cfg, run, res)); err != nil {
+	if err := telemetry.AppendCSVRecord(scores, experimentScoresHeader, experimentScoreRow(cfg, run, res)); err != nil {
 		return fmt.Errorf("gravando %s: %w", scores, err)
 	}
 	return refreshExperimentReport(cfg.Dir)

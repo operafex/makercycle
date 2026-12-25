@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -116,7 +118,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("execução incorreta: %v", r)
 	}
 
-	md := testutil.ReadString(t, telemetryMDPath)
+	md := testutil.ReadString(t, telemetry.MDPath)
 	if !strings.Contains(md, "| "+out.RunID+" | SETUP_OK | (setup / SCAN) | Go | 1/1 | 42s | 120 | n/a | n/a | n/a | n/a | n/a |") ||
 		!strings.Contains(md, "| Tokens E0 SCAN | 120 |") {
 		t.Errorf("TELEMETRY.md não reflete o -setup:\n%s", md)
@@ -162,7 +164,7 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 		r[10] != "SCOUT: ERROR | Duração total: 7s | Erro: Falha na Etapa 0 (SCOUT): boom" {
 		t.Errorf("execução com erro incorreta: %v", r)
 	}
-	if !strings.Contains(testutil.ReadString(t, telemetryMDPath), "| "+out.RunID+" | ERROR | (setup / SCAN) | Go | 1/1 | 7s | 15 |") {
+	if !strings.Contains(testutil.ReadString(t, telemetry.MDPath), "| "+out.RunID+" | ERROR | (setup / SCAN) | Go | 1/1 | 7s | 15 |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado no erro do SCOUT")
 	}
 }
@@ -201,7 +203,7 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 		!strings.HasPrefix(r[10], "SCOUT: NOT_RUN | Duração total: 0s | Erro: Erro ao criar estrutura de pastas em bloqueio") {
 		t.Errorf("execução incorreta: %v", r)
 	}
-	if _, statErr := os.Stat(telemetryMDPath); statErr != nil {
+	if _, statErr := os.Stat(telemetry.MDPath); statErr != nil {
 		t.Errorf("TELEMETRY.md deve ser gerado também no erro: %v", statErr)
 	}
 }
@@ -283,12 +285,30 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 // Política de mensagens: as fontes não sugerem `go run` ao usuário (a delegação do -setup ao fluxo com
 // telemetria é testada por comportamento em cycle_env_test.go: TestSetupCommandRecordsS0Telemetry).
 func TestGoSourcesDoNotSuggestGoRunToUsers(t *testing.T) {
-	for _, file := range []string{"makercycle.go", "stack.go", "init.go", "init_run.go", "setup_run.go", "setup_telemetry.go"} {
-		c := testutil.ReadRepoFile(t, file)
+	root := testutil.RepoRoot(t)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".claude" || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
 		for _, s := range []string{"go run . -setup", "go run . -task"} {
-			if strings.Contains(c, s) {
-				t.Errorf("%s sugere %q; use `makercycle %s`", file, s, strings.TrimPrefix(s, "go run . "))
+			if strings.Contains(string(b), s) {
+				t.Errorf("%s sugere %q; use `makercycle %s`", rel, s, strings.TrimPrefix(s, "go run . "))
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

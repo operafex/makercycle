@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"os"
@@ -10,11 +10,6 @@ import (
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/testutil"
 )
-
-// ---------------------------------------------------------------------------
-// Task 6: telemetria estrutural do plano em runs.csv e TELEMETRY.md (P5)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: PT-*)
-// ---------------------------------------------------------------------------
 
 const (
 	planColumnsLine = "PlanEffort,PlanTasks,PlanTasksOverLimit,SpecRounds"
@@ -34,7 +29,7 @@ func TestRunsCSVHeaderExtendedAtTheEnd(t *testing.T) {
 // PT-H2: recordRunTelemetryPlan grava as colunas do plano.
 func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 	testutil.ChdirTemp(t)
-	recordRunTelemetryPlan("7", "Go", "docs/demands/x.md", 3, 1, core.TokenStats{Total: 9}, "APPROVED", "ok",
+	RecordRunPlan("7", "Go", "docs/demands/x.md", 3, 1, core.TokenStats{Total: 9}, "APPROVED", "ok",
 		planning.Telemetry{Effort: planning.EffortHigh, Tasks: 6, TasksOverLimit: 1, SpecRounds: 2})
 	rows := testutil.ReadCSV(t, runsCSVPath)
 	if len(rows) != 2 {
@@ -51,7 +46,7 @@ func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 // PT-H3: recordRunTelemetry (sem plano: -setup e chamadas legadas) deixa as colunas do plano vazias.
 func TestRecordRunTelemetryLeavesPlanColumnsEmpty(t *testing.T) {
 	testutil.ChdirTemp(t)
-	recordRunTelemetry("8", "Go", setupDemandLabel, 1, 1, core.TokenStats{Total: 1}, "SETUP_OK", "n")
+	RecordRun("8", "Go", SetupDemandLabel, 1, 1, core.TokenStats{Total: 1}, "SETUP_OK", "n")
 	rows := testutil.ReadCSV(t, runsCSVPath)
 	if len(rows[1]) != 15 || strings.Join(rows[1][11:], ",") != ",,," {
 		t.Errorf("linha sem plano deve ter 15 colunas e as 4 últimas vazias: %#v", rows[1])
@@ -65,7 +60,7 @@ func TestRecordRunTelemetryMigratesLegacyRunsCSV(t *testing.T) {
 		"100,2026-11-19T22:02:08-03:00,Go,d.md,3,1,10,5,15,APPROVED,\"nota, com vírgula\"\n"
 	testutil.WriteTestFile(t, runsCSVPath, legacy)
 
-	recordRunTelemetryPlan("200", "Go", "e.md", 3, 1, core.TokenStats{Total: 2}, "APPROVED", "ok",
+	RecordRunPlan("200", "Go", "e.md", 3, 1, core.TokenStats{Total: 2}, "APPROVED", "ok",
 		planning.Telemetry{Effort: planning.EffortMedium, Tasks: 2, SpecRounds: 1})
 
 	rows := testutil.ReadCSV(t, runsCSVPath) // valida mesmo nº de colunas em todas as linhas
@@ -81,7 +76,7 @@ func TestRecordRunTelemetryMigratesLegacyRunsCSV(t *testing.T) {
 	if strings.Join(rows[2][11:], ",") != "medium,2,0,1" {
 		t.Errorf("linha nova = %#v", rows[2])
 	}
-	if md := testutil.ReadString(t, telemetryMDPath); !strings.Contains(md, "| Total de Execuções | 2 |") {
+	if md := testutil.ReadString(t, MDPath); !strings.Contains(md, "| Total de Execuções | 2 |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado com a linha legada e a nova:\n%s", md)
 	}
 }
@@ -91,7 +86,7 @@ func TestMigrateCSVHeaderNoOps(t *testing.T) {
 	dir := t.TempDir()
 	header := []string{"A", "B", "C"}
 
-	if err := migrateCSVHeader(filepath.Join(dir, "ausente.csv"), header); err != nil {
+	if err := MigrateCSVHeader(filepath.Join(dir, "ausente.csv"), header); err != nil {
 		t.Errorf("arquivo ausente: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ausente.csv")); err == nil {
@@ -109,7 +104,7 @@ func TestMigrateCSVHeaderNoOps(t *testing.T) {
 		if err := os.WriteFile(p, []byte(content), 0644); err != nil {
 			t.Fatal(err)
 		}
-		if err := migrateCSVHeader(p, header); err != nil {
+		if err := MigrateCSVHeader(p, header); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if got := testutil.ReadString(t, p); got != content {
@@ -124,7 +119,7 @@ func TestMigrateCSVHeaderPadsPrefix(t *testing.T) {
 	if err := os.WriteFile(p, []byte("A,B\n1,2\n3,4\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateCSVHeader(p, []string{"A", "B", "C", "D"}); err != nil {
+	if err := MigrateCSVHeader(p, []string{"A", "B", "C", "D"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := testutil.ReadString(t, p); got != "A,B,C,D\n1,2,,\n3,4,,\n" {
@@ -139,7 +134,7 @@ func TestMigrateCSVHeaderMalformed(t *testing.T) {
 	if err := os.WriteFile(p, []byte(bad), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateCSVHeader(p, []string{"A", "B", "C"}); err == nil {
+	if err := MigrateCSVHeader(p, []string{"A", "B", "C"}); err == nil {
 		t.Error("CSV malformado deve gerar erro")
 	}
 	if got := testutil.ReadString(t, p); got != bad {

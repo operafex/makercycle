@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/planning"
+	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -139,7 +140,7 @@ func TestSetupCommandRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("events.csv sem o evento S0/SCOUT:\n%s", events)
 	}
 	runs := h.ReadFile(".makercycle/telemetry/runs.csv")
-	for _, want := range []string{setupRunStatusOK, setupDemandLabel, "SCOUT: " + scoutEventSuccess} {
+	for _, want := range []string{telemetry.SetupRunStatusOK, telemetry.SetupDemandLabel, "SCOUT: " + telemetry.ScoutEventSuccess} {
 		if !strings.Contains(runs, want) {
 			t.Errorf("runs.csv sem %q:\n%s", want, runs)
 		}
@@ -159,7 +160,7 @@ func TestSetupCommandRecordsTelemetryWhenScoutFails(t *testing.T) {
 		t.Errorf("events.csv sem o evento S0/SCOUT após falha:\n%s", h.ReadFile(".makercycle/telemetry/events.csv"))
 	}
 	runs := h.ReadFile(".makercycle/telemetry/runs.csv")
-	if !strings.Contains(runs, setupRunStatusError) || !strings.Contains(runs, "SCOUT: "+scoutEventError) {
+	if !strings.Contains(runs, telemetry.SetupRunStatusError) || !strings.Contains(runs, "SCOUT: "+telemetry.ScoutEventError) {
 		t.Errorf("runs.csv deveria registrar a falha do SCOUT:\n%s", runs)
 	}
 }

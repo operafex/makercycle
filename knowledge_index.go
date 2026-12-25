@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/telemetry"
 )
 
 // Carimbo do índice documental (PRD 3 v1.1, G3): SHA-256 do conteúdo dos .md monitorados. Reindexa só
@@ -21,7 +22,7 @@ import (
 // arquivos regulares (symlinks ficam de fora). Pastas ausentes não são erro.
 func knowledgeMonitoredFiles(docsDir string) ([]string, error) {
 	docs := normalizeDocsDir(docsDir)
-	candidates := []string{telemetryMDPath, recentFailuresPath}
+	candidates := []string{telemetry.MDPath, recentFailuresPath}
 	for _, dir := range []string{"", docs, docs + "/references", docs + "/demands"} {
 		readDir := dir
 		if readDir == "" {

@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"bytes"
@@ -30,18 +30,18 @@ var (
 	// runsCSVHeader acrescenta NO FIM as colunas estruturais do plano (PRD 1 v2.2, P5).
 	runsCSVHeader = append(append([]string{}, runsCSVRequiredColumns...),
 		"PlanEffort", "PlanTasks", "PlanTasksOverLimit", "SpecRounds")
-	eventsCSVHeader = []string{"RunID", "Timestamp", "Stage", "Agent", "Model", "Attempt",
+	EventsCSVHeader = []string{"RunID", "Timestamp", "Stage", "Agent", "Model", "Attempt",
 		"TokensIn", "TokensOut", "TotalTokens", "DurationSeconds"}
 )
 
 // newRunID gera o identificador único da execução corrente (timestamp em nanossegundos).
-func newRunID() string {
+func NewRunID() string {
 	return strconv.FormatInt(time.Now().UnixNano(), 10)
 }
 
 // appendCSVRecord acrescenta uma linha ao CSV em path (usando encoding/csv para o escape correto),
 // criando o diretório e escrevendo o cabeçalho quando o arquivo ainda não existe ou está vazio.
-func appendCSVRecord(path string, header, record []string) error {
+func AppendCSVRecord(path string, header, record []string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func appendCSVRecord(path string, header, record []string) error {
 // migrateCSVHeader atualiza o cabeçalho de um CSV antigo quando ele é prefixo estrito de header:
 // grava o cabeçalho novo e completa cada linha antiga com células vazias. Arquivo ausente, vazio,
 // já atual, maior ou com cabeçalho incompatível não é alterado; CSV malformado devolve erro sem alteração.
-func migrateCSVHeader(path string, header []string) error {
+func MigrateCSVHeader(path string, header []string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -111,22 +111,22 @@ func migrateCSVHeader(path string, header []string) error {
 }
 
 // recordRunTelemetry registra uma execução sem telemetria de plano (ex.: -setup): as colunas do plano ficam vazias.
-func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string) {
-	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planning.Telemetry{})
+func RecordRun(runID string, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string) {
+	RecordRunPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planning.Telemetry{})
 }
 
 // experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
-var experimentHook func(status string, tokens core.TokenStats, plan planning.Telemetry)
+var ExperimentHook func(status string, tokens core.TokenStats, plan planning.Telemetry)
 
 // telemetryPath resolve o caminho de um arquivo de telemetria. Por padrão é a identidade; numa execução isolada
 // em worktree o main o aponta para o repositório principal, para que a telemetria sobreviva ao worktree.
-var telemetryPath = func(p string) string { return p }
+var ResolvePath = func(p string) string { return p }
 
 // recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
 // (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
-func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string, plan planning.Telemetry) {
-	if experimentHook != nil {
-		experimentHook(status, tokens, plan)
+func RecordRunPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string, plan planning.Telemetry) {
+	if ExperimentHook != nil {
+		ExperimentHook(status, tokens, plan)
 	}
 	if demandFile == "" {
 		demandFile = noDemandMarker
@@ -138,31 +138,31 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 		status, note,
 	}
 	record = append(record, plan.CSVFields()...)
-	runsPath, eventsPath := telemetryPath(runsCSVPath), telemetryPath(eventsCSVPath)
-	if err := migrateCSVHeader(runsPath, runsCSVHeader); err != nil {
+	runsPath, eventsPath := ResolvePath(runsCSVPath), ResolvePath(eventsCSVPath)
+	if err := MigrateCSVHeader(runsPath, runsCSVHeader); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)
 		fmt.Println(msg)
 		runlog.LogEvent("%s", msg)
 	}
-	if err := appendCSVRecord(runsPath, runsCSVHeader, record); err != nil {
+	if err := AppendCSVRecord(runsPath, runsCSVHeader, record); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao gravar %s: %v", runsPath, err)
 		fmt.Println(msg)
 		runlog.LogEvent("%s", msg)
 		return
 	}
-	refreshTelemetryMarkdown(os.Stdout, runsPath, eventsPath, telemetryPath(telemetryMDPath))
+	RefreshMarkdown(os.Stdout, runsPath, eventsPath, ResolvePath(MDPath))
 }
 
 // recordEventTelemetry registra em .makercycle/telemetry/events.csv uma linha por etapa/agente executado.
 // duration é o tempo de execução da etapa, em segundos.
-func recordEventTelemetry(runID, stage, agent, model string, attempt int, tokens core.TokenStats, duration float64) {
+func RecordEvent(runID, stage, agent, model string, attempt int, tokens core.TokenStats, duration float64) {
 	record := []string{
 		runID, time.Now().Format(time.RFC3339), stage, agent, model, strconv.Itoa(attempt),
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),
 		strconv.FormatFloat(duration, 'f', 3, 64),
 	}
-	eventsPath := telemetryPath(eventsCSVPath)
-	if err := appendCSVRecord(eventsPath, eventsCSVHeader, record); err != nil {
+	eventsPath := ResolvePath(eventsCSVPath)
+	if err := AppendCSVRecord(eventsPath, EventsCSVHeader, record); err != nil {
 		fmt.Printf("[AVISO] Falha ao gravar %s: %v\n", eventsPath, err)
 	}
 }

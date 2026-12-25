@@ -11,6 +11,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -545,11 +546,11 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 		t.Fatal("log não iniciado")
 	}
 	s := wtEntered(t, repo, worktreeConfig{})
-	oldPath := telemetryPath
-	telemetryPath = s.MainPath
-	t.Cleanup(func() { telemetryPath = oldPath })
-	recordEventTelemetry("42", "S1", "PLANNER", "m", 1, core.TokenStats{}, 1)
-	recordRunTelemetry("42", "Go", wtDemand, 3, 1, core.TokenStats{}, "APPROVED", "ok")
+	oldPath := telemetry.ResolvePath
+	telemetry.ResolvePath = s.MainPath
+	t.Cleanup(func() { telemetry.ResolvePath = oldPath })
+	telemetry.RecordEvent("42", "S1", "PLANNER", "m", 1, core.TokenStats{}, 1)
+	telemetry.RecordRun("42", "Go", wtDemand, 3, 1, core.TokenStats{}, "APPROVED", "ok")
 	for _, name := range []string{"runs.csv", "events.csv"} {
 		if rows := testutil.ReadCSV(t, filepath.Join(repo, ".makercycle", "telemetry", name)); len(rows) != 2 || rows[1][0] != "42" {
 			t.Errorf("%s na main = %v", name, rows)

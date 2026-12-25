@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/operafex/makercycle/internal/planning"
+	"github.com/operafex/makercycle/internal/telemetry"
 )
 
 // Grafo de conhecimento (PRD 3 v1.1, G1/G2/G4): camada documental (Graphify) separada do CodeGraph.
@@ -102,7 +103,7 @@ func isKnowledgeScopePath(p, docsDir string) bool {
 	}
 	docs := normalizeDocsDir(docsDir)
 	switch p {
-	case docs + "/PROJECT_CONTEXT.md", telemetryMDPath, recentFailuresPath:
+	case docs + "/PROJECT_CONTEXT.md", telemetry.MDPath, recentFailuresPath:
 		return true
 	}
 	if !strings.Contains(p, "/") {
@@ -122,7 +123,7 @@ func knowledgeCategoryOf(p, docsDir string) knowledgeCategory {
 	}
 	docs := normalizeDocsDir(docsDir)
 	switch {
-	case p == telemetryMDPath:
+	case p == telemetry.MDPath:
 		return knowledgeCatTelemetry
 	case p == recentFailuresPath, strings.HasPrefix(p, docs+"/demands/"):
 		return knowledgeCatDemands

@@ -11,6 +11,7 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/telemetry"
 )
 
 // setupOutcome resume uma execução do -setup.
@@ -28,8 +29,8 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	if now == nil {
 		now = time.Now
 	}
-	tel := newSetupTelemetry(scout.Model, now)
-	out = setupOutcome{RunID: tel.RunID, Stack: setupStackUnknown}
+	tel := telemetry.NewSetup(scout.Model, now)
+	out = setupOutcome{RunID: tel.RunID, Stack: telemetry.SetupStackUnknown}
 	defer func() { out.Status = tel.Finish(out.Stack, err) }()
 
 	runlog.PrintBanner("ETAPA 0: SCAN — SETUP DE PROJETO EXISTENTE",
@@ -95,7 +96,7 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	}
 
 	savedStack, loadErr := loadProjectStack(projectEnvPath)
-	out.Stack = setupStackLabel(detectedName, savedStack, loadErr)
+	out.Stack = telemetry.SetupStackLabel(detectedName, savedStack, loadErr)
 	bannerMsg := fmt.Sprintf("Contexto salvo em /%s/PROJECT_CONTEXT.md.", targetDocsDir)
 	if loadErr == nil {
 		bannerMsg += fmt.Sprintf("\nStack salva: %s", savedStack.Name)

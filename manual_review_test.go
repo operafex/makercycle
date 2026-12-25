@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -254,7 +255,7 @@ var _ manualreview.ScoutFeedbackRunner = runScoutAgentWithFeedback
 func TestSetupTelemetryFinishAbortedStatus(t *testing.T) {
 	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
-	tel := newSetupTelemetry("opus", now)
+	tel := telemetry.NewSetup("opus", now)
 	if got := tel.Finish("Go", fmt.Errorf("etapa 0: %w", manualreview.ErrAborted)); got != manualreview.AbortStatus {
 		t.Fatalf("Finish(errManualAborted) = %q; want %q", got, manualreview.AbortStatus)
 	}

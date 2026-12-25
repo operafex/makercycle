@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"encoding/csv"
@@ -17,7 +17,7 @@ import (
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
-const telemetryMDPath = telemetryDir + "/TELEMETRY.md" // ".makercycle/telemetry/TELEMETRY.md"
+const MDPath = telemetryDir + "/TELEMETRY.md"
 
 // telemetryRun é uma linha de runs.csv enriquecida com os eventos (events.csv) do mesmo RunID.
 type telemetryRun struct {
@@ -36,8 +36,8 @@ func telemetryDemandCell(demandFile string) string {
 	switch demandFile {
 	case "", noDemandMarker:
 		return "—"
-	case setupDemandLabel:
-		return setupDemandLabel
+	case SetupDemandLabel:
+		return SetupDemandLabel
 	}
 	return filepath.Base(demandFile)
 }
@@ -222,7 +222,7 @@ func buildTelemetryMarkdown(runs []telemetryRun) string {
 		switch r.Status {
 		case "APPROVED":
 			approved++
-		case setupRunStatusOK:
+		case SetupRunStatusOK:
 			setupOK++
 		}
 		tokens += r.Tokens
@@ -343,7 +343,7 @@ func renderTelemetryMarkdown(runsPath, eventsPath, mdPath string) error {
 }
 
 // refreshTelemetryMarkdown regenera TELEMETRY.md; falhas só geram aviso (terminal e log), nunca interrompem.
-func refreshTelemetryMarkdown(out io.Writer, runsPath, eventsPath, mdPath string) {
+func RefreshMarkdown(out io.Writer, runsPath, eventsPath, mdPath string) {
 	err := renderTelemetryMarkdown(runsPath, eventsPath, mdPath)
 	if err == nil {
 		return

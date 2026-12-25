@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"errors"
@@ -13,25 +13,25 @@ import (
 const (
 	setupStageCode      = "S0"
 	setupAgentName      = "SCOUT"
-	setupDemandLabel    = "(setup / SCAN)"
-	setupRunStatusOK    = "SETUP_OK"
-	setupRunStatusError = "ERROR"
-	scoutEventSuccess   = "SUCCESS"
-	scoutEventError     = "ERROR"
+	SetupDemandLabel    = "(setup / SCAN)"
+	SetupRunStatusOK    = "SETUP_OK"
+	SetupRunStatusError = "ERROR"
+	ScoutEventSuccess   = "SUCCESS"
+	ScoutEventError     = "ERROR"
 	scoutEventNotRun    = "NOT_RUN"
-	setupStackUnknown   = "(não detectada)"
+	SetupStackUnknown   = "(não detectada)"
 )
 
 // setupStackLabel escolhe a stack registrada na telemetria: a salva em project.env
 // (o SCOUT pode ajustá-la) > a detectada/confirmada > "(não detectada)".
-func setupStackLabel(detectedName string, saved core.StackConfig, loadErr error) string {
+func SetupStackLabel(detectedName string, saved core.StackConfig, loadErr error) string {
 	if loadErr == nil && strings.TrimSpace(saved.Name) != "" {
 		return saved.Name
 	}
 	if strings.TrimSpace(detectedName) != "" {
 		return detectedName
 	}
-	return setupStackUnknown
+	return SetupStackUnknown
 }
 
 // setupRunNote monta a Note de runs.csv: status do SCOUT, duração total e erro (em uma linha).
@@ -60,11 +60,11 @@ type setupTelemetry struct {
 }
 
 // newSetupTelemetry cria a contabilidade da Etapa 0 sem gravar nada em disco.
-func newSetupTelemetry(model string, now func() time.Time) *setupTelemetry {
+func NewSetup(model string, now func() time.Time) *setupTelemetry {
 	if now == nil {
 		now = time.Now
 	}
-	return &setupTelemetry{RunID: newRunID(), Model: model, now: now, start: now()}
+	return &setupTelemetry{RunID: NewRunID(), Model: model, now: now, start: now()}
 }
 
 // RecordScout grava o evento S0 (também em erro, pois os tokens consumidos contam) e devolve o status do SCOUT.
@@ -72,12 +72,12 @@ func (s *setupTelemetry) RecordScout(tokens core.TokenStats, durationSeconds flo
 	if durationSeconds < 0 {
 		durationSeconds = 0
 	}
-	s.scoutStatus = scoutEventSuccess
+	s.scoutStatus = ScoutEventSuccess
 	if err != nil {
-		s.scoutStatus = scoutEventError
+		s.scoutStatus = ScoutEventError
 	}
 	s.tokens.Add(tokens)
-	recordEventTelemetry(s.RunID, setupStageCode, setupAgentName, s.Model, 1, tokens, durationSeconds)
+	RecordEvent(s.RunID, setupStageCode, setupAgentName, s.Model, 1, tokens, durationSeconds)
 	return s.scoutStatus
 }
 
@@ -86,14 +86,14 @@ func (s *setupTelemetry) Finish(stack string, setupErr error) string {
 	if s.finished {
 		return s.status
 	}
-	status := setupRunStatusOK
+	status := SetupRunStatusOK
 	if errors.Is(setupErr, manualreview.ErrAborted) {
 		status = manualreview.AbortStatus
 	} else if setupErr != nil {
-		status = setupRunStatusError
+		status = SetupRunStatusError
 	}
 	note := setupRunNote(s.scoutStatus, s.now().Sub(s.start).Seconds(), setupErr)
-	recordRunTelemetry(s.RunID, stack, setupDemandLabel, 1, 1, s.tokens, status, note)
+	RecordRun(s.RunID, stack, SetupDemandLabel, 1, 1, s.tokens, status, note)
 	s.finished = true
 	s.status = status
 	return status

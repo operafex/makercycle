@@ -20,13 +20,14 @@ import (
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/telemetry"
 )
 
 // activeWorktree é o worktree da execução em curso (nil = sem isolamento).
 var activeWorktree *worktreeSession
 
 func main() {
-	runID := newRunID()
+	runID := telemetry.NewRunID()
 
 	if err := loadEnvLayers(envLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
@@ -336,7 +337,7 @@ func main() {
 			Run: func(p string) (string, core.TokenStats, error) {
 				start := time.Now()
 				r := runAgentStep(refiner, p, *jsonMetrics, authMode, omni)
-				recordEventTelemetry(runID, "S1R", refiner.Alias, r.Model, 1, r.Stats, time.Since(start).Seconds())
+				telemetry.RecordEvent(runID, "S1R", refiner.Alias, r.Model, 1, r.Stats, time.Since(start).Seconds())
 				if r.Quota {
 					return r.Output, r.Stats, errors.New("limite de cota/tokens atingido")
 				}
@@ -494,7 +495,7 @@ func main() {
 		if demandFile != "" {
 			updateDemandStatus(demandFile, "QUOTA_PAUSED", attempt, totalTokens)
 		}
-		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "QUOTA_PAUSED", "Limite de cota/tokens atingido", planStats)
+		telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "QUOTA_PAUSED", "Limite de cota/tokens atingido", planStats)
 		runlog.Finish(exitQuota)
 	}
 
@@ -514,13 +515,13 @@ func main() {
 		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumePath, next)
 		fmt.Println(msg)
 		runlog.LogEvent("%s", msg)
-		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.SaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
+		telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.SaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
 		progress.Finish(progressPaused, "CHECKPOINT")
 		runlog.Finish(0)
 	}
 	handleManualAbort := func(stageCode string, attempt int) {
 		updateDemandStatus(demandFile, manualreview.AbortStatus, attempt, totalTokens)
-		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.AbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
+		telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualreview.AbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
 		runlog.PrintBanner("MAKERCYCLE ABORTADO — MODO MANUAL",
 			fmt.Sprintf("Execução abortada pelo usuário após a etapa %s | Gasto Total: %s", stageCode, totalTokens.Format()))
 		runlog.Finish(manualreview.ExitAbort)
@@ -554,7 +555,7 @@ func main() {
 			impactDeps.ExtractTargets = func(t string) ([]string, error) {
 				start := time.Now()
 				res := runAgentStep(planner, buildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
-				recordEventTelemetry(runID, "S1T", planner.Alias, res.Model, 1, res.Stats, time.Since(start).Seconds())
+				telemetry.RecordEvent(runID, "S1T", planner.Alias, res.Model, 1, res.Stats, time.Since(start).Seconds())
 				totalTokens.Add(res.Stats)
 				if res.Quota {
 					return nil, errors.New("limite de cota/tokens atingido")
@@ -585,7 +586,7 @@ func main() {
 					runlog.LogBlock(impactReportPath, content)
 				}
 			}
-			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, core.TokenStats{}, impactOut.Duration.Seconds())
+			telemetry.RecordEvent(runID, "S1G", "GRAPH", graphCfg.Bin, 1, core.TokenStats{}, impactOut.Duration.Seconds())
 		}
 
 		// Grafo de conhecimento (PRD 3): independente do CodeGraph; qualquer falha vira [AVISO] e o ciclo segue.
@@ -610,7 +611,7 @@ func main() {
 					runlog.LogBlock(knowledgeImpactPath, content)
 				}
 			}
-			recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, core.TokenStats{}, knowledgeOut.Duration.Seconds())
+			telemetry.RecordEvent(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, core.TokenStats{}, knowledgeOut.Duration.Seconds())
 		}
 	} else {
 		if graphCfg.Enabled {
@@ -641,8 +642,8 @@ func main() {
 				"GATEKEEPER": gatekeeper.Bin + "/" + gatekeeper.Model,
 			},
 		}
-		experimentHook = func(status string, tokens core.TokenStats, plan planning.Telemetry) {
-			experimentHook = nil // finaliza uma vez só
+		telemetry.ExperimentHook = func(status string, tokens core.TokenStats, plan planning.Telemetry) {
+			telemetry.ExperimentHook = nil // finaliza uma vez só
 			res := experimentResult{
 				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
 				GraphDuration: impactOut.Duration, KnowledgeDuration: knowledgeOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
@@ -686,7 +687,7 @@ func main() {
 	}
 	if wt != nil {
 		activeWorktree = wt
-		telemetryPath = wt.MainPath
+		telemetry.ResolvePath = wt.MainPath
 		runlog.OnExit(func(int) { wt.Close(os.Stdout) })
 		msg := fmt.Sprintf("[WORKTREE] Execução isolada em %s", wt.WorkDir)
 		fmt.Println(msg)
@@ -717,7 +718,7 @@ func main() {
 					start := time.Now()
 					progress.StageStart("S1", a)
 					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
-					recordEventTelemetry(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
+					telemetry.RecordEvent(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
 					specTokens.Add(res.Stats)
 					ok := !res.Quota && res.Err == nil
@@ -743,7 +744,7 @@ func main() {
 					start := time.Now()
 					progress.StageStart("S2", a)
 					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
-					recordEventTelemetry(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
+					telemetry.RecordEvent(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
 					specTokens.Add(res.Stats)
 					ok := !res.Quota && res.Err == nil
@@ -787,7 +788,7 @@ func main() {
 			runlog.Fatal("Falha na Etapa %d: %v", outcome.Stage, outcome.Err)
 		case specLoopRejected:
 			updateDemandStatus(demandFile, "SPEC_REVISION_REQUIRED", 0, totalTokens)
-			recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts), planStats)
+			telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts), planStats)
 			runlog.PrintBanner("BLOQUEIO NA ETAPA 2 (CHALLENGE)",
 				fmt.Sprintf("O CRITIC reprovou a especificação em %d tentativa(s). Consulte %s.", outcome.Attempts, specReviewPath))
 			runlog.Finish(exitSpecRejected)
@@ -822,7 +823,7 @@ func main() {
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
 				res = runAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
-				recordEventTelemetry(runID, "S3", maker.Alias, res.Model, attempt, res.Stats, time.Since(bStart).Seconds())
+				telemetry.RecordEvent(runID, "S3", maker.Alias, res.Model, attempt, res.Stats, time.Since(bStart).Seconds())
 				totalTokens.Add(res.Stats)
 				if res.Quota || res.Err != nil {
 					return false
@@ -891,7 +892,7 @@ func main() {
 				}
 				sStart := time.Now()
 				res = runAgentStep(auditor, secPrompt, *jsonMetrics, authMode, omni)
-				recordEventTelemetry(runID, "S4B", auditor.Alias, res.Model, attempt, res.Stats, time.Since(sStart).Seconds())
+				telemetry.RecordEvent(runID, "S4B", auditor.Alias, res.Model, attempt, res.Stats, time.Since(sStart).Seconds())
 				totalTokens.Add(res.Stats)
 				verifyDur += time.Since(sStart)
 				if res.Quota {
@@ -943,7 +944,7 @@ func main() {
 			aStart := time.Now()
 			progress.StageStart("S5", attempt)
 			res := runAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
-			recordEventTelemetry(runID, "S5", gatekeeper.Alias, res.Model, attempt, res.Stats, time.Since(aStart).Seconds())
+			telemetry.RecordEvent(runID, "S5", gatekeeper.Alias, res.Model, attempt, res.Stats, time.Since(aStart).Seconds())
 			totalTokens.Add(res.Stats)
 			if res.Quota {
 				handleQuotaPause(5, gatekeeper.Label+": "+gatekeeper.Stage, res, attempt)
@@ -967,20 +968,20 @@ func main() {
 				clearResumeState(activeWorktree.MainPath(resumeEnvPath))
 				activeWorktree.SetOutcome(worktreeApproved)
 				updateDemandStatus(demandFile, "APPROVED", attempt, totalTokens)
-				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados", planStats)
+				telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados", planStats)
 				runlog.PrintBanner("MAKERCYCLE CONCLUÍDO — APPROVE_MERGE",
 					fmt.Sprintf("Aprovado em %d tentativa(s) | Gasto Total: %s", attempt, totalTokens.Format()))
 				runlog.Finish(0)
 
 			case strings.Contains(decisionContent, "DECISION: AMEND_TEST"):
 				updateDemandStatus(demandFile, "AMEND_TEST", attempt, totalTokens)
-				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "AMEND_TEST", "Erro detectado no teste da Etapa 1", planStats)
+				telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "AMEND_TEST", "Erro detectado no teste da Etapa 1", planStats)
 				runlog.PrintBanner("INTERVENÇÃO NECESSÁRIA — AMEND_TEST", "O GATEKEEPER identificou bug em um teste da Etapa 1. Revise .makercycle/state/DECISION.md.")
 				runlog.Finish(3)
 
 			case strings.Contains(decisionContent, "DECISION: ESCALATE_PLANNER"):
 				updateDemandStatus(demandFile, "ESCALATE_PLANNER", attempt, totalTokens)
-				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "ESCALATE_PLANNER", "Escalonado para revisão arquitetural", planStats)
+				telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "ESCALATE_PLANNER", "Escalonado para revisão arquitetural", planStats)
 				runlog.PrintBanner("CIRCUIT BREAKER — ESCALATE_PLANNER", "Falha estrutural ou limite atingido. Consulte .makercycle/state/DECISION.md.")
 				runlog.Finish(4)
 
@@ -994,14 +995,14 @@ func main() {
 
 			default:
 				updateDemandStatus(demandFile, "UNKNOWN_VERDICT", attempt, totalTokens)
-				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "UNKNOWN_VERDICT", "Veredito não reconhecido", planStats)
+				telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "UNKNOWN_VERDICT", "Veredito não reconhecido", planStats)
 				runlog.Fatal("Veredito não reconhecido em .makercycle/state/DECISION.md.")
 			}
 		}
 	}
 
 	updateDemandStatus(demandFile, "CIRCUIT_BREAKER_TRIPPED", *maxAttempts, totalTokens)
-	recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido", planStats)
+	telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido", planStats)
 	runlog.PrintBanner("CIRCUIT BREAKER ACIONADO",
 		fmt.Sprintf("Limite de %d tentativas atingido | Gasto Total: %s", *maxAttempts, totalTokens.Format()))
 	progress.Finish(progressError, "CIRCUIT_BREAKER_TRIPPED")
