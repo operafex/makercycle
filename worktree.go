@@ -49,8 +49,6 @@ type worktreeSession struct {
 	closed     bool
 }
 
-var activeWorktree *worktreeSession // nil = sem isolamento
-
 // worktreeGit executa o git em dir e devolve o stdout cru.
 func worktreeGit(dir string, env []string, stdin []byte, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)

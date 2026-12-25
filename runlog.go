@@ -38,15 +38,26 @@ func holdIfInterrupted() {
 	}
 }
 
+// exitHooks são chamados por finish, na ordem de registro, antes de fechar o log e encerrar o processo.
+var exitHooks []func(code int)
+
+// onExit registra um gancho de encerramento (por exemplo, fechar o PROGRESS.json ou o worktree). Quem cria o
+// recurso registra o gancho, e finish não precisa conhecer cada um deles.
+func onExit(fn func(code int)) { exitHooks = append(exitHooks, fn) }
+
+// runExitHooks executa os ganchos de encerramento na ordem de registro.
+func runExitHooks(code int) {
+	for _, fn := range exitHooks {
+		fn(code)
+	}
+}
+
 // finish registra o código de saída, informa o caminho do log e encerra o processo.
 //
-// Antes de sair, fecha o PROGRESS.json pelo código (finishActiveProgress). Por isso o tracker do ciclo
-// já não é o `tracker := newStageTracker(os.Stdout)` do SCAN (-init/-setup, sem progresso): em main()
-// ele nasce com newStageTrackerWithProgress e repassa cada etapa concluída ao reporter.
+// Antes de sair, roda os ganchos registrados com onExit (PROGRESS.json e worktree, na ordem em que o main os criou).
 func finish(code int) {
 	finishMu.Lock() // nunca destravado: o sinal e o fluxo principal podem chegar juntos, e o processo termina aqui
-	finishActiveProgress(code)
-	activeWorktree.Close(os.Stdout)
+	runExitHooks(code)
 	if runLog != nil {
 		logEvent("Código de saída final: %d", code)
 		fmt.Printf("\n[LOG] Registro completo salvo em: %s\n", runLog.Path)

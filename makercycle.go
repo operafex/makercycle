@@ -17,6 +17,9 @@ import (
 	"time"
 )
 
+// activeWorktree é o worktree da execução em curso (nil = sem isolamento).
+var activeWorktree *worktreeSession
+
 func main() {
 	runID := newRunID()
 
@@ -402,7 +405,7 @@ func main() {
 	progress := newProgressReporter(progressConfig{Path: wt.MainPath(progressPath), Lines: progressLinesWriter(isTerminal(os.Stdout), os.Stderr),
 		Notify: newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached), Now: time.Now,
 		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
-	activeProgress = progress
+	onExit(func(code int) { progress.Finish(progressExitOutcome(code)) })
 	tracker := newStageTrackerWithProgress(os.Stdout, progress)
 
 	if startStage <= 1 && shouldPromptDatabaseOnTask(currentDatabase(projectEnvPath, os.Getenv), task) {
@@ -678,6 +681,8 @@ func main() {
 	}
 	if wt != nil {
 		activeWorktree = wt
+		telemetryPath = wt.MainPath
+		onExit(func(int) { wt.Close(os.Stdout) })
 		msg := fmt.Sprintf("[WORKTREE] Execução isolada em %s", wt.WorkDir)
 		fmt.Println(msg)
 		logEvent("%s", msg)

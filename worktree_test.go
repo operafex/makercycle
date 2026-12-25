@@ -541,8 +541,9 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 		t.Fatal("log não iniciado")
 	}
 	s := wtEntered(t, repo, worktreeConfig{})
-	activeWorktree = s
-	t.Cleanup(func() { activeWorktree = nil })
+	oldPath := telemetryPath
+	telemetryPath = s.MainPath
+	t.Cleanup(func() { telemetryPath = oldPath })
 	recordEventTelemetry("42", "S1", "PLANNER", "m", 1, TokenStats{}, 1)
 	recordRunTelemetry("42", "Go", wtDemand, 3, 1, TokenStats{}, "APPROVED", "ok")
 	for _, name := range []string{"runs.csv", "events.csv"} {

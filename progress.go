@@ -280,14 +280,3 @@ func progressLinesWriter(stdoutTTY bool, stderr io.Writer) io.Writer {
 	}
 	return stderr
 }
-
-// activeProgress é o reporter da execução em curso, fechado por finish(code).
-var activeProgress *progressReporter
-
-// finishActiveProgress fecha o PROGRESS.json pelo código de saída (no-op sem reporter).
-func finishActiveProgress(code int) {
-	if activeProgress == nil {
-		return
-	}
-	activeProgress.Finish(progressExitOutcome(code))
-}
