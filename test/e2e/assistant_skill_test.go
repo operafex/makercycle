@@ -1,10 +1,12 @@
-package main
+package e2e
 
 import (
 	"errors"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -17,11 +19,11 @@ import (
 
 // AS-H2: o binário embute a skill byte a byte igual ao arquivo do repositório (critério 1).
 func TestEmbeddedAssistantSkillMatchesRepo(t *testing.T) {
-	if len(embeddedAssistantSkill) == 0 {
-		t.Fatal("embeddedAssistantSkill vazio")
+	if len(makercycle.AssistantSkill) == 0 {
+		t.Fatal("makercycle.AssistantSkill vazio")
 	}
-	if string(embeddedAssistantSkill) != testutil.ReadRepoFile(t, "skills/makercycle/SKILL.md") {
-		t.Error("embeddedAssistantSkill difere de skills/makercycle/SKILL.md")
+	if string(makercycle.AssistantSkill) != testutil.ReadRepoFile(t, "skills/makercycle/SKILL.md") {
+		t.Error("makercycle.AssistantSkill difere de skills/makercycle/SKILL.md")
 	}
 }
 
@@ -83,7 +85,9 @@ func TestGitignoreKeepsOfficialSkillVersioned(t *testing.T) {
 		t.Skip("git ausente")
 	}
 	check := func(p string) int {
-		err := exec.Command("git", "check-ignore", "-q", p).Run()
+		cmd := exec.Command("git", "check-ignore", "-q", p)
+		cmd.Dir = testutil.RepoRoot(t)
+		err := cmd.Run()
 		var ee *exec.ExitError
 		switch {
 		case err == nil:

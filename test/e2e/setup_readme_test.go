@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"strings"
@@ -49,7 +49,7 @@ func TestReadmesDocumentPathAfterGoInstall(t *testing.T) {
 	for file, next := range nextSection {
 		t.Run(file, func(t *testing.T) {
 			c := testutil.ReadRepoFile(t, file)
-			install := strings.Index(c, "go install github.com/operafex/makercycle@latest")
+			install := strings.Index(c, "go install github.com/operafex/makercycle/cmd/makercycle@latest")
 			block := strings.Index(c, goInstallPathBlock)
 			nextIdx := strings.Index(c, next)
 			if install < 0 {

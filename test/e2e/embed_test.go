@@ -1,9 +1,11 @@
-package main
+package e2e
 
 import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -24,7 +26,7 @@ func TestGoModModulePath(t *testing.T) {
 
 // EM-H3: os seis contratos de agente estão embutidos, byte a byte iguais aos do repositório.
 func TestEmbeddedAgentsMatchRepo(t *testing.T) {
-	entries, err := fs.ReadDir(embeddedAgentsFS, projectsetup.EmbeddedAgentsDir)
+	entries, err := fs.ReadDir(makercycle.AgentsFS, projectsetup.EmbeddedAgentsDir)
 	if err != nil {
 		t.Fatalf("ReadDir(%s): %v", projectsetup.EmbeddedAgentsDir, err)
 	}
@@ -37,7 +39,7 @@ func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 		t.Fatalf("agentes embutidos = %v; want %v", names, want)
 	}
 	for _, n := range want {
-		b, err := fs.ReadFile(embeddedAgentsFS, projectsetup.EmbeddedAgentsDir+"/"+n)
+		b, err := fs.ReadFile(makercycle.AgentsFS, projectsetup.EmbeddedAgentsDir+"/"+n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,17 +51,17 @@ func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 
 // EM-H5: o template models.env embutido é idêntico ao do repositório e não está vazio.
 func TestEmbeddedModelsEnvMatchesRepo(t *testing.T) {
-	if len(embeddedModelsEnv) == 0 {
-		t.Fatal("embeddedModelsEnv vazio")
+	if len(makercycle.ModelsEnv) == 0 {
+		t.Fatal("makercycle.ModelsEnv vazio")
 	}
-	if string(embeddedModelsEnv) != testutil.ReadRepoFile(t, ".makercycle/config/models.env") {
-		t.Error("embeddedModelsEnv difere de .makercycle/config/models.env")
+	if string(makercycle.ModelsEnv) != testutil.ReadRepoFile(t, ".makercycle/config/models.env") {
+		t.Error("makercycle.ModelsEnv difere de .makercycle/config/models.env")
 	}
 }
 
 // EM-X1: o template embutido (distribuído publicamente no binário) não carrega chaves de provedor.
 func TestEmbeddedModelsEnvHasNoProviderKeys(t *testing.T) {
-	if keys := projectsetup.APIKeysInModelsEnv(string(embeddedModelsEnv)); len(keys) != 0 {
+	if keys := projectsetup.APIKeysInModelsEnv(string(makercycle.ModelsEnv)); len(keys) != 0 {
 		t.Errorf("template embutido contém chaves de API com valor: %v", keys)
 	}
 }
@@ -67,7 +69,7 @@ func TestEmbeddedModelsEnvHasNoProviderKeys(t *testing.T) {
 // EM-H6: o template embutido declara as skills padrão (para o -init instalá-las num projeto novo).
 func TestEmbeddedModelsEnvDeclaresSkills(t *testing.T) {
 	var env []string
-	for k, v := range projectsetup.ParseEnvContent(string(embeddedModelsEnv)) {
+	for k, v := range projectsetup.ParseEnvContent(string(makercycle.ModelsEnv)) {
 		env = append(env, k+"="+v)
 	}
 	if got := projectsetup.InitSkillsToInstall(env); len(got) == 0 {

@@ -1,10 +1,12 @@
-package main
+package e2e
 
 import (
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -22,7 +24,7 @@ import (
 
 func embeddedAgent(t *testing.T, name string) string {
 	t.Helper()
-	b, err := embeddedAgentsFS.ReadFile(projectsetup.EmbeddedAgentsDir + "/" + name)
+	b, err := makercycle.AgentsFS.ReadFile(projectsetup.EmbeddedAgentsDir + "/" + name)
 	if err != nil {
 		t.Fatalf("lendo %s embutido: %v", name, err)
 	}

@@ -33,7 +33,7 @@ Stages 3 → 4 → 5 run as a closed loop until the GATEKEEPER approves, asks fo
 **With Go (recommended)** *(requires Go 1.22+)*
 
 ```bash
-go install github.com/operafex/makercycle@latest
+go install github.com/operafex/makercycle/cmd/makercycle@latest
 ```
 
 The binary is placed in `$(go env GOPATH)/bin` (usually `~/go/bin`). Add that folder to your `PATH` (zsh shown; on bash use `~/.bashrc`), check the binary and initialize your project:
@@ -645,10 +645,10 @@ Stages 1 and 2 run as an autonomous loop (see [Autonomous specification loop](#a
 ## Tests
 
 ```bash
-go test -v -race ./... && go vet ./... && go build -o makercycle .
+go test -v -race ./... && go vet ./... && go build -o makercycle ./cmd/makercycle
 ```
 
-The code is a single `package main` at the repository root, and each `*_test.go` file sits next to the code it covers. Go requires this: tests that touch unexported symbols must live in the same directory as the package, so they cannot move to a `tests/` folder. Files such as `*_wiring_test.go`, `cli_e2e_test.go` and `regression_contracts_test.go` check how pieces fit together, not a single source file. The `cycle_*_test.go` files run the real binary against fake agents (see `cycle_harness_test.go`) and assert behavior (prompts sent, stage order, exit code, generated files) instead of searching the source for strings. Keep temporary files outside the repository (use `mktemp -d`).
+The code is split into packages under `internal/`, with the entry point in `cmd/makercycle` and the embedded assets (agent contracts, templates, skill) in `assets.go` at the repository root (`go:embed` only reaches files below the package that declares it). Unit tests sit next to the code they cover, inside each package. Tests that need the whole binary live in `test/e2e`: the `cycle_*_test.go` files run the real binary against fake agents (see `cycle_harness_test.go`) and assert behavior (prompts sent, stage order, exit code, generated files) instead of searching the source for strings, and files such as `*_wiring_test.go`, `installers_test.go` and `regression_contracts_test.go` check the repository contracts (READMEs, `.gitignore`, workflows, templates). Helpers shared by several packages are in `internal/testutil`. Keep temporary files outside the repository (use `mktemp -d`).
 
 ## License
 

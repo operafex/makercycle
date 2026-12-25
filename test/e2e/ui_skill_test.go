@@ -1,8 +1,10 @@
-package main
+package e2e
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/projectsetup"
@@ -20,7 +22,7 @@ import (
 
 // UI-T1-H1: o template embutido declara MC_UI_SKILL="" (vazio por padrão).
 func TestModelsEnvDeclaresEmptyUISkill(t *testing.T) {
-	content := string(embeddedModelsEnv)
+	content := string(makercycle.ModelsEnv)
 	found := false
 	for _, line := range strings.Split(content, "\n") {
 		if strings.TrimSpace(line) == `MC_UI_SKILL=""` {
@@ -40,7 +42,7 @@ func TestModelsEnvDeclaresEmptyUISkill(t *testing.T) {
 // UI-T1-H2: a sugestão emilkowalski/apple-design aparece só em comentário.
 func TestModelsEnvSuggestsAppleDesignInComment(t *testing.T) {
 	inComment := false
-	for _, line := range strings.Split(string(embeddedModelsEnv), "\n") {
+	for _, line := range strings.Split(string(makercycle.ModelsEnv), "\n") {
 		l := strings.TrimSpace(line)
 		if !strings.Contains(l, agentskills.UISkillSuggestion) {
 			continue

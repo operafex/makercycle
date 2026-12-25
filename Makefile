@@ -16,10 +16,10 @@ test: ## Testes com detector de corrida
 	go test -race ./...
 
 build: ## Compila ./makercycle
-	go build -o makercycle .
+	go build -o makercycle ./cmd/makercycle
 
 install: ## Instala no GOBIN
-	go install .
+	go install ./cmd/makercycle
 
 check: fmt-check vet test ## O mesmo que o CI roda
 

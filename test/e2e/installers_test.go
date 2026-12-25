@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"bytes"
@@ -33,7 +33,7 @@ func runInstallSh(t *testing.T, env map[string]string) scriptResult {
 	if err != nil {
 		t.Skip("sh indisponível")
 	}
-	wd, _ := os.Getwd()
+	wd := testutil.RepoRoot(t)
 	cmd := exec.Command(sh, filepath.Join(wd, "install.sh"))
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "MAKERCYCLE_DRY_RUN=1"}
@@ -62,7 +62,7 @@ func TestInstallShSyntax(t *testing.T) {
 		t.Error("install.sh deve usar `set -eu`")
 	}
 	if runtime.GOOS != "windows" {
-		if out, err := exec.Command("sh", "-n", "install.sh").CombinedOutput(); err != nil {
+		if out, err := exec.Command("sh", "-n", filepath.Join(testutil.RepoRoot(t), "install.sh")).CombinedOutput(); err != nil {
 			t.Errorf("sh -n install.sh: %v\n%s", err, out)
 		}
 	}
@@ -164,7 +164,7 @@ func runInstallPs1(t *testing.T, env map[string]string) scriptResult {
 	if err != nil {
 		t.Skip("pwsh indisponível; validação dinâmica do install.ps1 ignorada")
 	}
-	wd, _ := os.Getwd()
+	wd := testutil.RepoRoot(t)
 	cmd := exec.Command(pwsh, "-NoProfile", "-NonInteractive", "-File", filepath.Join(wd, "install.ps1"))
 	cmd.Env = append(os.Environ(), "MAKERCYCLE_DRY_RUN=1")
 	for k, v := range env {

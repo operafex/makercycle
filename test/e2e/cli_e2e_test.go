@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"bytes"
@@ -39,7 +39,7 @@ func skipE2E(t *testing.T) {
 	}
 }
 
-// buildE2EBinary compila o pacote atual uma vez (sem ldflags) e devolve o caminho do binário.
+// buildE2EBinary compila ./cmd/makercycle uma vez (sem ldflags) e devolve o caminho do binário.
 func buildE2EBinary(t *testing.T) string {
 	t.Helper()
 	skipE2E(t)
@@ -50,7 +50,9 @@ func buildE2EBinary(t *testing.T) string {
 			return
 		}
 		e2eBinPath = filepath.Join(dir, "makercycle")
-		e2eBuildOut, e2eBuildErr = exec.Command("go", "build", "-o", e2eBinPath, ".").CombinedOutput()
+		build := exec.Command("go", "build", "-o", e2eBinPath, "./cmd/makercycle")
+		build.Dir = testutil.RepoRoot(t)
+		e2eBuildOut, e2eBuildErr = build.CombinedOutput()
 	})
 	if e2eBuildErr != nil {
 		t.Fatalf("go build falhou: %v\n%s", e2eBuildErr, e2eBuildOut)
@@ -105,7 +107,9 @@ func TestE2EVersionFlag(t *testing.T) {
 func TestE2EVersionInjectedByReleaseLdflags(t *testing.T) {
 	skipE2E(t)
 	bin := filepath.Join(t.TempDir(), "makercycle")
-	out, err := exec.Command("go", "build", "-ldflags=-s -w -X main.Version=v9.8.7", "-o", bin, ".").CombinedOutput()
+	build := exec.Command("go", "build", "-ldflags=-s -w -X main.Version=v9.8.7", "-o", bin, "./cmd/makercycle")
+	build.Dir = testutil.RepoRoot(t)
+	out, err := build.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go build com ldflags falhou: %v\n%s", err, out)
 	}

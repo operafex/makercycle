@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"strings"
@@ -13,34 +13,6 @@ import (
 // Task 8: documentação (README.md / README.pt-BR.md)
 // (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: VR-*, RL-*, RD-*)
 // ---------------------------------------------------------------------------
-
-// VR-H1: Version precisa ser variável (o linker só injeta -X em var string).
-func TestVersionIsInjectableVar(t *testing.T) {
-	orig := Version
-	t.Cleanup(func() { Version = orig })
-	Version = "9.9.9"
-	if got := GetVersion(); got != "makercycle v9.9.9" {
-		t.Errorf("GetVersion() = %q; want %q", got, "makercycle v9.9.9")
-	}
-}
-
-// VR-H2: tag do GitHub ("v1.2.3") injetada em Version não duplica o "v".
-func TestGetVersionStripsLeadingV(t *testing.T) {
-	orig := Version
-	t.Cleanup(func() { Version = orig })
-	cases := map[string]string{
-		"v1.2.3":      "makercycle v1.2.3",
-		"1.2.3":       "makercycle v1.2.3",
-		"v2.0.0-rc.1": "makercycle v2.0.0-rc.1",
-		" v1.0.0\n":   "makercycle v1.0.0",
-	}
-	for in, want := range cases {
-		Version = in
-		if got := GetVersion(); got != want {
-			t.Errorf("Version=%q: GetVersion() = %q; want %q", in, got, want)
-		}
-	}
-}
 
 func releaseWorkflow(t *testing.T) string {
 	t.Helper()

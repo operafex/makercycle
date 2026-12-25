@@ -202,7 +202,7 @@ func TestReadmesDocumentAutoStack(t *testing.T) {
 }
 
 func TestNoSingleFileGoCommands(t *testing.T) {
-	for _, file := range []string{"README.md", "README.pt-BR.md", "makercycle.go"} {
+	for _, file := range []string{"README.md", "README.pt-BR.md", "cmd/makercycle/main.go"} {
 		c := testutil.ReadRepoFile(t, file)
 		for _, s := range []string{"go run makercycle.go", "go build -o makercycle makercycle.go"} {
 			if strings.Contains(c, s) {

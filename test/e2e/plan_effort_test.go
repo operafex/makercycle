@@ -1,9 +1,11 @@
-package main
+package e2e
 
 import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/planning"
@@ -72,7 +74,7 @@ func TestResolvePlanMaxFilesInvalidOnHigh(t *testing.T) {
 
 // PE-H5: exatamente os três perfis estão embutidos, byte a byte iguais aos do repositório.
 func TestEmbeddedProfilesMatchRepo(t *testing.T) {
-	entries, err := fs.ReadDir(embeddedProfilesFS, planning.EmbeddedProfilesDir)
+	entries, err := fs.ReadDir(makercycle.ProfilesFS, planning.EmbeddedProfilesDir)
 	if err != nil {
 		t.Fatalf("ReadDir(%s): %v", planning.EmbeddedProfilesDir, err)
 	}
@@ -85,7 +87,7 @@ func TestEmbeddedProfilesMatchRepo(t *testing.T) {
 		t.Fatalf("perfis embutidos = %v; want %v", names, want)
 	}
 	for _, n := range want {
-		b, err := fs.ReadFile(embeddedProfilesFS, planning.EmbeddedProfilesDir+"/"+n)
+		b, err := fs.ReadFile(makercycle.ProfilesFS, planning.EmbeddedProfilesDir+"/"+n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +103,7 @@ func TestEmbeddedProfilesMatchRepo(t *testing.T) {
 // PE-H7: medium e high trazem a estrutura OpenSpec (P4) e a lista Arquivos: (P2); só o high usa o placeholder do limite (P3).
 func TestEmbeddedProfilesContent(t *testing.T) {
 	read := func(n string) string {
-		b, err := fs.ReadFile(embeddedProfilesFS, planning.EmbeddedProfilesDir+"/"+n)
+		b, err := fs.ReadFile(makercycle.ProfilesFS, planning.EmbeddedProfilesDir+"/"+n)
 		if err != nil {
 			t.Fatalf("lendo perfil %s: %v", n, err)
 		}
@@ -136,7 +138,7 @@ func TestEmbeddedProfilesContent(t *testing.T) {
 
 // PE-H9: low (padrão) não injeta nada: os prompts ficam idênticos aos atuais (P1, retrocompatibilidade).
 func TestEffortInstructionsAreEmptyOnLow(t *testing.T) {
-	got, err := planning.PlannerEffortInstruction(embeddedProfilesFS, planning.EffortLow, 0)
+	got, err := planning.PlannerEffortInstruction(makercycle.ProfilesFS, planning.EffortLow, 0)
 	if err != nil || got != "" {
 		t.Errorf("plannerEffortInstruction(low) = %q, %v; want \"\", nil", got, err)
 	}
@@ -159,7 +161,7 @@ func TestEffortInstructionsAreEmptyOnLow(t *testing.T) {
 
 // PE-E2: o perfil high real, com o padrão 5, não deixa placeholder no prompt.
 func TestPlannerEffortInstructionHighEmbedded(t *testing.T) {
-	got, err := planning.PlannerEffortInstruction(embeddedProfilesFS, planning.EffortHigh, planning.DefaultMaxFiles)
+	got, err := planning.PlannerEffortInstruction(makercycle.ProfilesFS, planning.EffortHigh, planning.DefaultMaxFiles)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package main
+package e2e
 
 import (
 	"io/fs"
@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle"
 
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/projectsetup"
@@ -174,8 +176,8 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 		fsys fs.FS
 		dir  string
 	}{
-		{"agentes", embeddedAgentsFS, projectsetup.EmbeddedAgentsDir},
-		{"perfis", embeddedProfilesFS, planning.EmbeddedProfilesDir},
+		{"agentes", makercycle.AgentsFS, projectsetup.EmbeddedAgentsDir},
+		{"perfis", makercycle.ProfilesFS, planning.EmbeddedProfilesDir},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -188,9 +190,11 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("percorrendo o FS embutido %s: %v", c.dir, err)
 			}
-			if err := filepath.WalkDir(filepath.FromSlash(c.dir), func(p string, d fs.DirEntry, err error) error {
+			root := testutil.RepoRoot(t)
+			if err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(c.dir)), func(p string, d fs.DirEntry, err error) error {
 				if err == nil && !d.IsDir() {
-					onDisk = append(onDisk, filepath.ToSlash(p))
+					rel, _ := filepath.Rel(root, p)
+					onDisk = append(onDisk, filepath.ToSlash(rel))
 				}
 				return err
 			}); err != nil {
