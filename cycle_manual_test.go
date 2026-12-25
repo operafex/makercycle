@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/testutil"
+
 	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/manualreview"
 )
@@ -446,7 +448,7 @@ func runInteractive(t *testing.T, h *cycleHarness, args []string, script func(wa
 	cmd := exec.Command(h.Bin, args...)
 	cmd.Dir = h.Proj
 	cmd.Env = h.env
-	out := &syncBuffer{}
+	out := &testutil.SyncBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	in, err := cmd.StdinPipe()
 	if err != nil {

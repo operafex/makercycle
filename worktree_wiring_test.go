@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/cycle/cycletest"
+
 	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
@@ -28,7 +30,7 @@ type wtE2E struct {
 func newWtE2E(t *testing.T, decision, maker string) wtE2E {
 	t.Helper()
 	bin := buildE2EBinary(t)
-	repo := wtRepo(t)
+	repo := cycletest.NewRepo(t)
 	e := wtE2E{bin: bin, repo: repo, home: t.TempDir(), wts: filepath.Join(t.TempDir(), "wts"), probe: filepath.Join(t.TempDir(), "probe.txt")}
 	if err := os.Remove(filepath.Join(repo, cycle.ResumeEnvPath)); err != nil {
 		t.Fatal(err)
@@ -52,7 +54,7 @@ func newWtE2E(t *testing.T, decision, maker string) wtE2E {
 		".makercycle/config/models.env":  models,
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_TEST_CMD=\"test -f app.txt\"\nMC_TYPE_CMD=\"\"\nMC_LINT_CMD=\"\"\nMC_DATABASE=\"Nenhum\"\n",
 	})
-	wtCommit(t, repo)
+	cycletest.Commit(t, repo)
 	return e
 }
 
@@ -121,7 +123,7 @@ func TestE2EWorktreeApprovedApplies(t *testing.T) {
 	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" || testutil.ReadString(t, filepath.Join(e.repo, "novo.txt")) != "novo\n" {
 		t.Errorf("entrega não aplicada\n%s", r.Out)
 	}
-	if wtCount(t, e.repo) != 1 {
+	if cycletest.WorktreeCount(t, e.repo) != 1 {
 		t.Error("worktree não removido")
 	}
 	e.assertPreserved(t, r, "APPROVED")
@@ -134,7 +136,7 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 	if r.Code != 4 {
 		t.Fatalf("código %d; want 4\n%s", r.Code, r.Out)
 	}
-	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" || wtCount(t, e.repo) != 1 {
+	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" || cycletest.WorktreeCount(t, e.repo) != 1 {
 		t.Errorf("main alterada ou worktree não removido\n%s", r.Out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(e.home, ".makercycle", "worktrees", "*")); len(left) != 0 {
@@ -150,13 +152,13 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	e := newWtE2E(t, "APPROVE_MERGE", "if [ ! -f parcial.txt ]; then echo p > parcial.txt; echo '429 too many requests'; exit 1; fi\n"+wtMakerEdit)
 	r := e.run(t, nil, "-task", "entrega isolada", "-worktree", "-worktree-dir", e.wts)
-	if r.Code != cycle.ExitQuota || wtCount(t, e.repo) != 2 {
-		t.Fatalf("código %d (want %d), worktrees=%d\n%s", r.Code, cycle.ExitQuota, wtCount(t, e.repo), r.Out)
+	if r.Code != cycle.ExitQuota || cycletest.WorktreeCount(t, e.repo) != 2 {
+		t.Fatalf("código %d (want %d), worktrees=%d\n%s", r.Code, cycle.ExitQuota, cycletest.WorktreeCount(t, e.repo), r.Out)
 	}
 	e.assertPreserved(t, r, "QUOTA_PAUSED")
 	first := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]
 	st, err := cycle.LoadResumeState(filepath.Join(e.repo, cycle.ResumeEnvPath))
-	if err != nil || !wtSameDir(t, st.Worktree, first) || st.Stage != 3 {
+	if err != nil || !cycletest.SameDir(t, st.Worktree, first) || st.Stage != 3 {
 		t.Fatalf("RESUME.env na main: %+v, %v", st, err)
 	}
 
@@ -170,7 +172,7 @@ func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	if !projectsetup.IsFile(filepath.Join(e.repo, "parcial.txt")) || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
 		t.Error("a entrega retomada deve incluir o trabalho anterior à pausa")
 	}
-	if wtCount(t, e.repo) != 1 || projectsetup.IsFile(filepath.Join(e.repo, cycle.ResumeEnvPath)) {
+	if cycletest.WorktreeCount(t, e.repo) != 1 || projectsetup.IsFile(filepath.Join(e.repo, cycle.ResumeEnvPath)) {
 		t.Error("worktree e RESUME.env devem ser limpos após a aprovação")
 	}
 }
@@ -195,7 +197,7 @@ func TestE2EWorktreeInterruptCleansUp(t *testing.T) {
 	if code := cmd.ProcessState.ExitCode(); code != cycle.ExitInterrupted || cycle.ExitInterrupted != 130 {
 		t.Fatalf("código %d; want 130\n%s", code, buf.String())
 	}
-	if wtCount(t, e.repo) != 1 || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
+	if cycletest.WorktreeCount(t, e.repo) != 1 || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
 		t.Errorf("interrupção deixou worktree órfão ou alterou a main\n%s", buf.String())
 	}
 	if !projectsetup.IsFile(filepath.Join(e.repo, cycle.WorktreePatchPath)) {
@@ -210,7 +212,7 @@ func TestE2EWithoutWorktreeKeepsCurrentBehavior(t *testing.T) {
 	if r.Code != 0 {
 		t.Fatalf("código %d\n%s", r.Code, r.Out)
 	}
-	if got := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; !wtSameDir(t, got, e.repo) {
+	if got := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; !cycletest.SameDir(t, got, e.repo) {
 		t.Errorf("MAKER rodou em %q; want %q", got, e.repo)
 	}
 	if strings.Contains(r.Out, "[WORKTREE]") || projectsetup.IsDir(filepath.Join(e.home, ".makercycle", "worktrees")) {

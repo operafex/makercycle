@@ -238,8 +238,7 @@ func TestNotifyInvalidoEhRecusado(t *testing.T) {
 func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj := t.TempDir()
-	st := sampleProgress(cycle.ProgressDone)
-	st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"
+	st := sampleProgressState(cycle.ProgressDone)
 	b, _ := json.Marshal(st)
 	testutil.WriteTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
 	r := runE2E(t, bin, proj, t.TempDir(), "", "-watch")

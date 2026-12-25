@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bufio"
@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/projectsetup/projecttest"
+
 	"github.com/operafex/makercycle/internal/core"
-	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -22,17 +23,17 @@ var wantNest = core.StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", 
 func runSelect(t *testing.T, envPath, input string) (core.StackConfig, string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	got, err := projectsetup.SelectStack(bufio.NewReader(strings.NewReader(input)), &out, envPath)
+	got, err := SelectStack(bufio.NewReader(strings.NewReader(input)), &out, envPath)
 	return got, out.String(), err
 }
 
 func TestSelectStackDetectedMenu(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, out, err := runSelect(t, writeEnv(t, nestEnv), "1\n")
+	got, out, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "1\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, wantNest)
+	projecttest.AssertStack(t, got, wantNest)
 	for _, s := range []string{
 		"[1] Projeto Atual (Auto-detectado): NestJS + Jest",
 		"[2] Ruby on Rails", "[3] Go", "[4] TypeScript + Node.js", "[5] Personalizada",
@@ -51,11 +52,11 @@ func TestSelectStackDetectedEnterAndEOFDefaultToOption1(t *testing.T) {
 	for name, input := range map[string]string{"enter": "\n", "eof": "", "espaços": "  \n"} {
 		t.Run(name, func(t *testing.T) {
 			testutil.ChdirTemp(t)
-			got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
+			got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), input)
 			if err != nil {
 				t.Fatalf("erro inesperado: %v", err)
 			}
-			assertStack(t, got, wantNest)
+			projecttest.AssertStack(t, got, wantNest)
 		})
 	}
 }
@@ -65,7 +66,7 @@ func TestSelectStackDetectedShiftedPresets(t *testing.T) {
 	for input, name := range cases {
 		t.Run(name, func(t *testing.T) {
 			testutil.ChdirTemp(t)
-			got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
+			got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), input)
 			if err != nil {
 				t.Fatalf("erro inesperado: %v", err)
 			}
@@ -78,33 +79,33 @@ func TestSelectStackDetectedShiftedPresets(t *testing.T) {
 
 func TestSelectStackPresetGoMatchesDetectStack(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, _, err := runSelect(t, writeEnv(t, nestEnv), "3\n")
+	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "3\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, wantGo)
+	projecttest.AssertStack(t, got, projecttest.WantGo)
 }
 
 func TestSelectStackDetectedCustom(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, _, err := runSelect(t, writeEnv(t, nestEnv), "5\npytest\nmypy .\nruff check\n")
+	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "5\npytest\nmypy .\nruff check\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, core.StackConfig{Name: "Personalizada", TestCmd: "pytest", TypeCmd: "mypy .", LintCmd: "ruff check"})
+	projecttest.AssertStack(t, got, core.StackConfig{Name: "Personalizada", TestCmd: "pytest", TypeCmd: "mypy .", LintCmd: "ruff check"})
 }
 
 func TestSelectStackDetectedInvalidOption(t *testing.T) {
 	for _, input := range []string{"9\n", "0\n", "abc\n", "6\n"} {
 		testutil.ChdirTemp(t)
-		got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
+		got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), input)
 		if err == nil {
 			t.Fatalf("opção %q deveria retornar erro", strings.TrimSpace(input))
 		}
 		if !strings.Contains(err.Error(), "1 e 5") {
 			t.Fatalf("erro deve indicar o intervalo 1 e 5: %v", err)
 		}
-		assertStack(t, got, core.StackConfig{})
+		projecttest.AssertStack(t, got, core.StackConfig{})
 	}
 }
 
@@ -114,7 +115,7 @@ func TestSelectStackWithoutEnvShowsWarningAndManualMenu(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, wantGo)
+	projecttest.AssertStack(t, got, projecttest.WantGo)
 	for _, s := range []string{
 		"[AVISO] Não foi possível carregar a stack do projeto (motivo:",
 		"Por favor, selecione manualmente:",
@@ -131,7 +132,7 @@ func TestSelectStackWithoutEnvShowsWarningAndManualMenu(t *testing.T) {
 
 func TestSelectStackIncompleteEnvWarningShowsReason(t *testing.T) {
 	testutil.ChdirTemp(t)
-	_, out, err := runSelect(t, writeEnv(t, "MC_DOCS_DIR=docs\n"), "2\n")
+	_, out, err := runSelect(t, testutil.WriteEnv(t, "MC_DOCS_DIR=docs\n"), "2\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}

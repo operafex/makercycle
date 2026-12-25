@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/cycle"
+
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -324,4 +326,11 @@ func TestCycleHarnessHookChangesBehavior(t *testing.T) {
 	if got := h.Roles(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("sequência = %v; want %v", got, want)
 	}
+}
+
+// sampleProgressState devolve um PROGRESS.json de exemplo com o status pedido (etapa E5 GATE aprovada).
+func sampleProgressState(status string) cycle.ProgressState {
+	return cycle.ProgressState{RunID: "20261212-180000", Demand: "docs/demands/2026-12-12-x.md", Stage: "S5", StageLabel: "E5 GATE",
+		Attempt: 1, MaxAttempts: 3, Status: status, Outcome: "APPROVE_MERGE", StartedAt: "2026-12-12T18:00:00Z",
+		Elapsed: "12m19s", TokensIn: 40000, TokensOut: 2100, LogFile: "docs/logs/x.log"}
 }

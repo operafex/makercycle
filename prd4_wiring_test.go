@@ -94,8 +94,7 @@ func TestE2EWatchReadsProgress(t *testing.T) {
 	bin := buildE2EBinary(t)
 	for status, code := range map[string]int{cycle.ProgressDone: 0, cycle.ProgressError: 1} {
 		proj := t.TempDir()
-		st := sampleProgress(status)
-		st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"
+		st := sampleProgressState(status)
 		b, _ := json.Marshal(st)
 		testutil.WriteTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
 		r := runE2E(t, bin, proj, t.TempDir(), "", "-watch")

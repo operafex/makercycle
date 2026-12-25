@@ -16,21 +16,17 @@ import (
 // Referência: docs/references/prd-1-makercycle-v2.2.md (P1, P3)
 // ---------------------------------------------------------------------------
 
-func envMap(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
-}
-
 // PE-H3: resolvePlanEffort lê MC_PLAN_EFFORT via getenv injetado.
 func TestResolvePlanEffort(t *testing.T) {
-	got, err := planning.ResolveEffort(envMap(map[string]string{"MC_PLAN_EFFORT": "high"}))
+	got, err := planning.ResolveEffort(testutil.FakeGetenv(map[string]string{"MC_PLAN_EFFORT": "high"}))
 	if err != nil || got != planning.EffortHigh {
 		t.Errorf("resolvePlanEffort(high) = %q, %v", got, err)
 	}
-	got, err = planning.ResolveEffort(envMap(nil))
+	got, err = planning.ResolveEffort(testutil.FakeGetenv(nil))
 	if err != nil || got != planning.EffortLow {
 		t.Errorf("sem MC_PLAN_EFFORT deve ser low: %q, %v", got, err)
 	}
-	if _, err := planning.ResolveEffort(envMap(map[string]string{"MC_PLAN_EFFORT": "deep"})); err == nil {
+	if _, err := planning.ResolveEffort(testutil.FakeGetenv(map[string]string{"MC_PLAN_EFFORT": "deep"})); err == nil {
 		t.Error("MC_PLAN_EFFORT=deep deve gerar erro")
 	}
 }
@@ -52,7 +48,7 @@ func TestResolvePlanMaxFiles(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := planning.ResolveMaxFiles(envMap(c.env), c.effort)
+			got, err := planning.ResolveMaxFiles(testutil.FakeGetenv(c.env), c.effort)
 			if err != nil || got != c.want {
 				t.Errorf("resolvePlanMaxFiles = %d, %v; want %d, nil", got, err, c.want)
 			}
@@ -63,7 +59,7 @@ func TestResolvePlanMaxFiles(t *testing.T) {
 // PE-X2: no high, valor não numérico, zero ou negativo é erro citando MC_PLAN_MAX_FILES.
 func TestResolvePlanMaxFilesInvalidOnHigh(t *testing.T) {
 	for _, v := range []string{"abc", "0", "-2", "2.5"} {
-		_, err := planning.ResolveMaxFiles(envMap(map[string]string{"MC_PLAN_MAX_FILES": v}), planning.EffortHigh)
+		_, err := planning.ResolveMaxFiles(testutil.FakeGetenv(map[string]string{"MC_PLAN_MAX_FILES": v}), planning.EffortHigh)
 		if err == nil || !strings.Contains(err.Error(), "MC_PLAN_MAX_FILES") {
 			t.Errorf("MC_PLAN_MAX_FILES=%q no high deve gerar erro citando a variável: %v", v, err)
 		}

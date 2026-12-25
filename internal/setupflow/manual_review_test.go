@@ -1,4 +1,4 @@
-package main
+package setupflow
 
 import (
 	"bufio"
@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/manualreview"
-	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -228,17 +227,17 @@ func TestManualReviewerErrors(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // garante em tempo de compilação a assinatura do runner com feedback.
-var _ manualreview.ScoutFeedbackRunner = setupflow.RunScoutAgentWithFeedback
+var _ manualreview.ScoutFeedbackRunner = RunScoutAgentWithFeedback
 
 // MR-T5-H5: -setup abortado com [q] grava FinalStatus ABORTED em runs.csv.
 func TestSetupTelemetryFinishAbortedStatus(t *testing.T) {
 	testutil.ChdirTemp(t)
-	now, _ := fakeClock(setupT0)
+	now, _ := testutil.FakeClock(testutil.SetupT0)
 	tel := telemetry.NewSetup("opus", now)
 	if got := tel.Finish("Go", fmt.Errorf("etapa 0: %w", manualreview.ErrAborted)); got != manualreview.AbortStatus {
 		t.Fatalf("Finish(errManualAborted) = %q; want %q", got, manualreview.AbortStatus)
 	}
-	rows := testutil.ReadCSV(t, runsPathT())
+	rows := testutil.ReadCSV(t, testutil.RunsCSVPath())
 	last := rows[len(rows)-1]
 	if last[9] != manualreview.AbortStatus {
 		t.Errorf("FinalStatus em runs.csv = %q; want %q", last[9], manualreview.AbortStatus)

@@ -1,4 +1,4 @@
-package main
+package setupflow
 
 import (
 	"bufio"
@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/runlog/runlogtest"
+
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/projectsetup"
-	"github.com/operafex/makercycle/internal/runlog"
-	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -24,24 +24,13 @@ import (
 // ---------------------------------------------------------------------------
 
 // Garante em tempo de compilação que runScoutAgent devolve os tokens do SCOUT.
-var _ manualreview.ScoutRunner = setupflow.RunScoutAgent
+var _ manualreview.ScoutRunner = RunScoutAgent
 
 var setupScout = core.AgentBinding{Label: "ETAPA 0: SCAN", Alias: "SCOUT", Bin: "claude", Model: "opus"}
 
 type scoutCall struct {
 	docsDir, existingDocs, detectedName string
 	jsonMetrics                         bool
-}
-
-// closeGlobalRunLog fecha o log singleton aberto por startRunLog dentro do fluxo testado.
-func closeGlobalRunLog(t *testing.T) {
-	t.Helper()
-	t.Cleanup(func() {
-		if runlog.Current != nil {
-			runlog.Current.Close()
-			runlog.Current = nil
-		}
-	})
 }
 
 func writeGoMod(t *testing.T) {
@@ -53,9 +42,9 @@ func writeGoMod(t *testing.T) {
 
 func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	writeGoMod(t)
-	now, advance := fakeClock(setupT0)
+	now, advance := testutil.FakeClock(testutil.SetupT0)
 	var calls []scoutCall
 	runScout := func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
 		calls = append(calls, scoutCall{docsDir, existingDocs, detectedName, jsonMetrics})
@@ -64,10 +53,10 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 	}
 	reader := bufio.NewReader(strings.NewReader("\n\n")) // Enter = docs padrão; Enter = confirma a stack Go
 
-	var out setupflow.SetupOutcome
+	var out SetupOutcome
 	var err error
 	stdout := testutil.CaptureStdout(t, func() {
-		out, err = setupflow.RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
+		out, err = RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -79,7 +68,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("setupOutcome incorreto: %+v", out)
 	}
 
-	ev := testutil.ReadCSV(t, eventsPathT())
+	ev := testutil.ReadCSV(t, testutil.EventsCSVPath())
 	if len(ev) != 2 {
 		t.Fatalf("esperava 1 evento S0, veio %v", ev)
 	}
@@ -88,7 +77,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("evento S0 incorreto: %v", e)
 	}
 
-	runs := testutil.ReadCSV(t, runsPathT())
+	runs := testutil.ReadCSV(t, testutil.RunsCSVPath())
 	if len(runs) != 2 {
 		t.Fatalf("esperava 1 execução, veio %v", runs)
 	}
@@ -117,17 +106,17 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 
 func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	writeGoMod(t)
-	now, advance := fakeClock(setupT0)
+	now, advance := testutil.FakeClock(testutil.SetupT0)
 	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		advance(7 * time.Second)
 		return core.TokenStats{Input: 10, Output: 5, Total: 15}, errors.New("Falha na Etapa 0 (SCOUT): boom")
 	}
-	var out setupflow.SetupOutcome
+	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("o erro do SCOUT deve ser propagado, veio %v", err)
@@ -135,11 +124,11 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	if out.Status != "ERROR" || out.Stack != "Go" || out.RunID == "" {
 		t.Errorf("setupOutcome incorreto: %+v", out)
 	}
-	ev := testutil.ReadCSV(t, eventsPathT())
+	ev := testutil.ReadCSV(t, testutil.EventsCSVPath())
 	if len(ev) != 2 || ev[1][0] != out.RunID || ev[1][2] != "S0" || ev[1][8] != "15" || ev[1][9] != "7.000" {
 		t.Errorf("o evento S0 deve ser gravado mesmo com erro: %v", ev)
 	}
-	r := testutil.ReadCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, testutil.RunsCSVPath())[1]
 	if r[0] != out.RunID || r[9] != "ERROR" || r[8] != "15" ||
 		r[10] != "SCOUT: ERROR | Duração total: 7s | Erro: Falha na Etapa 0 (SCOUT): boom" {
 		t.Errorf("execução com erro incorreta: %v", r)
@@ -151,7 +140,7 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 
 func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	if err := os.WriteFile("bloqueio", []byte("arquivo, não pasta"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -160,11 +149,11 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 		called = true
 		return core.TokenStats{}, nil
 	}
-	now, _ := fakeClock(setupT0)
-	var out setupflow.SetupOutcome
+	now, _ := testutil.FakeClock(testutil.SetupT0)
+	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao criar estrutura de pastas em bloqueio") {
 		t.Fatalf("esperava erro de estrutura de pastas, veio %v", err)
@@ -175,10 +164,10 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	if out.Status != "ERROR" || out.Stack != "(não detectada)" {
 		t.Errorf("setupOutcome incorreto: %+v", out)
 	}
-	if _, statErr := os.Stat(eventsPathT()); statErr == nil {
+	if _, statErr := os.Stat(testutil.EventsCSVPath()); statErr == nil {
 		t.Errorf("sem SCOUT não deve haver evento S0")
 	}
-	r := testutil.ReadCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, testutil.RunsCSVPath())[1]
 	if r[9] != "ERROR" || r[2] != "(não detectada)" || r[3] != "(setup / SCAN)" ||
 		!strings.HasPrefix(r[10], "SCOUT: NOT_RUN | Duração total: 0s | Erro: Erro ao criar estrutura de pastas em bloqueio") {
 		t.Errorf("execução incorreta: %v", r)
@@ -190,18 +179,18 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 
 func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	writeGoMod(t)
 	called := false
 	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		called = true
 		return core.TokenStats{}, nil
 	}
-	now, _ := fakeClock(setupT0)
-	var out setupflow.SetupOutcome
+	now, _ := testutil.FakeClock(testutil.SetupT0)
+	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao gravar") || !strings.Contains(err.Error(), "opção inválida") {
 		t.Fatalf("esperava erro da confirmação de stack, veio %v", err)
@@ -209,7 +198,7 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 	if called {
 		t.Errorf("o SCOUT não pode rodar sem stack confirmada")
 	}
-	r := testutil.ReadCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, testutil.RunsCSVPath())[1]
 	if out.Status != "ERROR" || r[9] != "ERROR" || r[2] != "(não detectada)" || !strings.HasPrefix(r[10], "SCOUT: NOT_RUN |") {
 		t.Errorf("execução incorreta: %+v / %v", out, r)
 	}
@@ -217,17 +206,17 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 
 func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	var gotDetected = "sentinela"
 	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
 		gotDetected = detectedName
 		return core.TokenStats{Total: 3}, nil
 	}
-	now, _ := fakeClock(setupT0)
-	var out setupflow.SetupOutcome
+	now, _ := testutil.FakeClock(testutil.SetupT0)
+	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -235,7 +224,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	if gotDetected != "" {
 		t.Errorf("sem stack detectada o SCOUT recebe detectedName vazio, veio %q", gotDetected)
 	}
-	r := testutil.ReadCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, testutil.RunsCSVPath())[1]
 	if out.Status != "SETUP_OK" || r[9] != "SETUP_OK" || r[2] != "(não detectada)" || r[8] != "3" {
 		t.Errorf("execução incorreta: %+v / %v", out, r)
 	}
@@ -244,7 +233,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	// O SCOUT pode ajustar project.env; a stack registrada é a salva ao final do -setup.
 	testutil.ChdirTemp(t)
-	closeGlobalRunLog(t)
+	runlogtest.CloseGlobal(t)
 	writeGoMod(t)
 	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		err := projectsetup.WriteProjectEnv(projectsetup.ProjectEnvPath, map[string]string{
@@ -252,12 +241,12 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 		})
 		return core.TokenStats{Total: 1}, err
 	}
-	now, _ := fakeClock(setupT0)
-	var out setupflow.SetupOutcome
+	now, _ := testutil.FakeClock(testutil.SetupT0)
+	var out SetupOutcome
 	testutil.CaptureStdout(t, func() {
-		out, _ = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, _ = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
-	if out.Stack != "Go Custom" || testutil.ReadCSV(t, runsPathT())[1][2] != "Go Custom" {
+	if out.Stack != "Go Custom" || testutil.ReadCSV(t, testutil.RunsCSVPath())[1][2] != "Go Custom" {
 		t.Errorf("a stack salva em project.env deve prevalecer: %+v", out)
 	}
 }
