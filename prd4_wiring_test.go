@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -91,7 +92,7 @@ func TestE2EInitSkillsRequiresInit(t *testing.T) {
 // PW-E2E3: -watch lê o PROGRESS.json sem chave de API e sai com 0 (done) ou 1 (error).
 func TestE2EWatchReadsProgress(t *testing.T) {
 	bin := buildE2EBinary(t)
-	for status, code := range map[string]int{progressDone: 0, progressError: 1} {
+	for status, code := range map[string]int{cycle.ProgressDone: 0, cycle.ProgressError: 1} {
 		proj := t.TempDir()
 		st := sampleProgress(status)
 		st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"

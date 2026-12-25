@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
@@ -99,14 +100,14 @@ func wtChdir(t *testing.T, dir string) {
 }
 
 // wtEntered planeja e entra num worktree novo de repo (cwd = repo).
-func wtEntered(t *testing.T, repo string, cfg worktreeConfig) *worktreeSession {
+func wtEntered(t *testing.T, repo string, cfg cycle.WorktreeConfig) *cycle.WorktreeSession {
 	t.Helper()
 	wtChdir(t, repo)
 	cfg.Enabled = true
 	if cfg.Dir == "" {
 		cfg.Dir = t.TempDir()
 	}
-	s, err := planWorktree(cfg, repo, t.TempDir(), "docs", "42")
+	s, err := cycle.PlanWorktree(cfg, repo, t.TempDir(), "docs", "42")
 	if err != nil {
 		t.Fatalf("planWorktree: %v", err)
 	}
@@ -148,19 +149,19 @@ func TestResolveWorktreeConfig(t *testing.T) {
 		flagSet, flag bool
 		dir           string
 		env           map[string]string
-		want          worktreeConfig
+		want          cycle.WorktreeConfig
 	}{
-		{"padrão desligado", false, false, "", nil, worktreeConfig{}},
-		{"flag liga", true, true, "", nil, worktreeConfig{Enabled: true}},
+		{"padrão desligado", false, false, "", nil, cycle.WorktreeConfig{}},
+		{"flag liga", true, true, "", nil, cycle.WorktreeConfig{Enabled: true}},
 		{"ambiente liga tudo", false, false, "", map[string]string{"MC_ISOLATE_WORKTREE": "true", "MC_WORKTREE_KEEP_ON_FAILURE": "1", "MC_WORKTREE_APPLY_ON_APPROVE": " ON "},
-			worktreeConfig{Enabled: true, KeepOnFailure: true, ApplyOnApprove: true}},
-		{"flag false vence o ambiente", true, false, "", map[string]string{"MC_ISOLATE_WORKTREE": "true"}, worktreeConfig{}},
-		{"valores falsos", false, false, "", map[string]string{"MC_ISOLATE_WORKTREE": "off", "MC_WORKTREE_KEEP_ON_FAILURE": "no", "MC_WORKTREE_APPLY_ON_APPROVE": "0"}, worktreeConfig{}},
-		{"diretório com a flag", true, true, " /tmp/wt ", nil, worktreeConfig{Enabled: true, Dir: "/tmp/wt"}},
-		{"diretório com o ambiente", false, false, "/tmp/wt", map[string]string{"MC_ISOLATE_WORKTREE": "yes"}, worktreeConfig{Enabled: true, Dir: "/tmp/wt"}},
+			cycle.WorktreeConfig{Enabled: true, KeepOnFailure: true, ApplyOnApprove: true}},
+		{"flag false vence o ambiente", true, false, "", map[string]string{"MC_ISOLATE_WORKTREE": "true"}, cycle.WorktreeConfig{}},
+		{"valores falsos", false, false, "", map[string]string{"MC_ISOLATE_WORKTREE": "off", "MC_WORKTREE_KEEP_ON_FAILURE": "no", "MC_WORKTREE_APPLY_ON_APPROVE": "0"}, cycle.WorktreeConfig{}},
+		{"diretório com a flag", true, true, " /tmp/wt ", nil, cycle.WorktreeConfig{Enabled: true, Dir: "/tmp/wt"}},
+		{"diretório com o ambiente", false, false, "/tmp/wt", map[string]string{"MC_ISOLATE_WORKTREE": "yes"}, cycle.WorktreeConfig{Enabled: true, Dir: "/tmp/wt"}},
 	}
 	for _, c := range cases {
-		got, err := resolveWorktreeConfig(c.flagSet, c.flag, c.dir, false, envMap(c.env))
+		got, err := cycle.ResolveWorktreeConfig(c.flagSet, c.flag, c.dir, false, envMap(c.env))
 		if err != nil || got != c.want {
 			t.Errorf("%s: %+v, %v; want %+v", c.name, got, err, c.want)
 		}
@@ -170,14 +171,14 @@ func TestResolveWorktreeConfig(t *testing.T) {
 // WT1-X1/X2/X3: valor inválido cita a chave; -worktree-dir exige isolamento e não combina com -resume.
 func TestResolveWorktreeConfigErrors(t *testing.T) {
 	for _, key := range []string{"MC_ISOLATE_WORKTREE", "MC_WORKTREE_KEEP_ON_FAILURE", "MC_WORKTREE_APPLY_ON_APPROVE"} {
-		if _, err := resolveWorktreeConfig(false, false, "", false, envMap(map[string]string{key: "talvez"})); err == nil || !strings.Contains(err.Error(), key) {
+		if _, err := cycle.ResolveWorktreeConfig(false, false, "", false, envMap(map[string]string{key: "talvez"})); err == nil || !strings.Contains(err.Error(), key) {
 			t.Errorf("%s inválido: erro = %v; deve citar a chave", key, err)
 		}
 	}
-	if _, err := resolveWorktreeConfig(false, false, "/tmp/wt", false, envMap(nil)); err == nil || !strings.Contains(err.Error(), "-worktree-dir") {
+	if _, err := cycle.ResolveWorktreeConfig(false, false, "/tmp/wt", false, envMap(nil)); err == nil || !strings.Contains(err.Error(), "-worktree-dir") {
 		t.Errorf("-worktree-dir sem isolamento: %v", err)
 	}
-	if _, err := resolveWorktreeConfig(true, true, "/tmp/wt", true, envMap(nil)); err == nil || !strings.Contains(err.Error(), "-resume") {
+	if _, err := cycle.ResolveWorktreeConfig(true, true, "/tmp/wt", true, envMap(nil)); err == nil || !strings.Contains(err.Error(), "-resume") {
 		t.Errorf("-worktree-dir com -resume: %v", err)
 	}
 }
@@ -189,7 +190,7 @@ func TestResolveWorktreeConfigErrors(t *testing.T) {
 // WT2-H1: o plano só valida: calcula o caminho e não cria nada.
 func TestPlanWorktreePathsWithoutSideEffects(t *testing.T) {
 	repo, home := wtRepo(t), t.TempDir()
-	s, err := planWorktree(worktreeConfig{Enabled: true}, repo, home, "docs", "42")
+	s, err := cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true}, repo, home, "docs", "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestPlanWorktreePathsWithoutSideEffects(t *testing.T) {
 	if projectsetup.IsDir(filepath.Join(home, ".makercycle")) || wtCount(t, repo) != 1 {
 		t.Error("planWorktree não pode criar pastas nem worktrees")
 	}
-	s, err = planWorktree(worktreeConfig{Enabled: true, Dir: "~/wts"}, repo, home, "docs", "42")
+	s, err = cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true, Dir: "~/wts"}, repo, home, "docs", "42")
 	if err != nil || filepath.Dir(s.Path) != filepath.Join(home, "wts") {
 		t.Errorf("~ não expandido: %+v, %v", s, err)
 	}
@@ -208,13 +209,13 @@ func TestPlanWorktreePathsWithoutSideEffects(t *testing.T) {
 // WT2-X1..X4: fora de um repositório, sem commits, pasta dentro do repositório (inclusive via symlink) e docs fora da raiz.
 func TestPlanWorktreeRejectsInvalidSetups(t *testing.T) {
 	repo, home := wtRepo(t), t.TempDir()
-	cfg := worktreeConfig{Enabled: true}
-	if _, err := planWorktree(cfg, t.TempDir(), home, "docs", "1"); err == nil {
+	cfg := cycle.WorktreeConfig{Enabled: true}
+	if _, err := cycle.PlanWorktree(cfg, t.TempDir(), home, "docs", "1"); err == nil {
 		t.Error("fora de um repositório git deve falhar")
 	}
 	empty := t.TempDir()
 	wtGit(t, empty, "init", "-q")
-	if _, err := planWorktree(cfg, empty, home, "docs", "1"); err == nil || !strings.Contains(err.Error(), "commit") {
+	if _, err := cycle.PlanWorktree(cfg, empty, home, "docs", "1"); err == nil || !strings.Contains(err.Error(), "commit") {
 		t.Errorf("repositório sem commits: %v; deve citar a falta de commit", err)
 	}
 	link := filepath.Join(t.TempDir(), "link")
@@ -222,11 +223,11 @@ func TestPlanWorktreeRejectsInvalidSetups(t *testing.T) {
 		t.Skip("symlink indisponível")
 	}
 	for _, dir := range []string{repo, filepath.Join(repo, "wt"), filepath.Join(link, "a", "b")} {
-		if _, err := planWorktree(worktreeConfig{Enabled: true, Dir: dir}, repo, home, "docs", "1"); err == nil || !strings.Contains(err.Error(), "fora do repositório") {
+		if _, err := cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true, Dir: dir}, repo, home, "docs", "1"); err == nil || !strings.Contains(err.Error(), "fora do repositório") {
 			t.Errorf("-worktree-dir %s: %v; deve exigir pasta fora do repositório", dir, err)
 		}
 	}
-	if _, err := planWorktree(cfg, repo, home, "../docs", "1"); err == nil {
+	if _, err := cycle.PlanWorktree(cfg, repo, home, "../docs", "1"); err == nil {
 		t.Error("docs fora do repositório deve falhar")
 	}
 }
@@ -238,7 +239,7 @@ func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 		"app.txt":                        "edição não commitada\n",
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_DATABASE=\"Nenhum\"\n",
 	})
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	cwd, _ := os.Getwd()
 	if !wtSameDir(t, cwd, s.WorkDir) || os.Getenv("PWD") != s.WorkDir {
 		t.Errorf("cwd = %q, PWD = %q; want %q", cwd, os.Getenv("PWD"), s.WorkDir)
@@ -280,7 +281,7 @@ func TestWorktreeEnterKeepsReferencesReadable(t *testing.T) {
 	testutil.WriteTestFile(t, filepath.Join(filepath.Dir(repo), "vizinha.md"), "vizinha\n")
 	testutil.WriteTestFile(t, filepath.Join(repo, "notas", "ref.md"), "nota\n")
 	wtChdir(t, repo)
-	s, err := planWorktree(worktreeConfig{Enabled: true, Dir: t.TempDir()}, repo, "", "docs", "42")
+	s, err := cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true, Dir: t.TempDir()}, repo, "", "docs", "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +307,7 @@ func TestWorktreeFromSubdirectory(t *testing.T) {
 	wtCommit(t, repo)
 	testutil.WriteFiles(t, sub, map[string]string{".makercycle/state/PLAN.md": "p\n"})
 	wtChdir(t, sub)
-	s, err := planWorktree(worktreeConfig{Enabled: true, ApplyOnApprove: true, Dir: t.TempDir()}, sub, "", "docs", "42")
+	s, err := cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true, ApplyOnApprove: true, Dir: t.TempDir()}, sub, "", "docs", "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +318,7 @@ func TestWorktreeFromSubdirectory(t *testing.T) {
 		t.Fatalf("WorkDir = %q", s.WorkDir)
 	}
 	testutil.WriteFiles(t, ".", map[string]string{"main.txt": "b\n", ".makercycle/state/DECISION.md": "ok\n"})
-	s.SetOutcome(worktreeApproved)
+	s.SetOutcome(cycle.WorktreeApproved)
 	s.Close(io.Discard)
 	if got := testutil.ReadString(t, filepath.Join(sub, "main.txt")); got != "b\n" {
 		t.Errorf("servico/main.txt = %q; o patch deve ser aplicado a partir da raiz do repositório", got)
@@ -328,7 +329,7 @@ func TestWorktreeFromSubdirectory(t *testing.T) {
 func TestWorktreeEnterFailureCleansUp(t *testing.T) {
 	repo := wtRepo(t)
 	wtChdir(t, repo)
-	s, err := planWorktree(worktreeConfig{Enabled: true, Dir: t.TempDir()}, repo, "", "docs", "42")
+	s, err := cycle.PlanWorktree(cycle.WorktreeConfig{Enabled: true, Dir: t.TempDir()}, repo, "", "docs", "42")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,24 +342,6 @@ func TestWorktreeEnterFailureCleansUp(t *testing.T) {
 	}
 }
 
-// WT2-H3: sem isolamento, os métodos em ponteiro nil preservam o comportamento atual.
-func TestNilWorktreeSessionIsNoOp(t *testing.T) {
-	var s *worktreeSession
-	if got := s.MainPath(resumeEnvPath); got != resumeEnvPath {
-		t.Errorf("MainPath = %q", got)
-	}
-	st := ResumeState{Stage: 3, Stack: "Go", Attempt: 1}
-	if got := s.WithResume(st); got != st {
-		t.Errorf("WithResume = %+v", got)
-	}
-	s.SetOutcome(worktreeApproved)
-	var out bytes.Buffer
-	s.Close(&out)
-	if out.Len() != 0 {
-		t.Errorf("Close em nil imprimiu %q", out.String())
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Task 3 — Close: preservação, entrega e limpeza
 // ---------------------------------------------------------------------------
@@ -367,7 +350,7 @@ func TestNilWorktreeSessionIsNoOp(t *testing.T) {
 func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 	repo := wtRepo(t)
 	before := wtGit(t, repo, "status", "--porcelain")
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	wtEditCode(t)
 	testutil.WriteFiles(t, ".", map[string]string{
 		".makercycle/state/PLAN.md":     "plano novo\n",
@@ -404,9 +387,9 @@ func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 	if !strings.Contains(gotIndex, indexRow("2026-01-01-x.md", "ESCALATE_PLANNER")) || !strings.Contains(gotIndex, indexRow("outra.md", "IN_PROGRESS")) {
 		t.Errorf("INDEX deve atualizar só a linha da demanda e manter as demais:\n%s", gotIndex)
 	}
-	patch := filepath.Join(repo, worktreePatchPath)
+	patch := filepath.Join(repo, cycle.WorktreePatchPath)
 	wtGit(t, repo, "apply", "--check", patch)
-	if !strings.Contains(out.String(), worktreePatchPath) {
+	if !strings.Contains(out.String(), cycle.WorktreePatchPath) {
 		t.Errorf("a saída deve citar o patch salvo:\n%s", out.String())
 	}
 }
@@ -414,7 +397,7 @@ func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 // WT3-H2: KEEP_ON_FAILURE=true mantém o worktree e informa o caminho.
 func TestWorktreeCloseFailedKeeps(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{KeepOnFailure: true})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{KeepOnFailure: true})
 	wtEditCode(t)
 	var out bytes.Buffer
 	s.Close(&out)
@@ -431,11 +414,11 @@ func TestWorktreeCloseApprovedApplies(t *testing.T) {
 	repo := wtRepo(t)
 	testutil.WriteFiles(t, repo, map[string]string{".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nLOCAL=\"1\"\n", "local.txt": "meu\n"})
 	head := wtGit(t, repo, "rev-parse", "HEAD")
-	s := wtEntered(t, repo, worktreeConfig{ApplyOnApprove: true})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{ApplyOnApprove: true})
 	wtEditCode(t)
 	wtCommit(t, ".") // um agente pode commitar dentro do worktree
 	testutil.WriteFiles(t, ".", map[string]string{"depois.txt": "pós-commit\n"})
-	s.SetOutcome(worktreeApproved)
+	s.SetOutcome(cycle.WorktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
 
@@ -454,7 +437,7 @@ func TestWorktreeCloseApprovedApplies(t *testing.T) {
 	if wtGit(t, repo, "diff", "--cached", "--name-only") != "" {
 		t.Error("a entrega não pode mexer no índice da main")
 	}
-	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) {
+	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, cycle.WorktreePatchPath)) {
 		t.Error("após aplicar, o worktree é removido e nenhum patch fica pendente")
 	}
 }
@@ -462,27 +445,27 @@ func TestWorktreeCloseApprovedApplies(t *testing.T) {
 // WT3-H4: aprovado sem APPLY_ON_APPROVE: nada é aplicado e o worktree fica disponível para revisão.
 func TestWorktreeCloseApprovedWithoutApplyKeeps(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	wtEditCode(t)
-	s.SetOutcome(worktreeApproved)
+	s.SetOutcome(cycle.WorktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
 	if testutil.ReadString(t, filepath.Join(repo, "app.txt")) != "v1\n" || wtCount(t, repo) != 2 {
 		t.Error("sem APPLY_ON_APPROVE a main fica intacta e o worktree é mantido")
 	}
-	if !strings.Contains(out.String(), s.Path) || !strings.Contains(out.String(), "git -C") || !strings.Contains(out.String(), worktreePatchPath) {
+	if !strings.Contains(out.String(), s.Path) || !strings.Contains(out.String(), "git -C") || !strings.Contains(out.String(), cycle.WorktreePatchPath) {
 		t.Errorf("a saída deve ensinar a aplicar o patch:\n%s", out.String())
 	}
-	wtGit(t, repo, "apply", "--check", filepath.Join(repo, worktreePatchPath))
+	wtGit(t, repo, "apply", "--check", filepath.Join(repo, cycle.WorktreePatchPath))
 }
 
 // WT3-X1: conflito com edição local: nada é aplicado pela metade, a edição sobrevive e o worktree é mantido.
 func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{ApplyOnApprove: true})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{ApplyOnApprove: true})
 	wtEditCode(t)
 	testutil.WriteTestFile(t, filepath.Join(repo, "app.txt"), "edição humana\n")
-	s.SetOutcome(worktreeApproved)
+	s.SetOutcome(cycle.WorktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
 	if got := testutil.ReadString(t, filepath.Join(repo, "app.txt")); got != "edição humana\n" {
@@ -491,7 +474,7 @@ func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 	if projectsetup.IsFile(filepath.Join(repo, "pkg", "novo.txt")) || !projectsetup.IsFile(filepath.Join(repo, "old.txt")) {
 		t.Error("a aplicação deve ser atômica")
 	}
-	if wtCount(t, repo) != 2 || !projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) || !strings.Contains(out.String(), "[AVISO]") {
+	if wtCount(t, repo) != 2 || !projectsetup.IsFile(filepath.Join(repo, cycle.WorktreePatchPath)) || !strings.Contains(out.String(), "[AVISO]") {
 		t.Errorf("conflito deve manter worktree e patch, com [AVISO]:\n%s", out.String())
 	}
 }
@@ -502,11 +485,11 @@ func TestWorktreeCloseApprovedWithoutChangesRemoves(t *testing.T) {
 	// Neste projeto docs/ e state/ são versionados: ainda assim não entram no patch.
 	testutil.WriteTestFile(t, filepath.Join(repo, ".gitignore"), ".makercycle/config/secrets.env\n")
 	wtCommit(t, repo)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "ok\n", wtDemand: "- **Status:** `APPROVED`\n", ".makercycle/telemetry/x.csv": "x\n"})
-	s.SetOutcome(worktreeApproved)
+	s.SetOutcome(cycle.WorktreeApproved)
 	s.Close(io.Discard)
-	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) {
+	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, cycle.WorktreePatchPath)) {
 		t.Error("sem mudanças de código o worktree é removido e não há patch")
 	}
 }
@@ -514,7 +497,7 @@ func TestWorktreeCloseApprovedWithoutChangesRemoves(t *testing.T) {
 // WT3-X2: se os artefatos não puderem ser preservados, o worktree não é apagado.
 func TestWorktreeCloseKeepsWhenSyncFails(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "x\n"})
 	if err := os.MkdirAll(filepath.Join(repo, ".makercycle", "state", "DECISION.md", "bloqueio"), 0o755); err != nil {
 		t.Fatal(err)
@@ -529,7 +512,7 @@ func TestWorktreeCloseKeepsWhenSyncFails(t *testing.T) {
 // WT3-E2: Close é idempotente (finish pode ser chamado de novo pelo tratamento de sinal).
 func TestWorktreeCloseTwice(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	s.Close(io.Discard)
 	var out bytes.Buffer
 	s.Close(&out)
@@ -547,7 +530,7 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	if runlog.Current == nil {
 		t.Fatal("log não iniciado")
 	}
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	oldPath := telemetry.ResolvePath
 	telemetry.ResolvePath = s.MainPath
 	t.Cleanup(func() { telemetry.ResolvePath = oldPath })
@@ -576,30 +559,30 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 // WT4-H1: os campos do worktree fazem ida e volta no RESUME.env e uma pausa sem isolamento os limpa.
 func TestResumeStateWorktreeRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "RESUME.env")
-	want := ResumeState{Stage: 3, Demand: wtDemand, Stack: "Go", Attempt: 2, Worktree: "/tmp/w t/x-42", WorktreeBase: "abc123"}
-	if err := writeResumeState(p, want); err != nil {
+	want := cycle.ResumeState{Stage: 3, Demand: wtDemand, Stack: "Go", Attempt: 2, Worktree: "/tmp/w t/x-42", WorktreeBase: "abc123"}
+	if err := cycle.WriteResumeState(p, want); err != nil {
 		t.Fatal(err)
 	}
 	if c := testutil.ReadString(t, p); !strings.Contains(c, `MC_RESUME_WORKTREE="/tmp/w t/x-42"`) || !strings.Contains(c, `MC_RESUME_WORKTREE_BASE="abc123"`) {
 		t.Fatalf("RESUME.env:\n%s", c)
 	}
-	if got, err := loadResumeState(p); err != nil || got != want {
+	if got, err := cycle.LoadResumeState(p); err != nil || got != want {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
-	if err := writeResumeState(p, ResumeState{Stage: 1, Stack: "Go", Attempt: 1}); err != nil {
+	if err := cycle.WriteResumeState(p, cycle.ResumeState{Stage: 1, Stack: "Go", Attempt: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := loadResumeState(p); err != nil || got.Worktree != "" || got.WorktreeBase != "" {
+	if got, err := cycle.LoadResumeState(p); err != nil || got.Worktree != "" || got.WorktreeBase != "" {
 		t.Fatalf("pausa sem isolamento manteve o worktree antigo: %+v, %v", got, err)
 	}
-	if err := writeResumeState(p, ResumeState{Stage: 1, Stack: "Go", Attempt: 1, Worktree: "a\"b"}); err == nil {
+	if err := cycle.WriteResumeState(p, cycle.ResumeState{Stage: 1, Stack: "Go", Attempt: 1, Worktree: "a\"b"}); err == nil {
 		t.Error("aspas no caminho do worktree devem ser rejeitadas")
 	}
 }
 
 // WT4-H2: o relatório de cota não sugere -stage/-demand numa execução isolada (rodaria fora do worktree).
 func TestQuotaReportOmitsStageCommandWhenIsolated(t *testing.T) {
-	r := quotaInterruptionReport(ResumeState{Stage: 3, Demand: wtDemand, Attempt: 1, Worktree: "/tmp/x-42"}, "ETAPA 3", "1h")
+	r := cycle.QuotaInterruptionReport(cycle.ResumeState{Stage: 3, Demand: wtDemand, Attempt: 1, Worktree: "/tmp/x-42"}, "ETAPA 3", "1h")
 	if !strings.Contains(r, "./makercycle -resume") || strings.Contains(r, "-stage 3") || !strings.Contains(r, "/tmp/x-42") {
 		t.Errorf("relatório:\n%s", r)
 	}
@@ -608,17 +591,17 @@ func TestQuotaReportOmitsStageCommandWhenIsolated(t *testing.T) {
 // WT4-H3: pausa mantém o worktree; attach reaproveita o código e a base; a aprovação entrega tudo.
 func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	wtEditCode(t)
 	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/PLAN.md": "plano pausado\n"})
-	st := s.WithResume(ResumeState{Stage: 3, Demand: wtDemand, Stack: "Go", Attempt: 1})
+	st := s.WithResume(cycle.ResumeState{Stage: 3, Demand: wtDemand, Stack: "Go", Attempt: 1})
 	if st.Worktree != s.Path || st.WorktreeBase != s.BaseTree || st.Stage != 3 {
 		t.Fatalf("WithResume = %+v", st)
 	}
-	if err := writeResumeState(s.MainPath(resumeEnvPath), st); err != nil {
+	if err := cycle.WriteResumeState(s.MainPath(cycle.ResumeEnvPath), st); err != nil {
 		t.Fatal(err)
 	}
-	s.SetOutcome(worktreePaused)
+	s.SetOutcome(cycle.WorktreePaused)
 	s.Close(io.Discard)
 	if wtCount(t, repo) != 2 {
 		t.Fatal("a pausa deve manter o worktree")
@@ -629,11 +612,11 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 
 	// Mapa regenerado pelo orquestrador na main antes de reentrar.
 	testutil.WriteTestFile(t, filepath.Join(repo, knowledge.ImpactReportPath), "mapa novo\n")
-	loaded, err := loadResumeState(filepath.Join(repo, resumeEnvPath))
+	loaded, err := cycle.LoadResumeState(filepath.Join(repo, cycle.ResumeEnvPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := attachWorktree(worktreeConfig{Enabled: true, ApplyOnApprove: true}, repo, "docs", loaded)
+	r, err := cycle.AttachWorktree(cycle.WorktreeConfig{Enabled: true, ApplyOnApprove: true}, repo, "docs", loaded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -646,12 +629,12 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	if got := testutil.ReadString(t, knowledge.ImpactReportPath); got != "mapa novo\n" {
 		t.Errorf("IMPACT.md = %q; os mapas do orquestrador vêm da main", got)
 	}
-	r.SetOutcome(worktreeApproved)
+	r.SetOutcome(cycle.WorktreeApproved)
 	r.Close(io.Discard)
 	if testutil.ReadString(t, filepath.Join(repo, "app.txt")) != "v2\n" || wtCount(t, repo) != 1 {
 		t.Error("a aprovação após a retomada deve entregar o código e remover o worktree")
 	}
-	if projectsetup.IsFile(filepath.Join(repo, resumeEnvPath)) {
+	if projectsetup.IsFile(filepath.Join(repo, cycle.ResumeEnvPath)) {
 		t.Error("RESUME.env que apontava para o worktree removido deve ser apagado")
 	}
 }
@@ -659,9 +642,9 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 // WT4-E1: remover um worktree não apaga o RESUME.env de outra execução pausada.
 func TestWorktreeCloseKeepsForeignResume(t *testing.T) {
 	repo := wtRepo(t)
-	s := wtEntered(t, repo, worktreeConfig{})
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
 	s.Close(io.Discard)
-	if !projectsetup.IsFile(filepath.Join(repo, resumeEnvPath)) {
+	if !projectsetup.IsFile(filepath.Join(repo, cycle.ResumeEnvPath)) {
 		t.Error("RESUME.env de outra execução foi apagado")
 	}
 }
@@ -671,17 +654,17 @@ func TestAttachWorktreeErrors(t *testing.T) {
 	repo := wtRepo(t)
 	base := wtGit(t, repo, "rev-parse", "HEAD^{tree}")
 	missing := filepath.Join(t.TempDir(), "sumiu")
-	for name, st := range map[string]ResumeState{
+	for name, st := range map[string]cycle.ResumeState{
 		"ausente":               {Worktree: missing, WorktreeBase: base},
 		"não registrado":        {Worktree: t.TempDir(), WorktreeBase: base},
 		"repositório principal": {Worktree: repo, WorktreeBase: base},
 	} {
-		if _, err := attachWorktree(worktreeConfig{Enabled: true}, repo, "docs", st); err == nil || !strings.Contains(err.Error(), st.Worktree) {
+		if _, err := cycle.AttachWorktree(cycle.WorktreeConfig{Enabled: true}, repo, "docs", st); err == nil || !strings.Contains(err.Error(), st.Worktree) {
 			t.Errorf("%s: erro = %v; deve citar %s", name, err, st.Worktree)
 		}
 	}
-	s := wtEntered(t, repo, worktreeConfig{})
-	if _, err := attachWorktree(worktreeConfig{Enabled: true}, repo, "docs", ResumeState{Worktree: s.Path}); err == nil || !strings.Contains(err.Error(), "MC_RESUME_WORKTREE_BASE") {
+	s := wtEntered(t, repo, cycle.WorktreeConfig{})
+	if _, err := cycle.AttachWorktree(cycle.WorktreeConfig{Enabled: true}, repo, "docs", cycle.ResumeState{Worktree: s.Path}); err == nil || !strings.Contains(err.Error(), "MC_RESUME_WORKTREE_BASE") {
 		t.Errorf("sem base: %v", err)
 	}
 }

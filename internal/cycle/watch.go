@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"context"
@@ -16,7 +16,7 @@ const progressMaxBytes = 64 * 1024
 // watchClearScreen move o cursor para o topo e limpa a tela (só usado em TTY).
 const watchClearScreen = "\x1b[H\x1b[2J"
 
-type watchConfig struct {
+type WatchConfig struct {
 	Path     string
 	Out      io.Writer
 	TTY      bool
@@ -25,7 +25,7 @@ type watchConfig struct {
 }
 
 // readProgress lê e valida o PROGRESS.json: só arquivo regular, até 64 KiB, JSON válido e status conhecido.
-func readProgress(path string) (ProgressState, error) {
+func ReadProgress(path string) (ProgressState, error) {
 	var st ProgressState
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -50,7 +50,7 @@ func readProgress(path string) (ProgressState, error) {
 		return ProgressState{}, fmt.Errorf("%s inválido: %w", path, err)
 	}
 	switch st.Status {
-	case progressRunning, progressPaused, progressDone, progressError:
+	case ProgressRunning, ProgressPaused, ProgressDone, ProgressError:
 	default:
 		return ProgressState{}, fmt.Errorf("%s com status desconhecido: %q", path, st.Status)
 	}
@@ -58,9 +58,9 @@ func readProgress(path string) (ProgressState, error) {
 }
 
 // renderWatchPanel monta o painel do -watch. Todo texto vindo do arquivo é higienizado contra injeção de terminal.
-func renderWatchPanel(st ProgressState, now time.Time) string {
+func RenderWatchPanel(st ProgressState, now time.Time) string {
 	elapsed := sanitizeNotifyText(st.Elapsed)
-	if st.Status == progressRunning {
+	if st.Status == ProgressRunning {
 		if started, err := time.Parse(time.RFC3339, st.StartedAt); err == nil {
 			elapsed = formatDurationShort(now.Sub(started))
 		}
@@ -83,7 +83,7 @@ func renderWatchPanel(st ProgressState, now time.Time) string {
 
 // runWatch acompanha o PROGRESS.json até um status diferente de running ou até o cancelamento do contexto.
 // Em TTY redesenha o painel a cada volta; fora dele imprime só quando o estado (sem Elapsed) muda.
-func runWatch(ctx context.Context, cfg watchConfig) (ProgressState, error) {
+func RunWatch(ctx context.Context, cfg WatchConfig) (ProgressState, error) {
 	interval := cfg.Interval
 	if interval <= 0 {
 		interval = time.Second
@@ -98,7 +98,7 @@ func runWatch(ctx context.Context, cfg watchConfig) (ProgressState, error) {
 		printed       bool
 	)
 	for {
-		st, err := readProgress(cfg.Path)
+		st, err := ReadProgress(cfg.Path)
 		if err != nil {
 			if !waited {
 				fmt.Fprintf(cfg.Out, "Aguardando %s...\n", cfg.Path)
@@ -106,14 +106,14 @@ func runWatch(ctx context.Context, cfg watchConfig) (ProgressState, error) {
 			}
 		} else {
 			last = st
-			panel := renderWatchPanel(st, now())
+			panel := RenderWatchPanel(st, now())
 			if cfg.TTY {
 				fmt.Fprint(cfg.Out, watchClearScreen+panel)
 			} else if key := withoutElapsed(st); !printed || key != lastKey {
 				fmt.Fprint(cfg.Out, panel)
 				lastKey, printed = key, true
 			}
-			if st.Status != progressRunning {
+			if st.Status != ProgressRunning {
 				return st, nil
 			}
 		}
@@ -133,8 +133,8 @@ func withoutElapsed(st ProgressState) ProgressState {
 }
 
 // watchExitCode: 1 quando o ciclo terminou em erro; 0 nos demais casos.
-func watchExitCode(st ProgressState) int {
-	if st.Status == progressError {
+func WatchExitCode(st ProgressState) int {
+	if st.Status == ProgressError {
 		return 1
 	}
 	return 0

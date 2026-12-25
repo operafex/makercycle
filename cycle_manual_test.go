@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/manualreview"
 )
 
@@ -83,14 +84,14 @@ func demandFileOf(t *testing.T, h *cycleHarness) string {
 }
 
 // progressOf lê .makercycle/state/PROGRESS.json do projeto.
-func progressOf(t *testing.T, h *cycleHarness) ProgressState {
+func progressOf(t *testing.T, h *cycleHarness) cycle.ProgressState {
 	t.Helper()
 	return parseProgressJSON(t, h.ReadFile(".makercycle/state/PROGRESS.json"))
 }
 
-func parseProgressJSON(t *testing.T, raw string) ProgressState {
+func parseProgressJSON(t *testing.T, raw string) cycle.ProgressState {
 	t.Helper()
-	var st ProgressState
+	var st cycle.ProgressState
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		t.Fatalf("PROGRESS.json inválido (%v):\n%s", err, raw)
 	}
@@ -210,8 +211,8 @@ func TestManualAbortarEmCadaEtapa(t *testing.T) {
 			if !strings.Contains(h.ReadFile(demandFileOf(t, h)), "ABORTED") {
 				t.Errorf("a demanda deve ficar com status ABORTED")
 			}
-			if p := progressOf(t, h); p.Status != progressError || p.Outcome != "ABORTED" {
-				t.Errorf("PROGRESS.json = %s/%s; want %s/ABORTED", p.Status, p.Outcome, progressError)
+			if p := progressOf(t, h); p.Status != cycle.ProgressError || p.Outcome != "ABORTED" {
+				t.Errorf("PROGRESS.json = %s/%s; want %s/ABORTED", p.Status, p.Outcome, cycle.ProgressError)
 			}
 			if !strings.Contains(r.Out, "MAKERCYCLE ABORTADO") {
 				t.Errorf("saída sem o banner de aborto\n%s", r.Out)
@@ -253,8 +254,8 @@ func TestManualSalvarCheckpointEmCadaEtapa(t *testing.T) {
 			if !strings.Contains(resume, `MC_RESUME_STAGE="`+tc.resumeStage+`"`) || !strings.Contains(resume, `MC_RESUME_MANUAL="true"`) {
 				t.Errorf("RESUME.env deve retomar na etapa %s com o modo manual:\n%s", tc.resumeStage, resume)
 			}
-			if p := progressOf(t, h); p.Status != progressPaused || p.Outcome != "CHECKPOINT" {
-				t.Errorf("PROGRESS.json = %s/%s; want %s/CHECKPOINT", p.Status, p.Outcome, progressPaused)
+			if p := progressOf(t, h); p.Status != cycle.ProgressPaused || p.Outcome != "CHECKPOINT" {
+				t.Errorf("PROGRESS.json = %s/%s; want %s/CHECKPOINT", p.Status, p.Outcome, cycle.ProgressPaused)
 			}
 			if h.CallsOf("gatekeeper") != nil {
 				t.Errorf("o ciclo não deve seguir depois do [s]")

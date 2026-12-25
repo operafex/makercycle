@@ -11,6 +11,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
@@ -80,7 +81,7 @@ func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, d
 		return stats, fmt.Errorf("Falha na Etapa 0 (SCOUT): %w", err)
 	}
 	runlog.ReportTokens(scout, stats)
-	newStageTracker(os.Stdout).Finish("S0", time.Since(start), stats)
+	cycle.NewStageTracker(os.Stdout).Finish("S0", time.Since(start), stats)
 
 	contextPath := filepath.Join(docsDir, "PROJECT_CONTEXT.md")
 	if info, statErr := os.Stat(contextPath); statErr != nil || info.IsDir() {

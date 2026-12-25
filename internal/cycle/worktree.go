@@ -1,7 +1,4 @@
-package main
-
-// Isolamento da execução em um Git worktree: o ciclo roda num checkout destacado do HEAD e o
-// repositório principal só recebe log, demanda, telemetria, estado e, se pedido, a entrega aprovada.
+package cycle
 
 import (
 	"bytes"
@@ -22,11 +19,11 @@ import (
 )
 
 const (
-	worktreePatchPath = ".makercycle/state/WORKTREE.patch"
-	exitInterrupted   = 130
+	WorktreePatchPath = ".makercycle/state/WORKTREE.patch"
+	ExitInterrupted   = 130
 )
 
-type worktreeConfig struct { // comparável com ==
+type WorktreeConfig struct { // comparável com ==
 	Enabled, KeepOnFailure, ApplyOnApprove bool
 	Dir                                    string // valor cru de -worktree-dir, sem espaços nas pontas
 }
@@ -35,18 +32,18 @@ type worktreeOutcome int
 
 const (
 	worktreeFailed worktreeOutcome = iota // valor zero: toda saída não marcada é falha
-	worktreePaused
-	worktreeApproved
+	WorktreePaused
+	WorktreeApproved
 )
 
-type worktreeSession struct {
+type WorktreeSession struct {
 	TopLevel string // raiz do repositório principal
 	MainDir  string // diretório de onde o makercycle foi chamado
 	Path     string // raiz do worktree
 	WorkDir  string // Path + subpasta de MainDir dentro do repositório
 	BaseTree string // árvore git do ponto de partida
 
-	cfg        worktreeConfig
+	cfg        WorktreeConfig
 	docsDir    string
 	demandFile string
 	prefix     string // subpasta de MainDir relativa à raiz, com "/" no fim (ou vazia)
@@ -79,7 +76,7 @@ func worktreeGitLine(dir string, env []string, args ...string) (string, error) {
 }
 
 // newWorktreeSession localiza o repositório de mainDir e valida o diretório de docs.
-func newWorktreeSession(cfg worktreeConfig, mainDir, docsDir string) (*worktreeSession, error) {
+func newWorktreeSession(cfg WorktreeConfig, mainDir, docsDir string) (*WorktreeSession, error) {
 	mainDir, err := filepath.Abs(mainDir)
 	if err != nil {
 		return nil, err
@@ -95,13 +92,13 @@ func newWorktreeSession(cfg worktreeConfig, mainDir, docsDir string) (*worktreeS
 	if !filepath.IsLocal(docsDir) {
 		return nil, fmt.Errorf("com worktree, o diretório de docs deve ficar dentro do projeto: %s", docsDir)
 	}
-	return &worktreeSession{
+	return &WorktreeSession{
 		TopLevel: filepath.FromSlash(top), MainDir: mainDir, prefix: prefix,
 		cfg: cfg, docsDir: filepath.Clean(docsDir),
 	}, nil
 }
 
-func planWorktree(cfg worktreeConfig, mainDir, home, docsDir, runID string) (*worktreeSession, error) {
+func PlanWorktree(cfg WorktreeConfig, mainDir, home, docsDir, runID string) (*WorktreeSession, error) {
 	s, err := newWorktreeSession(cfg, mainDir, docsDir)
 	if err != nil {
 		return nil, err
@@ -175,14 +172,14 @@ func copyTree(from, to, root string, skip map[string]bool) error {
 	})
 }
 
-func (s *worktreeSession) seed() error {
+func (s *WorktreeSession) seed() error {
 	docs := filepath.ToSlash(s.docsDir)
 	skip := map[string]bool{
 		".makercycle/config/secrets.env": true, // as chaves já estão no ambiente do processo
 		".makercycle/telemetry":          true,
-		resumeEnvPath:                    true,
-		progressPath:                     true,
-		worktreePatchPath:                true,
+		ResumeEnvPath:                    true,
+		ProgressPath:                     true,
+		WorktreePatchPath:                true,
 		path.Join(docs, "logs"):          true,
 	}
 	for _, root := range []string{".makercycle", s.docsDir} {
@@ -194,7 +191,7 @@ func (s *worktreeSession) seed() error {
 }
 
 // syncMaps deixa os mapas do orquestrador do worktree iguais aos da main.
-func (s *worktreeSession) syncMaps() error {
+func (s *WorktreeSession) syncMaps() error {
 	for _, p := range []string{knowledge.ImpactReportPath, knowledge.ImpactTargetsPath, knowledge.KnowledgeImpactPath, knowledge.RecentFailuresPath} {
 		src, dst := filepath.Join(s.MainDir, p), filepath.Join(s.WorkDir, p)
 		if projectsetup.IsFile(src) {
@@ -209,7 +206,7 @@ func (s *worktreeSession) syncMaps() error {
 }
 
 // adoptReferences mantém as referências do PLANNER legíveis de dentro do worktree.
-func (s *worktreeSession) adoptReferences(refs []string) ([]string, error) {
+func (s *WorktreeSession) adoptReferences(refs []string) ([]string, error) {
 	var out []string
 	for _, ref := range refs {
 		local := filepath.FromSlash(ref)
@@ -237,7 +234,7 @@ func (s *worktreeSession) adoptReferences(refs []string) ([]string, error) {
 }
 
 // snapshot grava a árvore git do worktree atual usando um índice temporário.
-func (s *worktreeSession) snapshot() (string, error) {
+func (s *WorktreeSession) snapshot() (string, error) {
 	tmp, err := os.MkdirTemp("", "makercycle-index-")
 	if err != nil {
 		return "", err
@@ -252,7 +249,7 @@ func (s *worktreeSession) snapshot() (string, error) {
 	return worktreeGitLine(s.Path, env, "write-tree")
 }
 
-func (s *worktreeSession) prepare(refs []string, fresh bool) ([]string, error) {
+func (s *WorktreeSession) prepare(refs []string, fresh bool) ([]string, error) {
 	if fresh {
 		if err := s.seed(); err != nil {
 			return nil, err
@@ -278,7 +275,7 @@ func (s *worktreeSession) prepare(refs []string, fresh bool) ([]string, error) {
 	return refs, nil
 }
 
-func (s *worktreeSession) chdir(dir string) error {
+func (s *WorktreeSession) chdir(dir string) error {
 	if err := os.Chdir(dir); err != nil {
 		return err
 	}
@@ -286,7 +283,7 @@ func (s *worktreeSession) chdir(dir string) error {
 }
 
 // Enter cria (ou reaproveita, na retomada) o worktree e muda o diretório do processo para ele.
-func (s *worktreeSession) Enter(demandFile string, refs []string) ([]string, error) {
+func (s *WorktreeSession) Enter(demandFile string, refs []string) ([]string, error) {
 	if s == nil {
 		return refs, nil
 	}
@@ -320,20 +317,20 @@ func (s *worktreeSession) Enter(demandFile string, refs []string) ([]string, err
 }
 
 // MainPath devolve p no repositório principal.
-func (s *worktreeSession) MainPath(p string) string {
+func (s *WorktreeSession) MainPath(p string) string {
 	if s == nil || filepath.IsAbs(p) {
 		return p
 	}
 	return filepath.Join(s.MainDir, p)
 }
 
-func (s *worktreeSession) SetOutcome(o worktreeOutcome) {
+func (s *WorktreeSession) SetOutcome(o worktreeOutcome) {
 	if s != nil {
 		s.outcome = o
 	}
 }
 
-func (s *worktreeSession) say(out io.Writer, tag, format string, args ...any) {
+func (s *WorktreeSession) say(out io.Writer, tag, format string, args ...any) {
 	msg := tag + " " + fmt.Sprintf(format, args...)
 	fmt.Fprintln(out, msg)
 	runlog.LogEvent("%s", msg)
@@ -341,8 +338,8 @@ func (s *worktreeSession) say(out io.Writer, tag, format string, args ...any) {
 
 // preserve copia o estado e a demanda do worktree para a main. O INDEX.md não é copiado, porque
 // outra execução pode ter acrescentado linhas: só a linha desta demanda é atualizada.
-func (s *worktreeSession) preserve() error {
-	skip := map[string]bool{resumeEnvPath: true, progressPath: true, worktreePatchPath: true}
+func (s *WorktreeSession) preserve() error {
+	skip := map[string]bool{ResumeEnvPath: true, ProgressPath: true, WorktreePatchPath: true}
 	if err := copyTree(s.WorkDir, s.MainDir, ".makercycle/state", skip); err != nil {
 		return err
 	}
@@ -363,14 +360,14 @@ func (s *worktreeSession) preserve() error {
 	}
 	if _, rest, ok := strings.Cut(content, "- **Status:** `"); ok {
 		if status, _, ok := strings.Cut(rest, "`"); ok && status != "IN_PROGRESS" {
-			updateIndexStatus(dst, status)
+			UpdateIndexStatus(dst, status)
 		}
 	}
 	return nil
 }
 
 // patch gera a diferença entre o ponto de partida e o estado atual, sem os artefatos da execução.
-func (s *worktreeSession) patch() ([]byte, error) {
+func (s *WorktreeSession) patch() ([]byte, error) {
 	final, err := s.snapshot()
 	if err != nil {
 		return nil, err
@@ -384,8 +381,8 @@ func (s *worktreeSession) patch() ([]byte, error) {
 	return worktreeGit(s.Path, nil, nil, args...)
 }
 
-func (s *worktreeSession) savePatch(out io.Writer, patch []byte) error {
-	dst := s.MainPath(worktreePatchPath)
+func (s *WorktreeSession) savePatch(out io.Writer, patch []byte) error {
+	dst := s.MainPath(WorktreePatchPath)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -396,14 +393,14 @@ func (s *worktreeSession) savePatch(out io.Writer, patch []byte) error {
 	return nil
 }
 
-func (s *worktreeSession) remove() error {
+func (s *WorktreeSession) remove() error {
 	_, err := worktreeGit(s.TopLevel, nil, nil, "worktree", "remove", "--force", s.Path)
 	return err
 }
 
 // deliver aplica a tabela de desfechos e informa se o worktree pode ser removido.
-func (s *worktreeSession) deliver(out io.Writer) bool {
-	if err := os.Remove(s.MainPath(worktreePatchPath)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func (s *WorktreeSession) deliver(out io.Writer) bool {
+	if err := os.Remove(s.MainPath(WorktreePatchPath)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		s.say(out, "[AVISO]", "Não foi possível remover o patch anterior: %v", err)
 	}
 	patch, err := s.patch()
@@ -411,7 +408,7 @@ func (s *worktreeSession) deliver(out io.Writer) bool {
 		s.say(out, "[AVISO]", "Não foi possível gerar o patch: %v. Worktree mantido em %s", err, s.Path)
 		return false
 	}
-	approved := s.outcome == worktreeApproved
+	approved := s.outcome == WorktreeApproved
 	if len(patch) > 0 {
 		if approved && s.cfg.ApplyOnApprove {
 			_, err := worktreeGit(s.TopLevel, nil, patch, "apply", "--binary", "--whitespace=nowarn", "-")
@@ -438,7 +435,7 @@ func (s *worktreeSession) deliver(out io.Writer) bool {
 }
 
 // Close volta para a main, preserva os artefatos e entrega ou descarta o worktree.
-func (s *worktreeSession) Close(out io.Writer) {
+func (s *WorktreeSession) Close(out io.Writer) {
 	if s == nil || s.closed {
 		return
 	}
@@ -451,7 +448,7 @@ func (s *worktreeSession) Close(out io.Writer) {
 		s.say(out, "[AVISO]", "Não foi possível copiar os artefatos: %v. Worktree mantido em %s", err, s.Path)
 		return
 	}
-	if s.outcome == worktreePaused {
+	if s.outcome == WorktreePaused {
 		s.say(out, "[WORKTREE]", "Execução pausada; worktree mantido em %s", s.Path)
 		return
 	}
@@ -464,7 +461,7 @@ func (s *worktreeSession) Close(out io.Writer) {
 			return
 		}
 	}
-	if s.outcome == worktreeApproved {
+	if s.outcome == WorktreeApproved {
 		s.clearOwnResume()
 	}
 }

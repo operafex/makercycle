@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"fmt"
@@ -39,12 +39,12 @@ type stageTracker struct {
 	progress *progressReporter // opcional (nil-safe): repassa cada etapa concluída ao PROGRESS.json
 }
 
-func newStageTracker(out io.Writer) *stageTracker {
+func NewStageTracker(out io.Writer) *stageTracker {
 	return &stageTracker{out: out}
 }
 
 // newStageTrackerWithProgress é o newStageTracker que também repassa as conclusões ao reporter de progresso.
-func newStageTrackerWithProgress(out io.Writer, p *progressReporter) *stageTracker {
+func NewStageTrackerWithProgress(out io.Writer, p *progressReporter) *stageTracker {
 	return &stageTracker{out: out, progress: p}
 }
 

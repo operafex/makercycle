@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"fmt"
@@ -22,7 +22,7 @@ func referencesLine(refs []string) string {
 	return "- **Referências:** " + strings.Join(quoted, ", ") + "\n"
 }
 
-func registerDemandInDocs(docsDir, stackName, task, modelsSummary, logName string, refs []string) string {
+func RegisterDemandInDocs(docsDir, stackName, task, modelsSummary, logName string, refs []string) string {
 	demandsDir := filepath.Join(docsDir, "demands")
 	_ = os.MkdirAll(demandsDir, 0755)
 
@@ -92,11 +92,11 @@ func registerDemandInDocs(docsDir, stackName, task, modelsSummary, logName strin
 	return filepath.ToSlash(fullPath)
 }
 
-func updateDemandStatus(demandPath, status string, attempts int, tokens core.TokenStats) {
+func UpdateDemandStatus(demandPath, status string, attempts int, tokens core.TokenStats) {
 	if demandPath == "" {
 		return
 	}
-	updateIndexStatus(demandPath, status)
+	UpdateIndexStatus(demandPath, status)
 	b, err := os.ReadFile(demandPath)
 	if err != nil {
 		return
@@ -110,7 +110,7 @@ func updateDemandStatus(demandPath, status string, attempts int, tokens core.Tok
 // updateIndexStatus localiza no INDEX.md (mesma pasta demands/ da demanda) as linhas da demanda
 // ainda marcadas como IN_PROGRESS e troca pelo novo status. Aceita links relativos ao índice
 // ("(arquivo.md)") e o formato legado "(demands/arquivo.md)".
-func updateIndexStatus(demandPath, status string) {
+func UpdateIndexStatus(demandPath, status string) {
 	if strings.TrimSpace(status) == "" {
 		return
 	}
@@ -137,7 +137,7 @@ func updateIndexStatus(demandPath, status string) {
 // resolveReferences valida os arquivos passados em -ref. Cada item é aceito como caminho direto
 // (relativo ao diretório atual ou absoluto) ou, se não existir, como nome dentro de
 // <docsDir>/references/. Retorna os caminhos normalizados (separador "/"), sem duplicatas.
-func resolveReferences(refs []string, docsDir string) ([]string, error) {
+func ResolveReferences(refs []string, docsDir string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	for _, raw := range refs {

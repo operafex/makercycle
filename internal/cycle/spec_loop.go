@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 )
 
 // exitSpecRejected é o código de saída quando o CRITIC reprova a especificação em todas as tentativas.
-const exitSpecRejected = 2
+const ExitSpecRejected = 2
 
 // specRevisionInstruction é concatenada ao prompt do PLANNER a partir da 2ª rodada do loop.
 const specRevisionInstruction = " ATENÇÃO: Rodada de revisão da especificação. Leia @.makercycle/state/SPEC_REVIEW.md e corrija .makercycle/state/PLAN.md, .makercycle/state/TEST_CASES.md e os testes RED conforme todos os apontamentos do CRITIC."
@@ -42,12 +42,12 @@ func specRevisionWarning(nextAttempt, maxAttempts int) string {
 }
 
 // specAbortNote é a nota gravada na telemetria quando as tentativas se esgotam.
-func specAbortNote(attempts int) string {
+func SpecAbortNote(attempts int) string {
 	return fmt.Sprintf("Especificação reprovada pelo CRITIC após %d tentativa(s)", attempts)
 }
 
 // buildPlannerPrompt monta o prompt da Etapa 1. A partir da 2ª rodada, acrescenta a instrução de revisão.
-func buildPlannerPrompt(skill, docsDir, stackName, task, demandFile string, refs []string, specAttempt int) string {
+func BuildPlannerPrompt(skill, docsDir, stackName, task, demandFile string, refs []string, specAttempt int) string {
 	prompt := fmt.Sprintf(
 		"Siga estritamente as instruções de @.makercycle/agents/01_PLANNER.md%s. "+
 			"Diretório de documentação: %s/. Stack: %s. Demanda: %s. Arquivo da demanda: %s. "+
@@ -61,7 +61,7 @@ func buildPlannerPrompt(skill, docsDir, stackName, task, demandFile string, refs
 }
 
 // buildCriticPrompt monta o prompt da Etapa 2.
-func buildCriticPrompt(skill, docsDir string) string {
+func BuildCriticPrompt(skill, docsDir string) string {
 	return fmt.Sprintf(
 		"Siga estritamente as instruções de @.makercycle/agents/02_CRITIC.md%s. "+
 			"Diretório de documentação: %s/. Audite @.makercycle/state/PLAN.md, @.makercycle/state/TEST_CASES.md e os arquivos de teste recém-criados. "+
@@ -73,18 +73,18 @@ func buildCriticPrompt(skill, docsDir string) string {
 type specLoopStatus int
 
 const (
-	specLoopApproved specLoopStatus = iota // SPEC_STATUS: APPROVED
-	specLoopRejected                       // tentativas esgotadas sem aprovação
-	specLoopQuota                          // interrupção por cota (AgentResult.Quota)
-	specLoopFailed                         // erro de processo ou SPEC_REVIEW.md ausente
+	SpecLoopApproved specLoopStatus = iota // SPEC_STATUS: APPROVED
+	SpecLoopRejected                       // tentativas esgotadas sem aprovação
+	SpecLoopQuota                          // interrupção por cota (AgentResult.Quota)
+	SpecLoopFailed                         // erro de processo ou SPEC_REVIEW.md ausente
 )
 
-type specLoopConfig struct {
+type SpecLoopConfig struct {
 	StartStage  int // 1 ou 2
 	MaxAttempts int // <= 0 é tratado como 1
 }
 
-type specLoopDeps struct {
+type SpecLoopDeps struct {
 	RunPlanner  func(specAttempt int) projectsetup.AgentResult // monta o prompt, executa e registra telemetria S1
 	RunCritic   func(specAttempt int) projectsetup.AgentResult // executa e registra telemetria S2
 	ClearReview func()                                         // remove SPEC_REVIEW.md antes de cada CRITIC (nil = no-op)
@@ -103,7 +103,7 @@ type specLoopOutcome struct {
 }
 
 // runSpecLoop executa o loop PLAN (PLANNER) <-> CHALLENGE (CRITIC) até a aprovação ou o limite de tentativas.
-func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
+func RunSpecLoop(cfg SpecLoopConfig, deps SpecLoopDeps) specLoopOutcome {
 	maxAttempts := cfg.MaxAttempts
 	if maxAttempts <= 0 {
 		maxAttempts = 1
@@ -115,14 +115,14 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 		out.Tokens.Add(res.Stats)
 		switch {
 		case res.Quota:
-			out.Status, out.Stage, out.Result = specLoopQuota, stage, res
+			out.Status, out.Stage, out.Result = SpecLoopQuota, stage, res
 			return out, true
 		case res.Err != nil:
 			name := "PLANNER"
 			if stage == 2 {
 				name = "CRITIC"
 			}
-			out.Status, out.Stage, out.Result = specLoopFailed, stage, res
+			out.Status, out.Stage, out.Result = SpecLoopFailed, stage, res
 			out.Err = fmt.Errorf("Etapa %d (%s): %w", stage, name, res.Err)
 			return out, true
 		}
@@ -147,7 +147,7 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 
 		review, err := deps.ReadReview()
 		if err != nil {
-			out.Status, out.Stage = specLoopFailed, 2
+			out.Status, out.Stage = SpecLoopFailed, 2
 			out.Err = fmt.Errorf("o CRITIC não gerou %s: %w", core.SpecReviewPath, err)
 			return out
 		}
@@ -155,10 +155,10 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 
 		switch decideSpecLoop(review, a, maxAttempts) {
 		case specActionApprove:
-			out.Status = specLoopApproved
+			out.Status = SpecLoopApproved
 			return out
 		case specActionAbort:
-			out.Status = specLoopRejected
+			out.Status = SpecLoopRejected
 			return out
 		}
 		msg := specRevisionWarning(a+1, maxAttempts)
@@ -169,6 +169,6 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 	}
 
 	// Inalcançável: decideSpecLoop aborta na última tentativa.
-	out.Status = specLoopRejected
+	out.Status = SpecLoopRejected
 	return out
 }

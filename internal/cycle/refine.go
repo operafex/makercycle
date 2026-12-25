@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"bufio"
@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	refineMaxQuestions = 3
-	refineNoQuestions  = "NO_QUESTIONS"
+	RefineMaxQuestions = 3
+	RefineNoQuestions  = "NO_QUESTIONS"
 	refineMaxBytes     = 64 * 1024
 	// refineMaxQuestionRunes limita cada pergunta exibida no terminal.
 	refineMaxQuestionRunes = 300
@@ -32,7 +32,7 @@ var refineQuestionRe = regexp.MustCompile(`^\s*Q[1-9]\s*[:.)\-]\s*(.*)$`)
 
 type refineQA struct{ Question, Answer string }
 
-type refineDeps struct {
+type RefineDeps struct {
 	Run         func(prompt string) (output string, stats core.TokenStats, err error)
 	In          *bufio.Reader
 	Out         io.Writer
@@ -57,7 +57,7 @@ func buildRefineQuestionsPrompt(task, contextPath string, hasContext bool) strin
 	fmt.Fprintf(&b, "Faça no máximo %d perguntas objetivas que removam as dúvidas que impediriam de escrever o escopo e os critérios de aceite. "+
 		"Escreva uma pergunta por linha, no formato:\nQ1: <pergunta>\nQ2: <pergunta>\n\n"+
 		"Se não houver dúvidas relevantes, responda apenas %s.\n"+
-		"Não grave arquivos e não escreva mais nada além das perguntas.", refineMaxQuestions, refineNoQuestions)
+		"Não grave arquivos e não escreva mais nada além das perguntas.", RefineMaxQuestions, RefineNoQuestions)
 	return b.String()
 }
 
@@ -65,7 +65,7 @@ func buildRefineQuestionsPrompt(task, contextPath string, hasContext bool) strin
 func parseRefineQuestions(output string) []string {
 	var qs []string
 	for _, line := range strings.Split(output, "\n") {
-		if strings.TrimSpace(line) == refineNoQuestions {
+		if strings.TrimSpace(line) == RefineNoQuestions {
 			return nil
 		}
 		m := refineQuestionRe.FindStringSubmatch(line)
@@ -77,7 +77,7 @@ func parseRefineQuestions(output string) []string {
 			continue
 		}
 		qs = append(qs, q)
-		if len(qs) == refineMaxQuestions {
+		if len(qs) == RefineMaxQuestions {
 			break
 		}
 	}
@@ -131,7 +131,7 @@ func buildRefineSpecPrompt(task, contextPath string, hasContext bool, qa []refin
 }
 
 // extractRefineMarkdown valida a resposta do agente (título, 4 seções, tamanho) e a normaliza.
-func extractRefineMarkdown(output string) (string, error) {
+func ExtractRefineMarkdown(output string) (string, error) {
 	s := strings.TrimSpace(output)
 	if strings.HasPrefix(s, "```") && strings.HasSuffix(s, "```") {
 		if nl := strings.IndexByte(s, '\n'); nl >= 0 && len(s)-3 > nl {
@@ -182,7 +182,7 @@ func isRegularFile(path string) bool {
 
 // runRefine conduz o -refine: perguntas ao agente, entrevista no terminal, especificação e gravação
 // de <docs>/references/<slug>.md. O arquivo é gravado pelo Go (caminho controlado, sem permissão de escrita ao agente).
-func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
+func RunRefine(task, docsDir string, deps RefineDeps) (refineResult, error) {
 	var res refineResult
 	task = strings.TrimSpace(task)
 	if task == "" {
@@ -214,7 +214,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("Falha no -refine (especificação): %w", err)
 	}
-	md, err := extractRefineMarkdown(sOut)
+	md, err := ExtractRefineMarkdown(sOut)
 	if err != nil {
 		return res, fmt.Errorf("Falha no -refine (especificação): %w", err)
 	}
@@ -243,7 +243,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 }
 
 // resolveRefineBinding herda o binding do PLANNER (sem skill) e aceita MC_REFINE_BIN/MODEL/ARGS.
-func resolveRefineBinding(planner core.AgentBinding, getenv func(string) string) core.AgentBinding {
+func ResolveRefineBinding(planner core.AgentBinding, getenv func(string) string) core.AgentBinding {
 	b := planner
 	b.Label, b.Stage, b.Alias, b.Skill = "ETAPA 1 (PRÉ)", "REFINE", "REFINE", ""
 	if v := strings.TrimSpace(getenv("MC_REFINE_BIN")); v != "" {
@@ -259,7 +259,7 @@ func resolveRefineBinding(planner core.AgentBinding, getenv func(string) string)
 }
 
 // validateRefineFlags recusa -refine combinado com -demand, -resume ou -stage diferente de 1.
-func validateRefineFlags(refine bool, demand string, resume bool, stage int, stageSet bool) error {
+func ValidateRefineFlags(refine bool, demand string, resume bool, stage int, stageSet bool) error {
 	if refine && (demand != "" || resume || (stageSet && stage != 1)) {
 		return errors.New("a flag -refine não pode ser combinada com -demand, -resume ou -stage diferente de 1")
 	}

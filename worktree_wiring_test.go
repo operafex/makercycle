@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -29,7 +30,7 @@ func newWtE2E(t *testing.T, decision, maker string) wtE2E {
 	bin := buildE2EBinary(t)
 	repo := wtRepo(t)
 	e := wtE2E{bin: bin, repo: repo, home: t.TempDir(), wts: filepath.Join(t.TempDir(), "wts"), probe: filepath.Join(t.TempDir(), "probe.txt")}
-	if err := os.Remove(filepath.Join(repo, resumeEnvPath)); err != nil {
+	if err := os.Remove(filepath.Join(repo, cycle.ResumeEnvPath)); err != nil {
 		t.Fatal(err)
 	}
 	stubs := t.TempDir()
@@ -99,7 +100,7 @@ func (e wtE2E) assertPreserved(t *testing.T, r e2eResult, status string) {
 	if last := runs[len(runs)-1]; last[9] != status {
 		t.Errorf("runs.csv: status = %q; want %q", last[9], status)
 	}
-	if !projectsetup.IsFile(filepath.Join(e.repo, ".makercycle", "telemetry", "events.csv")) || !projectsetup.IsFile(filepath.Join(e.repo, progressPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, ".makercycle", "telemetry", "events.csv")) || !projectsetup.IsFile(filepath.Join(e.repo, cycle.ProgressPath)) {
 		t.Error("events.csv ou PROGRESS.json ausentes na main")
 	}
 }
@@ -139,7 +140,7 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(e.home, ".makercycle", "worktrees", "*")); len(left) != 0 {
 		t.Errorf("sobras em ~/.makercycle/worktrees: %v", left)
 	}
-	if !projectsetup.IsFile(filepath.Join(e.repo, worktreePatchPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, cycle.WorktreePatchPath)) {
 		t.Error("o trabalho reprovado deve ficar salvo como patch")
 	}
 	e.assertPreserved(t, r, "ESCALATE_PLANNER")
@@ -149,12 +150,12 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	e := newWtE2E(t, "APPROVE_MERGE", "if [ ! -f parcial.txt ]; then echo p > parcial.txt; echo '429 too many requests'; exit 1; fi\n"+wtMakerEdit)
 	r := e.run(t, nil, "-task", "entrega isolada", "-worktree", "-worktree-dir", e.wts)
-	if r.Code != exitQuota || wtCount(t, e.repo) != 2 {
-		t.Fatalf("código %d (want %d), worktrees=%d\n%s", r.Code, exitQuota, wtCount(t, e.repo), r.Out)
+	if r.Code != cycle.ExitQuota || wtCount(t, e.repo) != 2 {
+		t.Fatalf("código %d (want %d), worktrees=%d\n%s", r.Code, cycle.ExitQuota, wtCount(t, e.repo), r.Out)
 	}
 	e.assertPreserved(t, r, "QUOTA_PAUSED")
 	first := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]
-	st, err := loadResumeState(filepath.Join(e.repo, resumeEnvPath))
+	st, err := cycle.LoadResumeState(filepath.Join(e.repo, cycle.ResumeEnvPath))
 	if err != nil || !wtSameDir(t, st.Worktree, first) || st.Stage != 3 {
 		t.Fatalf("RESUME.env na main: %+v, %v", st, err)
 	}
@@ -169,7 +170,7 @@ func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	if !projectsetup.IsFile(filepath.Join(e.repo, "parcial.txt")) || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
 		t.Error("a entrega retomada deve incluir o trabalho anterior à pausa")
 	}
-	if wtCount(t, e.repo) != 1 || projectsetup.IsFile(filepath.Join(e.repo, resumeEnvPath)) {
+	if wtCount(t, e.repo) != 1 || projectsetup.IsFile(filepath.Join(e.repo, cycle.ResumeEnvPath)) {
 		t.Error("worktree e RESUME.env devem ser limpos após a aprovação")
 	}
 }
@@ -191,13 +192,13 @@ func TestE2EWorktreeInterruptCleansUp(t *testing.T) {
 	}
 	_ = cmd.Process.Signal(os.Interrupt)
 	_ = cmd.Wait()
-	if code := cmd.ProcessState.ExitCode(); code != exitInterrupted || exitInterrupted != 130 {
+	if code := cmd.ProcessState.ExitCode(); code != cycle.ExitInterrupted || cycle.ExitInterrupted != 130 {
 		t.Fatalf("código %d; want 130\n%s", code, buf.String())
 	}
 	if wtCount(t, e.repo) != 1 || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
 		t.Errorf("interrupção deixou worktree órfão ou alterou a main\n%s", buf.String())
 	}
-	if !projectsetup.IsFile(filepath.Join(e.repo, worktreePatchPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, cycle.WorktreePatchPath)) {
 		t.Error("o trabalho interrompido deve ficar salvo como patch")
 	}
 }

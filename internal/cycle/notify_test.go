@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"errors"
@@ -7,12 +7,6 @@ import (
 	"time"
 	"unicode/utf8"
 )
-
-// ---------------------------------------------------------------------------
-// Task 4: notificações nativas do SO (MC_NOTIFY), não bloqueantes e com degradação silenciosa
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: NT-*)
-// Referência: docs/references/prd-4-assistant-skill-and-preflight.md (A3; critério 3)
-// ---------------------------------------------------------------------------
 
 // NT-H1/NT-X1: valores aceitos e erro citando MC_NOTIFY.
 func TestParseNotifyEnabled(t *testing.T) {
@@ -31,10 +25,10 @@ func TestParseNotifyEnabled(t *testing.T) {
 // NT-H2: resolve a partir do ambiente (camadas já carregadas).
 func TestResolveNotifyEnabled(t *testing.T) {
 	env := map[string]string{"MC_NOTIFY": "true"}
-	if on, err := resolveNotifyEnabled(func(k string) string { return env[k] }); err != nil || !on {
+	if on, err := ResolveNotifyEnabled(func(k string) string { return env[k] }); err != nil || !on {
 		t.Errorf("MC_NOTIFY=true: %v, %v", on, err)
 	}
-	if on, err := resolveNotifyEnabled(func(string) string { return "" }); err != nil || on {
+	if on, err := ResolveNotifyEnabled(func(string) string { return "" }); err != nil || on {
 		t.Errorf("ausente: %v, %v; want false", on, err)
 	}
 }
@@ -88,13 +82,13 @@ func TestNewNotifierDegradesSilently(t *testing.T) {
 	found := func(string) (string, error) { return "/usr/bin/x", nil }
 	missing := func(string) (string, error) { return "", errors.New("not found") }
 	start := func(string, []string) error { return nil }
-	if newNotifier(false, "darwin", found, start) != nil {
+	if NewNotifier(false, "darwin", found, start) != nil {
 		t.Error("desligado deve devolver nil")
 	}
-	if newNotifier(true, "windows", found, start) != nil {
+	if NewNotifier(true, "windows", found, start) != nil {
 		t.Error("SO sem suporte deve devolver nil")
 	}
-	if newNotifier(true, "linux", missing, start) != nil {
+	if NewNotifier(true, "linux", missing, start) != nil {
 		t.Error("notify-send ausente deve devolver nil")
 	}
 }
@@ -108,7 +102,7 @@ func TestNewNotifierIsNonBlocking(t *testing.T) {
 		<-release // simula um comando travado
 		return errors.New("falhou")
 	}
-	n := newNotifier(true, "linux", func(string) (string, error) { return "/usr/bin/notify-send", nil }, start)
+	n := NewNotifier(true, "linux", func(string) (string, error) { return "/usr/bin/notify-send", nil }, start)
 	if n == nil {
 		t.Fatal("notifier nil com MC_NOTIFY ligado e notify-send presente")
 	}

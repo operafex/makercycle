@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -38,108 +39,13 @@ func readProgressMap(t *testing.T, path string) map[string]any {
 	return m
 }
 
-// PG-H1: formato curto de tokens.
-func TestFormatTokensShort(t *testing.T) {
-	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1.0k", 42100: "42.1k", 210400: "210.4k", 1500000: "1.5M", -3: "0"} {
-		if got := formatTokensShort(n); got != want {
-			t.Errorf("formatTokensShort(%d) = %q; want %q", n, got, want)
-		}
-	}
-}
-
-// PG-H2: formato curto de duração (MMmSSs; com hora acima de 60 min; negativo vira zero; trunca frações).
-func TestFormatDurationShort(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		0:                               "00m00s",
-		134 * time.Second:               "02m14s",
-		1900 * time.Millisecond:         "00m01s",
-		3734 * time.Second:              "1h02m14s",
-		-5 * time.Second:                "00m00s",
-		59*time.Minute + 59*time.Second: "59m59s",
-	} {
-		if got := formatDurationShort(d); got != want {
-			t.Errorf("formatDurationShort(%v) = %q; want %q", d, got, want)
-		}
-	}
-}
-
-// PG-H3: linha de início de etapa (exemplo do PRD) com tentativa só a partir da 2ª.
-func TestProgressStartLine(t *testing.T) {
-	cases := []struct {
-		id      string
-		at, max int
-		want    string
-	}{
-		{"S1", 1, 3, "[E1/5] PLAN iniciado..."},
-		{"S2", 1, 3, "[E2/5] CHALLENGE iniciado..."},
-		{"S3", 2, 3, "[E3/5] MAKE iniciado (tentativa 2/3)..."},
-		{"S4B", 1, 3, "[E4/5] VERIFY iniciado..."},
-		{"S5", 3, 3, "[E5/5] GATE iniciado (tentativa 3/3)..."},
-	}
-	for _, c := range cases {
-		if got := progressStartLine(c.id, c.at, c.max); got != c.want {
-			t.Errorf("progressStartLine(%s,%d,%d) = %q; want %q", c.id, c.at, c.max, got, c.want)
-		}
-	}
-}
-
-// PG-H4: linha de conclusão (exemplo do PRD); estimativa leva "~".
-func TestProgressDoneLine(t *testing.T) {
-	if got, want := progressDoneLine("S1", 134*time.Second, core.TokenStats{Input: 40000, Output: 2100, Total: 42100}),
-		"✓ E1 PLAN concluído em 02m14s | +42.1k tokens"; got != want {
-		t.Errorf("got %q; want %q", got, want)
-	}
-	if got, want := progressDoneLine("S4B", 45*time.Second, core.TokenStats{Total: 1500, Estimated: true}),
-		"✓ E4 VERIFY concluído em 00m45s | +~1.5k tokens"; got != want {
-		t.Errorf("got %q; want %q", got, want)
-	}
-}
-
-// PG-H5: linha de desfecho por status.
-func TestProgressFinishLine(t *testing.T) {
-	for _, c := range []struct{ status, outcome, want string }{
-		{progressDone, "APPROVE_MERGE", "✓ APPROVE_MERGE em 12m03s"},
-		{progressError, "ESCALATE_PLANNER", "✗ ESCALATE_PLANNER em 12m03s"},
-		{progressPaused, "QUOTA_PAUSED", "⏸ QUOTA_PAUSED em 12m03s"},
-	} {
-		if got := progressFinishLine(c.status, c.outcome, 723*time.Second); got != c.want {
-			t.Errorf("progressFinishLine(%s) = %q; want %q", c.status, got, c.want)
-		}
-	}
-}
-
-// PG-H6: código de saída -> (status, desfecho), com os códigos reais do binário.
-func TestProgressExitOutcome(t *testing.T) {
-	for code, want := range map[int][2]string{
-		0:  {progressDone, "APPROVE_MERGE"},
-		1:  {progressError, "ERRO"},
-		2:  {progressError, "SPEC_REVISION_REQUIRED"},
-		3:  {progressError, "AMEND_TEST"},
-		4:  {progressError, "ESCALATE_PLANNER"},
-		5:  {progressPaused, "QUOTA_PAUSED"},
-		6:  {progressError, "ABORTED"},
-		42: {progressError, "EXIT_42"},
-	} {
-		s, o := progressExitOutcome(code)
-		if s != want[0] || o != want[1] {
-			t.Errorf("progressExitOutcome(%d) = (%s, %s); want %v", code, s, o, want)
-		}
-	}
-	if progressRunning != "running" || progressPaused != "paused" || progressDone != "done" || progressError != "error" {
-		t.Error("os status do PROGRESS.json são contrato do PRD: running, paused, done, error")
-	}
-	if progressPath != ".makercycle/state/PROGRESS.json" {
-		t.Errorf("progressPath = %q", progressPath)
-	}
-}
-
 // PG-H7: ciclo completo grava PROGRESS.json atomicamente com os 12 campos do PRD e emite as linhas na ordem.
 func TestProgressReporterLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state", "PROGRESS.json") // a pasta ainda não existe
 	clock, advance := testClock()
 	var lines bytes.Buffer
-	p := newProgressReporter(progressConfig{Path: path, Lines: &lines, Now: clock, RunID: "r1",
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: path, Lines: &lines, Now: clock, RunID: "r1",
 		Demand: "docs/demands/2026-12-12-x.md", LogFile: "docs/logs/x.log", MaxAttempts: 3})
 	if projectsetup.IsFile(path) {
 		t.Fatal("o construtor não deve gravar o arquivo")
@@ -155,7 +61,7 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	}
 	st := p.State()
 	if st.RunID != "r1" || st.Demand != "docs/demands/2026-12-12-x.md" || st.Stage != "S1" || st.StageLabel != "E1 PLAN" ||
-		st.Attempt != 1 || st.MaxAttempts != 3 || st.Status != progressRunning || st.StartedAt != progressBase.Format(time.RFC3339) ||
+		st.Attempt != 1 || st.MaxAttempts != 3 || st.Status != cycle.ProgressRunning || st.StartedAt != progressBase.Format(time.RFC3339) ||
 		st.Elapsed != "00m00s" || st.LogFile != "docs/logs/x.log" {
 		t.Errorf("estado após StageStart = %+v", st)
 	}
@@ -165,7 +71,7 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	p.StageStart("S2", 1)
 	advance(10 * time.Second)
 	p.StageDone("S2", 10*time.Second, core.TokenStats{Input: 1000, Output: 500, Total: 1500})
-	var onDisk ProgressState
+	var onDisk cycle.ProgressState
 	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil {
 		t.Fatal(err)
 	}
@@ -173,13 +79,13 @@ func TestProgressReporterLifecycle(t *testing.T) {
 		t.Errorf("acumulado em disco = %+v", onDisk)
 	}
 
-	p.Finish(progressDone, "APPROVE_MERGE")
-	p.Finish(progressError, "ERRO") // idempotente
+	p.Finish(cycle.ProgressDone, "APPROVE_MERGE")
+	p.Finish(cycle.ProgressError, "ERRO") // idempotente
 	st = p.State()
-	if st.Status != progressDone || st.Outcome != "APPROVE_MERGE" {
+	if st.Status != cycle.ProgressDone || st.Outcome != "APPROVE_MERGE" {
 		t.Errorf("desfecho = %s/%s; want done/APPROVE_MERGE", st.Status, st.Outcome)
 	}
-	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil || onDisk.Status != progressDone {
+	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil || onDisk.Status != cycle.ProgressDone {
 		t.Errorf("status em disco = %q (%v); want done", onDisk.Status, err)
 	}
 	want := "[E1/5] PLAN iniciado...\n" +
@@ -205,21 +111,10 @@ func TestProgressReporterLifecycle(t *testing.T) {
 func TestProgressReporterWithoutLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "PROGRESS.json")
 	clock, _ := testClock()
-	p := newProgressReporter(progressConfig{Path: path, Now: clock, MaxAttempts: 1})
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: path, Now: clock, MaxAttempts: 1})
 	p.StageStart("S3", 1)
 	if p.State().Stage != "S3" || !projectsetup.IsFile(path) {
 		t.Fatal("PROGRESS.json deve ser gravado mesmo sem linhas")
-	}
-}
-
-// PG-E2: métodos são no-op seguros num reporter nil (wiring sem if).
-func TestProgressReporterNilSafe(t *testing.T) {
-	var p *progressReporter
-	p.StageStart("S1", 1)
-	p.StageDone("S1", time.Second, core.TokenStats{Total: 1})
-	p.Finish(progressDone, "APPROVE_MERGE")
-	if p.Err() != nil || p.State() != (ProgressState{}) {
-		t.Error("reporter nil deve ser inerte")
 	}
 }
 
@@ -230,7 +125,7 @@ func TestProgressReporterWriteErrorIsReported(t *testing.T) {
 	testutil.WriteTestFile(t, blocker, "x")
 	var lines bytes.Buffer
 	clock, _ := testClock()
-	p := newProgressReporter(progressConfig{Path: filepath.Join(blocker, "PROGRESS.json"), Lines: &lines, Now: clock, MaxAttempts: 1})
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: filepath.Join(blocker, "PROGRESS.json"), Lines: &lines, Now: clock, MaxAttempts: 1})
 	p.StageStart("S1", 1)
 	if p.Err() == nil {
 		t.Error("Err() deveria registrar a falha de gravação")
@@ -244,12 +139,12 @@ func TestProgressReporterWriteErrorIsReported(t *testing.T) {
 func TestProgressReporterNotifies(t *testing.T) {
 	var got []string
 	clock, advance := testClock()
-	p := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3,
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3,
 		Notify: func(title, msg string) { got = append(got, title+"|"+msg) }})
 	p.StageStart("S1", 1)
 	advance(134 * time.Second)
 	p.StageDone("S1", 134*time.Second, core.TokenStats{Total: 42100})
-	p.Finish(progressError, "ESCALATE_PLANNER")
+	p.Finish(cycle.ProgressError, "ESCALATE_PLANNER")
 	want := []string{"MakerCycle|E1 PLAN concluído em 02m14s | +42.1k tokens", "MakerCycle|ESCALATE_PLANNER em 02m14s"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("notificações = %q; want %q", got, want)
@@ -260,7 +155,7 @@ func TestProgressReporterNotifies(t *testing.T) {
 func TestProgressCycleLineBudget(t *testing.T) {
 	var lines bytes.Buffer
 	clock, advance := testClock()
-	p := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Lines: &lines, Now: clock, MaxAttempts: 3})
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Lines: &lines, Now: clock, MaxAttempts: 3})
 	stages := []struct {
 		id  string
 		d   time.Duration
@@ -272,24 +167,13 @@ func TestProgressCycleLineBudget(t *testing.T) {
 		advance(s.d)
 		p.StageDone(s.id, s.d, core.TokenStats{Total: s.tok})
 	}
-	p.Finish(progressDone, "APPROVE_MERGE")
+	p.Finish(cycle.ProgressDone, "APPROVE_MERGE")
 	out := lines.String()
 	if n := strings.Count(out, "\n"); n != 11 {
 		t.Errorf("linhas = %d; want 11 (início+fim de 5 etapas + desfecho)\n%s", n, out)
 	}
 	if est := utf8.RuneCountInString(out) / 4; est >= 100 {
 		t.Errorf("custo estimado = %d tokens; want < 100\n%s", est, out)
-	}
-}
-
-// PG-H10: linhas só fora do TTY (no TTY o spinner e o resumo do stdout continuam).
-func TestProgressLinesWriter(t *testing.T) {
-	var stderr bytes.Buffer
-	if w := progressLinesWriter(true, &stderr); w != nil {
-		t.Error("com stdout em TTY não deve haver linhas no stderr")
-	}
-	if w := progressLinesWriter(false, &stderr); w != &stderr {
-		t.Error("fora do TTY as linhas vão para o stderr")
 	}
 }
 
@@ -304,25 +188,25 @@ func TestExitHooksRunInOrderAndCloseProgress(t *testing.T) {
 
 	clock, _ := testClock()
 	var order []string
-	p := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
 	p.StageStart("S5", 1)
 	runlog.OnExit(func(code int) { order = append(order, "antes") })
-	runlog.OnExit(func(code int) { p.Finish(progressExitOutcome(code)) })
+	runlog.OnExit(func(code int) { p.Finish(cycle.ProgressExitOutcome(code)) })
 	runlog.OnExit(func(code int) { order = append(order, "depois") })
 	runlog.RunExitHooks(4)
 	if strings.Join(order, ",") != "antes,depois" {
 		t.Errorf("ordem dos ganchos = %v; want antes,depois", order)
 	}
-	if st := p.State(); st.Status != progressError || st.Outcome != "ESCALATE_PLANNER" {
+	if st := p.State(); st.Status != cycle.ProgressError || st.Outcome != "ESCALATE_PLANNER" {
 		t.Errorf("estado = %s/%s; want error/ESCALATE_PLANNER", st.Status, st.Outcome)
 	}
 
 	runlog.ExitHooks = nil
-	q := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
-	q.Finish(progressPaused, "CHECKPOINT")
-	runlog.OnExit(func(code int) { q.Finish(progressExitOutcome(code)) })
+	q := cycle.NewProgressReporter(cycle.ProgressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
+	q.Finish(cycle.ProgressPaused, "CHECKPOINT")
+	runlog.OnExit(func(code int) { q.Finish(cycle.ProgressExitOutcome(code)) })
 	runlog.RunExitHooks(0)
-	if st := q.State(); st.Status != progressPaused || st.Outcome != "CHECKPOINT" {
+	if st := q.State(); st.Status != cycle.ProgressPaused || st.Outcome != "CHECKPOINT" {
 		t.Errorf("estado = %s/%s; want paused/CHECKPOINT", st.Status, st.Outcome)
 	}
 }
@@ -331,9 +215,9 @@ func TestExitHooksRunInOrderAndCloseProgress(t *testing.T) {
 func TestStageTrackerForwardsToProgress(t *testing.T) {
 	clock, _ := testClock()
 	path := filepath.Join(t.TempDir(), "PROGRESS.json")
-	p := newProgressReporter(progressConfig{Path: path, Now: clock, MaxAttempts: 3})
+	p := cycle.NewProgressReporter(cycle.ProgressConfig{Path: path, Now: clock, MaxAttempts: 3})
 	var out bytes.Buffer
-	tr := newStageTrackerWithProgress(&out, p)
+	tr := cycle.NewStageTrackerWithProgress(&out, p)
 	p.StageStart("S3", 1)
 	line := tr.Finish("S3", 5*time.Second, core.TokenStats{Input: 700, Output: 300, Total: 1000})
 	if st := p.State(); st.TokensIn != 700 || st.TokensOut != 300 {
@@ -342,7 +226,7 @@ func TestStageTrackerForwardsToProgress(t *testing.T) {
 	if !strings.Contains(out.String(), line) || !strings.Contains(line, "E3 MAKE concluída") {
 		t.Errorf("o resumo do stdout deve continuar igual: %q", out.String())
 	}
-	if newStageTracker(&out).Total() != (core.TokenStats{}) {
+	if cycle.NewStageTracker(&out).Total() != (core.TokenStats{}) {
 		t.Error("newStageTracker continua sem reporter")
 	}
 }

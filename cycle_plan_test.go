@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -197,8 +198,8 @@ func TestCycleTelemetriaDoPlanoEmDesfechoDeReprovacao(t *testing.T) {
 	h.ProjectEnv("MC_PLAN_EFFORT", "medium")
 	criticRejectsFirst(h, "99")
 	r := h.Run("-task", "demo telemetria reprovada", "-max-attempts", "2")
-	if r.Code != exitSpecRejected {
-		t.Fatalf("código = %d; want %d\n%s", r.Code, exitSpecRejected, r.Out)
+	if r.Code != cycle.ExitSpecRejected {
+		t.Fatalf("código = %d; want %d\n%s", r.Code, cycle.ExitSpecRejected, r.Out)
 	}
 	run := lastRun(t, h)
 	if run["FinalStatus"] != "SPEC_REVISION_REQUIRED" || run["PlanEffort"] != "medium" || run["SpecRounds"] != "2" {
@@ -267,8 +268,8 @@ func TestCycleSpecLoopEsgotaTentativasSaiComCodigoDeRejeicao(t *testing.T) {
 	h := newCycleHarness(t)
 	criticRejectsFirst(h, "99")
 	r := h.Run("-task", "demo spec reprovada")
-	if r.Code != exitSpecRejected {
-		t.Fatalf("código = %d; want %d\n%s", r.Code, exitSpecRejected, r.Out)
+	if r.Code != cycle.ExitSpecRejected {
+		t.Fatalf("código = %d; want %d\n%s", r.Code, cycle.ExitSpecRejected, r.Out)
 	}
 	want := "planner,critic,planner,critic,planner,critic"
 	if got := strings.Join(h.Roles(), ","); got != want {
@@ -287,8 +288,8 @@ func TestCycleSpecLoopRespeitaMaxAttempts(t *testing.T) {
 	h := newCycleHarness(t)
 	criticRejectsFirst(h, "99")
 	r := h.Run("-task", "demo spec max um", "-max-attempts", "1")
-	if r.Code != exitSpecRejected {
-		t.Fatalf("código = %d; want %d\n%s", r.Code, exitSpecRejected, r.Out)
+	if r.Code != cycle.ExitSpecRejected {
+		t.Fatalf("código = %d; want %d\n%s", r.Code, cycle.ExitSpecRejected, r.Out)
 	}
 	if got := strings.Join(h.Roles(), ","); got != "planner,critic" {
 		t.Errorf("sequência = %s; want planner,critic", got)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -24,13 +25,13 @@ import (
 // Referência: docs/references/prd-4-assistant-skill-and-preflight.md (A3; critério 3)
 // ---------------------------------------------------------------------------
 
-func sampleProgress(status string) ProgressState {
-	return ProgressState{RunID: "20261212-180000", Demand: "docs/demands/2026-12-12-x.md", Stage: "S1", StageLabel: "E1 PLAN",
+func sampleProgress(status string) cycle.ProgressState {
+	return cycle.ProgressState{RunID: "20261212-180000", Demand: "docs/demands/2026-12-12-x.md", Stage: "S1", StageLabel: "E1 PLAN",
 		Attempt: 1, MaxAttempts: 3, Status: status, StartedAt: progressBase.Format(time.RFC3339), Elapsed: "12m19s",
 		TokensIn: 40000, TokensOut: 2100, LogFile: "docs/logs/x.log"}
 }
 
-func writeProgressFile(t *testing.T, path string, st ProgressState) {
+func writeProgressFile(t *testing.T, path string, st cycle.ProgressState) {
 	t.Helper()
 	b, err := json.Marshal(st)
 	if err != nil {
@@ -61,12 +62,12 @@ func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return 
 func TestReadProgress(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "PROGRESS.json")
-	writeProgressFile(t, path, sampleProgress(progressRunning))
-	st, err := readProgress(path)
-	if err != nil || st != sampleProgress(progressRunning) {
+	writeProgressFile(t, path, sampleProgress(cycle.ProgressRunning))
+	st, err := cycle.ReadProgress(path)
+	if err != nil || st != sampleProgress(cycle.ProgressRunning) {
 		t.Fatalf("readProgress = %+v, %v", st, err)
 	}
-	if _, err := readProgress(filepath.Join(dir, "nao-existe.json")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := cycle.ReadProgress(filepath.Join(dir, "nao-existe.json")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("ausente: err = %v; want fs.ErrNotExist", err)
 	}
 	for name, content := range map[string]string{
@@ -76,17 +77,17 @@ func TestReadProgress(t *testing.T) {
 	} {
 		p := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".json")
 		testutil.WriteTestFile(t, p, content)
-		if _, err := readProgress(p); err == nil {
+		if _, err := cycle.ReadProgress(p); err == nil {
 			t.Errorf("%s: esperado erro", name)
 		}
 	}
-	if _, err := readProgress(dir); err == nil {
+	if _, err := cycle.ReadProgress(dir); err == nil {
 		t.Error("diretório: esperado erro")
 	}
 	if runtime.GOOS != "windows" {
 		link := filepath.Join(dir, "link.json")
 		if err := os.Symlink(path, link); err == nil {
-			if _, err := readProgress(link); err == nil {
+			if _, err := cycle.ReadProgress(link); err == nil {
 				t.Error("symlink: esperado erro (só arquivo regular)")
 			}
 		}
@@ -95,7 +96,7 @@ func TestReadProgress(t *testing.T) {
 
 // WT-H2: painel com etapa, tentativa, status, cronômetro vivo (running) e tokens acumulados.
 func TestRenderWatchPanelRunning(t *testing.T) {
-	out := renderWatchPanel(sampleProgress(progressRunning), progressBase.Add(134*time.Second))
+	out := cycle.RenderWatchPanel(sampleProgress(cycle.ProgressRunning), progressBase.Add(134*time.Second))
 	for _, want := range []string{"MAKERCYCLE -watch", "20261212-180000", "docs/demands/2026-12-12-x.md", "E1 PLAN", "tentativa 1/3",
 		"running", "02m14s", "42.1k", "in: 40.0k", "out: 2.1k", "docs/logs/x.log"} {
 		if !strings.Contains(out, want) {
@@ -109,9 +110,9 @@ func TestRenderWatchPanelRunning(t *testing.T) {
 
 // WT-E1: fora de execução vale o elapsed gravado e aparece o desfecho.
 func TestRenderWatchPanelFinished(t *testing.T) {
-	st := sampleProgress(progressDone)
+	st := sampleProgress(cycle.ProgressDone)
 	st.Outcome = "APPROVE_MERGE"
-	out := renderWatchPanel(st, progressBase.Add(10*time.Hour))
+	out := cycle.RenderWatchPanel(st, progressBase.Add(10*time.Hour))
 	if !strings.Contains(out, "12m19s") || !strings.Contains(out, "done") || !strings.Contains(out, "APPROVE_MERGE") {
 		t.Errorf("painel final:\n%s", out)
 	}
@@ -119,10 +120,10 @@ func TestRenderWatchPanelFinished(t *testing.T) {
 
 // WT-X2: texto do arquivo não injeta sequências de terminal.
 func TestRenderWatchPanelSanitizes(t *testing.T) {
-	st := sampleProgress(progressRunning)
+	st := sampleProgress(cycle.ProgressRunning)
 	st.Demand = "x\x1b[2J\x1b]0;pwn\x07y"
 	st.LogFile = "l\rog"
-	if out := renderWatchPanel(st, progressBase); strings.ContainsAny(out, "\x1b\x07\r") {
+	if out := cycle.RenderWatchPanel(st, progressBase); strings.ContainsAny(out, "\x1b\x07\r") {
 		t.Errorf("painel com caracteres de controle: %q", out)
 	}
 }
@@ -130,12 +131,12 @@ func TestRenderWatchPanelSanitizes(t *testing.T) {
 // WT-H3: termina sozinho ao ler um status final (done/error/paused).
 func TestRunWatchStopsOnTerminalStatus(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "PROGRESS.json")
-	writeProgressFile(t, path, sampleProgress(progressDone))
+	writeProgressFile(t, path, sampleProgress(cycle.ProgressDone))
 	var out syncBuffer
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	st, err := runWatch(ctx, watchConfig{Path: path, Out: &out, Interval: 10 * time.Millisecond, Now: func() time.Time { return progressBase }})
-	if err != nil || st.Status != progressDone {
+	st, err := cycle.RunWatch(ctx, cycle.WatchConfig{Path: path, Out: &out, Interval: 10 * time.Millisecond, Now: func() time.Time { return progressBase }})
+	if err != nil || st.Status != cycle.ProgressDone {
 		t.Fatalf("runWatch = %+v, %v; want done", st, err)
 	}
 	if strings.Count(out.String(), "MAKERCYCLE -watch") != 1 {
@@ -147,26 +148,26 @@ func TestRunWatchStopsOnTerminalStatus(t *testing.T) {
 func TestRunWatchFollowsUntilDone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", "PROGRESS.json")
 	var out syncBuffer
-	write := func(st ProgressState) { // sem t.Fatal fora da goroutine do teste
+	write := func(st cycle.ProgressState) { // sem t.Fatal fora da goroutine do teste
 		b, _ := json.Marshal(st)
 		_ = os.MkdirAll(filepath.Dir(path), 0o755)
 		_ = core.WriteFileAtomic(path, b, 0o644)
 	}
 	go func() {
 		time.Sleep(40 * time.Millisecond)
-		write(sampleProgress(progressRunning))
+		write(sampleProgress(cycle.ProgressRunning))
 		time.Sleep(120 * time.Millisecond)
-		st := sampleProgress(progressRunning)
+		st := sampleProgress(cycle.ProgressRunning)
 		st.Stage, st.StageLabel = "S2", "E2 CHALLENGE"
 		write(st)
 		time.Sleep(120 * time.Millisecond)
-		st.Status = progressDone
+		st.Status = cycle.ProgressDone
 		write(st)
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	st, err := runWatch(ctx, watchConfig{Path: path, Out: &out, Interval: 10 * time.Millisecond, Now: time.Now})
-	if err != nil || st.Status != progressDone || st.Stage != "S2" {
+	st, err := cycle.RunWatch(ctx, cycle.WatchConfig{Path: path, Out: &out, Interval: 10 * time.Millisecond, Now: time.Now})
+	if err != nil || st.Status != cycle.ProgressDone || st.Stage != "S2" {
 		t.Fatalf("runWatch = %+v, %v", st, err)
 	}
 	o := out.String()
@@ -184,11 +185,11 @@ func TestRunWatchFollowsUntilDone(t *testing.T) {
 // WT-H5: no TTY o painel é redesenhado com limpeza de tela.
 func TestRunWatchTTYClearsScreen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "PROGRESS.json")
-	writeProgressFile(t, path, sampleProgress(progressError))
+	writeProgressFile(t, path, sampleProgress(cycle.ProgressError))
 	var out syncBuffer
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := runWatch(ctx, watchConfig{Path: path, Out: &out, TTY: true, Interval: 10 * time.Millisecond, Now: time.Now}); err != nil {
+	if _, err := cycle.RunWatch(ctx, cycle.WatchConfig{Path: path, Out: &out, TTY: true, Interval: 10 * time.Millisecond, Now: time.Now}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(out.String(), "\x1b[H\x1b[2J") {
@@ -201,17 +202,8 @@ func TestRunWatchContextCancel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
 	defer cancel()
 	var out syncBuffer
-	_, err := runWatch(ctx, watchConfig{Path: filepath.Join(t.TempDir(), "nunca.json"), Out: &out, Interval: 10 * time.Millisecond, Now: time.Now})
+	_, err := cycle.RunWatch(ctx, cycle.WatchConfig{Path: filepath.Join(t.TempDir(), "nunca.json"), Out: &out, Interval: 10 * time.Millisecond, Now: time.Now})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v; want context.DeadlineExceeded", err)
-	}
-}
-
-// WT-H6: código de saída do -watch.
-func TestWatchExitCode(t *testing.T) {
-	for status, want := range map[string]int{progressDone: 0, progressPaused: 0, progressError: 1, progressRunning: 0, "": 0} {
-		if got := watchExitCode(ProgressState{Status: status}); got != want {
-			t.Errorf("watchExitCode(%q) = %d; want %d", status, got, want)
-		}
 	}
 }

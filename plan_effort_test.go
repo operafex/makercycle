@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -154,7 +155,7 @@ func TestEffortInstructionsAreEmptyOnLow(t *testing.T) {
 			t.Errorf("%s(low) = %q; want \"\"", name, s)
 		}
 	}
-	base := buildPlannerPrompt("obra/superpowers", "docs", "Go", "t", "d.md", nil, 1)
+	base := cycle.BuildPlannerPrompt("obra/superpowers", "docs", "Go", "t", "d.md", nil, 1)
 	if base+got != base {
 		t.Error("com low o prompt do PLANNER deve ser idêntico ao atual")
 	}

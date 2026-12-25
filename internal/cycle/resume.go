@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"bufio"
@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	resumeEnvPath = ".makercycle/state/RESUME.env"
-	exitQuota     = 5
+	ResumeEnvPath = ".makercycle/state/RESUME.env"
+	ExitQuota     = 5
 )
 
 // shouldRunStage determina se uma determinada etapa deve ser executada na rodada/tentativa atual.
-func shouldRunStage(stage, startStage, attempt, firstAttempt int) bool {
+func ShouldRunStage(stage, startStage, attempt, firstAttempt int) bool {
 	if stage <= 2 {
 		return startStage <= stage
 	}
@@ -42,7 +42,7 @@ type ResumeState struct {
 
 // writeResumeState valida e salva o estado de retomada em RESUME.env.
 // Nenhum arquivo é criado se houver erro de validação.
-func writeResumeState(path string, st ResumeState) error {
+func WriteResumeState(path string, st ResumeState) error {
 	if st.Stage < 1 || st.Stage > 5 {
 		return fmt.Errorf("etapa inválida: %d (deve ser entre 1 e 5)", st.Stage)
 	}
@@ -74,7 +74,7 @@ func writeResumeState(path string, st ResumeState) error {
 }
 
 // loadResumeState carrega o estado de retomada de um arquivo .env.
-func loadResumeState(path string) (ResumeState, error) {
+func LoadResumeState(path string) (ResumeState, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) || os.IsNotExist(err) {
@@ -124,7 +124,7 @@ func loadResumeState(path string) (ResumeState, error) {
 }
 
 // clearResumeState remove o arquivo de estado de retomada se existir.
-func clearResumeState(path string) error {
+func ClearResumeState(path string) error {
 	err := os.Remove(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) || os.IsNotExist(err) {
@@ -136,7 +136,7 @@ func clearResumeState(path string) error {
 }
 
 // resumeStack resolve a configuração da stack para a retomada a partir do nome salvo.
-func resumeStack(name, envPath, root string) (core.StackConfig, error) {
+func ResumeStack(name, envPath, root string) (core.StackConfig, error) {
 	if strings.TrimSpace(name) == "" {
 		return core.StackConfig{}, errors.New("nome da stack vazio")
 	}
@@ -158,7 +158,7 @@ func resumeStack(name, envPath, root string) (core.StackConfig, error) {
 }
 
 // quotaInterruptionReport gera o relatório de interrupção por cota em português.
-func quotaInterruptionReport(st ResumeState, stageLabel, eta string) string {
+func QuotaInterruptionReport(st ResumeState, stageLabel, eta string) string {
 	var cmd string
 	if st.Demand != "" {
 		cmd = fmt.Sprintf("./makercycle -stage %d -demand %s", st.Stage, st.Demand)
@@ -174,7 +174,7 @@ func quotaInterruptionReport(st ResumeState, stageLabel, eta string) string {
 }
 
 // validateRunFlags valida a combinação de flags passadas na linha de comando.
-func validateRunFlags(task, demand string, resume, stageSet bool) error {
+func ValidateRunFlags(task, demand string, resume, stageSet bool) error {
 	if task != "" && demand != "" {
 		return errors.New("as flags -task e -demand são mutuamente exclusivas")
 	}
@@ -195,8 +195,8 @@ func parseWorktreeBool(key, raw string) (bool, error) {
 	return false, fmt.Errorf("%s inválido: %q (use true ou false)", key, raw)
 }
 
-func resolveWorktreeConfig(flagSet, flagValue bool, dir string, resume bool, getenv func(string) string) (worktreeConfig, error) {
-	var cfg worktreeConfig
+func ResolveWorktreeConfig(flagSet, flagValue bool, dir string, resume bool, getenv func(string) string) (WorktreeConfig, error) {
+	var cfg WorktreeConfig
 	for _, k := range []struct {
 		key string
 		dst *bool
@@ -207,7 +207,7 @@ func resolveWorktreeConfig(flagSet, flagValue bool, dir string, resume bool, get
 	} {
 		v, err := parseWorktreeBool(k.key, getenv(k.key))
 		if err != nil {
-			return worktreeConfig{}, err
+			return WorktreeConfig{}, err
 		}
 		*k.dst = v
 	}
@@ -216,17 +216,17 @@ func resolveWorktreeConfig(flagSet, flagValue bool, dir string, resume bool, get
 	}
 	cfg.Dir = strings.TrimSpace(dir)
 	if cfg.Dir != "" && resume {
-		return worktreeConfig{}, errors.New("-worktree-dir não pode ser usado com -resume: a retomada volta ao worktree salvo")
+		return WorktreeConfig{}, errors.New("-worktree-dir não pode ser usado com -resume: a retomada volta ao worktree salvo")
 	}
 	if cfg.Dir != "" && !cfg.Enabled {
-		return worktreeConfig{}, errors.New("-worktree-dir exige -worktree (ou MC_ISOLATE_WORKTREE=true)")
+		return WorktreeConfig{}, errors.New("-worktree-dir exige -worktree (ou MC_ISOLATE_WORKTREE=true)")
 	}
 	return cfg, nil
 }
 
 // resolveDemandFlag valida e normaliza o caminho do arquivo de demanda.
 // Garante que o arquivo exista, seja regular e resida diretamente em <docsDir>/demands/.
-func resolveDemandFlag(path, docsDir string) (string, error) {
+func ResolveDemandFlag(path, docsDir string) (string, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
 		return "", errors.New("caminho de demanda vazio")
@@ -268,7 +268,7 @@ func resolveDemandFlag(path, docsDir string) (string, error) {
 }
 
 // demandTitle lê a primeira linha que inicia com '# Demanda:' no arquivo indicado.
-func demandTitle(path string) (string, error) {
+func DemandTitle(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("lendo demanda %s: %w", path, err)
@@ -284,7 +284,7 @@ func demandTitle(path string) (string, error) {
 	return "", fmt.Errorf("título da demanda ausente em %s (esperado '# Demanda: ...')", path)
 }
 
-func attachWorktree(cfg worktreeConfig, mainDir, docsDir string, st ResumeState) (*worktreeSession, error) {
+func AttachWorktree(cfg WorktreeConfig, mainDir, docsDir string, st ResumeState) (*WorktreeSession, error) {
 	s, err := newWorktreeSession(cfg, mainDir, docsDir)
 	if err != nil {
 		return nil, fmt.Errorf("retomando o worktree %s: %w", st.Worktree, err)
@@ -319,7 +319,7 @@ func attachWorktree(cfg worktreeConfig, mainDir, docsDir string, st ResumeState)
 	return s, nil
 }
 
-func (s *worktreeSession) WithResume(st ResumeState) ResumeState {
+func (s *WorktreeSession) WithResume(st ResumeState) ResumeState {
 	if s != nil {
 		st.Worktree, st.WorktreeBase = s.Path, s.BaseTree
 	}
@@ -327,9 +327,9 @@ func (s *worktreeSession) WithResume(st ResumeState) ResumeState {
 }
 
 // clearOwnResume apaga o RESUME.env da main somente se ele apontar para este worktree.
-func (s *worktreeSession) clearOwnResume() {
-	p := s.MainPath(resumeEnvPath)
+func (s *WorktreeSession) clearOwnResume() {
+	p := s.MainPath(ResumeEnvPath)
 	if content, err := core.ReadFile(p); err == nil && projectsetup.ParseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
-		_ = clearResumeState(p)
+		_ = ClearResumeState(p)
 	}
 }

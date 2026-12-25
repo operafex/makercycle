@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"encoding/json"
@@ -16,13 +16,13 @@ import (
 )
 
 // progressPath é o estado em tempo real do ciclo, lido pelo -watch e por assistentes (sem gastar tokens de LLM).
-const progressPath = ".makercycle/state/PROGRESS.json"
+const ProgressPath = ".makercycle/state/PROGRESS.json"
 
 const (
-	progressRunning = "running"
-	progressPaused  = "paused"
-	progressDone    = "done"
-	progressError   = "error"
+	ProgressRunning = "running"
+	ProgressPaused  = "paused"
+	ProgressDone    = "done"
+	ProgressError   = "error"
 )
 
 // progressTotalStages é o número de etapas do ciclo exibido em "[E<n>/5]".
@@ -48,7 +48,7 @@ type ProgressState struct {
 // notifyFunc dispara uma notificação (nil = sem notificações).
 type notifyFunc func(title, message string)
 
-type progressConfig struct {
+type ProgressConfig struct {
 	Path                   string
 	Lines                  io.Writer        // nil = sem linhas (stdout em TTY)
 	Notify                 notifyFunc       // nil = sem notificações
@@ -61,14 +61,14 @@ type progressConfig struct {
 // para uso concorrente e no-op num ponteiro nil.
 type progressReporter struct {
 	mu       sync.Mutex
-	cfg      progressConfig
+	cfg      ProgressConfig
 	state    ProgressState
 	start    time.Time
 	finished bool
 	err      error
 }
 
-func newProgressReporter(cfg progressConfig) *progressReporter {
+func NewProgressReporter(cfg ProgressConfig) *progressReporter {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -77,7 +77,7 @@ func newProgressReporter(cfg progressConfig) *progressReporter {
 		cfg:   cfg,
 		start: start,
 		state: ProgressState{
-			RunID: cfg.RunID, Demand: cfg.Demand, MaxAttempts: cfg.MaxAttempts, Status: progressRunning,
+			RunID: cfg.RunID, Demand: cfg.Demand, MaxAttempts: cfg.MaxAttempts, Status: ProgressRunning,
 			StartedAt: start.Format(time.RFC3339), Elapsed: formatDurationShort(0), LogFile: cfg.LogFile,
 		},
 	}
@@ -133,7 +133,7 @@ func (p *progressReporter) StageStart(stageID string, attempt int) {
 	p.state.Stage = stageID
 	p.state.StageLabel = stageSummaryLabel(stageID)
 	p.state.Attempt = attempt
-	p.state.Status = progressRunning
+	p.state.Status = ProgressRunning
 	p.persist()
 	p.emit(progressStartLine(stageID, attempt, p.state.MaxAttempts))
 }
@@ -221,33 +221,33 @@ func progressDoneLine(stageID string, d time.Duration, stageTokens core.TokenSta
 func progressFinishLine(status, outcome string, elapsed time.Duration) string {
 	symbol := "✗"
 	switch status {
-	case progressDone:
+	case ProgressDone:
 		symbol = "✓"
-	case progressPaused:
+	case ProgressPaused:
 		symbol = "⏸"
 	}
 	return fmt.Sprintf("%s %s em %s", symbol, outcome, formatDurationShort(elapsed))
 }
 
 // progressExitOutcome traduz o código de saída do binário em (status, desfecho).
-func progressExitOutcome(code int) (status, outcome string) {
+func ProgressExitOutcome(code int) (status, outcome string) {
 	switch code {
 	case 0:
-		return progressDone, "APPROVE_MERGE"
+		return ProgressDone, "APPROVE_MERGE"
 	case 1:
-		return progressError, "ERRO"
-	case exitSpecRejected:
-		return progressError, "SPEC_REVISION_REQUIRED"
+		return ProgressError, "ERRO"
+	case ExitSpecRejected:
+		return ProgressError, "SPEC_REVISION_REQUIRED"
 	case 3:
-		return progressError, "AMEND_TEST"
+		return ProgressError, "AMEND_TEST"
 	case 4:
-		return progressError, "ESCALATE_PLANNER"
-	case exitQuota:
-		return progressPaused, "QUOTA_PAUSED"
+		return ProgressError, "ESCALATE_PLANNER"
+	case ExitQuota:
+		return ProgressPaused, "QUOTA_PAUSED"
 	case manualreview.ExitAbort:
-		return progressError, "ABORTED"
+		return ProgressError, "ABORTED"
 	}
-	return progressError, fmt.Sprintf("EXIT_%d", code)
+	return ProgressError, fmt.Sprintf("EXIT_%d", code)
 }
 
 // formatTokensShort abrevia contagens de tokens: 999, 42.1k, 1.5M.
@@ -278,7 +278,7 @@ func formatDurationShort(d time.Duration) string {
 
 // progressLinesWriter escolhe o destino das linhas de transição: nenhuma com o stdout em TTY
 // (spinner e resumo já ocupam a tela), o stderr fora dele (pipe de assistente).
-func progressLinesWriter(stdoutTTY bool, stderr io.Writer) io.Writer {
+func ProgressLinesWriter(stdoutTTY bool, stderr io.Writer) io.Writer {
 	if stdoutTTY {
 		return nil
 	}

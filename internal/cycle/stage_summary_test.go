@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"bytes"
@@ -8,11 +8,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 )
-
-// ---------------------------------------------------------------------------
-// Task 7 — resumo de tokens por etapa (stage_summary.go)
-// Referência: docs/references/setup-ux-and-db-prompt.md §1
-// ---------------------------------------------------------------------------
 
 // SS-H1: formato exato da linha de resumo.
 func TestFormatStageSummaryExact(t *testing.T) {
@@ -65,7 +60,7 @@ func TestStageSummaryLabel(t *testing.T) {
 // SS-H3: o tracker acumula a partir da Etapa 0 e imprime uma linha por etapa no momento em que ela termina.
 func TestStageTrackerAccumulatesIncludingE0(t *testing.T) {
 	var buf bytes.Buffer
-	tr := newStageTracker(&buf)
+	tr := NewStageTracker(&buf)
 	l0 := tr.Finish("S0", 3*time.Second, core.TokenStats{Input: 80, Output: 20, Total: 100})
 	if l0 != "✓ E0 SCAN concluída em 00:03 | Tokens: +100 (in: 80 / out: 20) | Acumulado: 100" {
 		t.Errorf("linha E0 = %q", l0)
@@ -87,7 +82,7 @@ func TestStageTrackerAccumulatesIncludingE0(t *testing.T) {
 
 // SS-E3: o tracker propaga Estimated para o acumulado.
 func TestStageTrackerPropagatesEstimated(t *testing.T) {
-	tr := newStageTracker(nil) // writer nil não imprime nem entra em pânico
+	tr := NewStageTracker(nil) // writer nil não imprime nem entra em pânico
 	tr.Finish("S1", time.Second, core.TokenStats{Input: 1, Output: 1, Total: 2, Estimated: true})
 	l := tr.Finish("S2", time.Second, core.TokenStats{Input: 1, Output: 1, Total: 2})
 	if !strings.HasSuffix(l, "| Acumulado: ~4") || !tr.Total().Estimated {

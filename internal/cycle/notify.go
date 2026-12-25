@@ -1,4 +1,4 @@
-package main
+package cycle
 
 import (
 	"fmt"
@@ -26,7 +26,7 @@ func parseNotifyEnabled(raw string) (bool, error) {
 }
 
 // resolveNotifyEnabled lê MC_NOTIFY do ambiente já carregado (camadas de .env).
-func resolveNotifyEnabled(getenv func(string) string) (bool, error) {
+func ResolveNotifyEnabled(getenv func(string) string) (bool, error) {
 	return parseNotifyEnabled(getenv(notifyEnvKey))
 }
 
@@ -73,7 +73,7 @@ func truncateWithEllipsis(s string, max int) string {
 
 // newNotifier devolve a função de notificação, ou nil quando desligada, sem suporte no SO ou sem a
 // ferramenta no PATH (degradação silenciosa). A função devolvida nunca bloqueia nem propaga erro.
-func newNotifier(enabled bool, goos string, lookPath func(string) (string, error), start func(bin string, args []string) error) notifyFunc {
+func NewNotifier(enabled bool, goos string, lookPath func(string) (string, error), start func(bin string, args []string) error) notifyFunc {
 	if !enabled {
 		return nil
 	}
@@ -94,7 +94,7 @@ func newNotifier(enabled bool, goos string, lookPath func(string) (string, error
 }
 
 // startDetached dispara o comando sem prender o ciclo: sem stdio e com Wait em goroutine (evita zumbi).
-func startDetached(bin string, args []string) error {
+func StartDetached(bin string, args []string) error {
 	cmd := exec.Command(bin, args...)
 	if err := cmd.Start(); err != nil {
 		return err

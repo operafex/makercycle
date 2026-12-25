@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -35,7 +36,7 @@ func TestProgressJSONAcompanhaOCiclo(t *testing.T) {
 	if r.Code != 0 {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 	}
-	read := func(name string) ProgressState {
+	read := func(name string) cycle.ProgressState {
 		b, err := os.ReadFile(filepath.Join(h.Fake, name))
 		if err != nil {
 			t.Fatalf("snapshot %s ausente: %v", name, err)
@@ -53,7 +54,7 @@ func TestProgressJSONAcompanhaOCiclo(t *testing.T) {
 	prevTokens := -1
 	for _, s := range steps {
 		st := read(s.file)
-		if st.Stage != s.stage || st.StageLabel != s.label || st.Status != progressRunning || st.Attempt != 1 {
+		if st.Stage != s.stage || st.StageLabel != s.label || st.Status != cycle.ProgressRunning || st.Attempt != 1 {
 			t.Errorf("%s: etapa %s (%s) %s tentativa %d; want %s (%s) running tentativa 1", s.file, st.Stage, st.StageLabel, st.Status, st.Attempt, s.stage, s.label)
 		}
 		if st.TokensIn < prevTokens {
@@ -72,7 +73,7 @@ func TestProgressJSONAcompanhaOCiclo(t *testing.T) {
 	}
 
 	final := progressOf(t, h)
-	if final.Status != progressDone || final.Outcome != "APPROVE_MERGE" || final.Stage != "S5" {
+	if final.Status != cycle.ProgressDone || final.Outcome != "APPROVE_MERGE" || final.Stage != "S5" {
 		t.Errorf("estado final = %s/%s na %s; want done/APPROVE_MERGE na S5", final.Status, final.Outcome, final.Stage)
 	}
 	if final.RunID == "" || final.StartedAt == "" || final.Elapsed == "" || final.MaxAttempts != 3 {
@@ -139,10 +140,10 @@ func TestProgressJSONFechaEmTodoDesfecho(t *testing.T) {
 		status  string
 		outcome string
 	}{
-		{"amend", "gatekeeper", gate("AMEND_TEST"), nil, 3, progressError, "AMEND_TEST"},
-		{"escalate", "gatekeeper", gate("ESCALATE_PLANNER"), nil, 4, progressError, "ESCALATE_PLANNER"},
-		{"circuit-breaker", "gatekeeper", gate("RETRY_EXECUTION"), []string{"-max-attempts", "2"}, 1, progressError, "CIRCUIT_BREAKER_TRIPPED"},
-		{"spec-rejeitada", "critic", `printf 'SPEC_STATUS: REVISION_REQUIRED\n- x\n' > .makercycle/state/SPEC_REVIEW.md`, []string{"-max-attempts", "2"}, exitSpecRejected, progressError, "SPEC_REVISION_REQUIRED"},
+		{"amend", "gatekeeper", gate("AMEND_TEST"), nil, 3, cycle.ProgressError, "AMEND_TEST"},
+		{"escalate", "gatekeeper", gate("ESCALATE_PLANNER"), nil, 4, cycle.ProgressError, "ESCALATE_PLANNER"},
+		{"circuit-breaker", "gatekeeper", gate("RETRY_EXECUTION"), []string{"-max-attempts", "2"}, 1, cycle.ProgressError, "CIRCUIT_BREAKER_TRIPPED"},
+		{"spec-rejeitada", "critic", `printf 'SPEC_STATUS: REVISION_REQUIRED\n- x\n' > .makercycle/state/SPEC_REVIEW.md`, []string{"-max-attempts", "2"}, cycle.ExitSpecRejected, cycle.ProgressError, "SPEC_REVISION_REQUIRED"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -237,7 +238,7 @@ func TestNotifyInvalidoEhRecusado(t *testing.T) {
 func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj := t.TempDir()
-	st := sampleProgress(progressDone)
+	st := sampleProgress(cycle.ProgressDone)
 	st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"
 	b, _ := json.Marshal(st)
 	testutil.WriteTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
