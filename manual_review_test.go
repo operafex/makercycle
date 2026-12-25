@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -262,11 +264,11 @@ func TestVerifyReportPassed(t *testing.T) {
 	if got := verifyReportPassed(p, true); got != true {
 		t.Errorf("arquivo ausente deve devolver o fallback (true)")
 	}
-	writeTestFile(t, p, "# Relatório\nALL_CHECKS_PASSED\n")
+	testutil.WriteTestFile(t, p, "# Relatório\nALL_CHECKS_PASSED\n")
 	if !verifyReportPassed(p, false) {
 		t.Errorf("relatório com ALL_CHECKS_PASSED deve passar")
 	}
-	writeTestFile(t, p, "# Relatório\nFALHOU\n")
+	testutil.WriteTestFile(t, p, "# Relatório\nFALHOU\n")
 	if verifyReportPassed(p, true) {
 		t.Errorf("relatório sem ALL_CHECKS_PASSED não deve passar")
 	}
@@ -471,13 +473,13 @@ func TestManualScoutRunnerPropagatesScoutError(t *testing.T) {
 
 // MR-T5-H5: -setup abortado com [q] grava FinalStatus ABORTED em runs.csv.
 func TestSetupTelemetryFinishAbortedStatus(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	if got := tel.Finish("Go", fmt.Errorf("etapa 0: %w", errManualAborted)); got != manualAbortStatus {
 		t.Fatalf("Finish(errManualAborted) = %q; want %q", got, manualAbortStatus)
 	}
-	rows := readCSV(t, runsPathT())
+	rows := testutil.ReadCSV(t, runsPathT())
 	last := rows[len(rows)-1]
 	if last[9] != manualAbortStatus {
 		t.Errorf("FinalStatus em runs.csv = %q; want %q", last[9], manualAbortStatus)

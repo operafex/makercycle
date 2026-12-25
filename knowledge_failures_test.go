@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -100,11 +102,11 @@ func TestParseRunLogFailureHugeLine(t *testing.T) {
 func TestCollectRecentFailures(t *testing.T) {
 	dir := t.TempDir()
 	for i := 1; i <= 12; i++ {
-		writeTestFile(t, filepath.Join(dir, fmt.Sprintf("2026-12-%02d_100000-falha-%02d.log", i, i)), kgFailingLog(fmt.Sprintf("Demanda %02d", i)))
+		testutil.WriteTestFile(t, filepath.Join(dir, fmt.Sprintf("2026-12-%02d_100000-falha-%02d.log", i, i)), kgFailingLog(fmt.Sprintf("Demanda %02d", i)))
 	}
-	writeTestFile(t, filepath.Join(dir, "2026-12-13_100000-ok.log"), "Demanda: ok\nDECISION: APPROVE_MERGE\n")
-	writeTestFile(t, filepath.Join(dir, "2026-12-14_100000-corrente.log"), kgFailingLog("Execução corrente"))
-	writeTestFile(t, filepath.Join(dir, "notes.txt"), "DECISION: RETRY_EXECUTION\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "2026-12-13_100000-ok.log"), "Demanda: ok\nDECISION: APPROVE_MERGE\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "2026-12-14_100000-corrente.log"), kgFailingLog("Execução corrente"))
+	testutil.WriteTestFile(t, filepath.Join(dir, "notes.txt"), "DECISION: RETRY_EXECUTION\n")
 	if err := os.Symlink(filepath.Join(dir, "2026-12-01_100000-falha-01.log"), filepath.Join(dir, "2026-12-15_100000-link.log")); err != nil {
 		t.Skipf("symlink indisponível: %v", err)
 	}
@@ -164,10 +166,10 @@ func TestRenderRecentFailuresMarkdown(t *testing.T) {
 
 // KF-H4: gravação em .makercycle/state/RECENT_FAILURES.md, estável entre execuções.
 func TestWriteRecentFailures(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	logs := filepath.Join(dir, "docs", "logs")
-	writeTestFile(t, filepath.Join(logs, "2026-12-10_152702-a.log"), kgFailingLog("A"))
-	writeTestFile(t, filepath.Join(logs, "2026-12-11_100000-b.log"), "Demanda: B\nDECISION: APPROVE_MERGE\n")
+	testutil.WriteTestFile(t, filepath.Join(logs, "2026-12-10_152702-a.log"), kgFailingLog("A"))
+	testutil.WriteTestFile(t, filepath.Join(logs, "2026-12-11_100000-b.log"), "Demanda: B\nDECISION: APPROVE_MERGE\n")
 
 	n, err := writeRecentFailures(recentFailuresPath, "docs/logs", "")
 	if err != nil || n != 1 {

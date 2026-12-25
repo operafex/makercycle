@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -47,7 +49,7 @@ func wtRepo(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFiles(t, repo, map[string]string{
+	testutil.WriteFiles(t, repo, map[string]string{
 		".gitignore":                     "docs/\nnode_modules/\n.makercycle/state/\n.makercycle/telemetry/\n.makercycle/config/secrets.env\n",
 		"app.txt":                        "v1\n",
 		"old.txt":                        "remover\n",
@@ -56,7 +58,7 @@ func wtRepo(t *testing.T) string {
 	})
 	wtGit(t, repo, "init", "-q")
 	wtCommit(t, repo)
-	writeFiles(t, repo, map[string]string{
+	testutil.WriteFiles(t, repo, map[string]string{
 		"docs/PROJECT_CONTEXT.md":            "contexto\n",
 		"docs/references/spec.md":            "spec\n",
 		"docs/logs/antigo.log":               "log antigo\n",
@@ -124,7 +126,7 @@ func wtSameDir(t *testing.T, a, b string) bool {
 // wtEditCode simula o MAKER: altera, cria e remove arquivos de código no diretório atual.
 func wtEditCode(t *testing.T) {
 	t.Helper()
-	writeFiles(t, ".", map[string]string{"app.txt": "v2\n", "pkg/novo.txt": "novo\n", "logo.bin": "\x00\x01\xff"})
+	testutil.WriteFiles(t, ".", map[string]string{"app.txt": "v2\n", "pkg/novo.txt": "novo\n", "logo.bin": "\x00\x01\xff"})
 	if err := os.Remove("old.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +229,7 @@ func TestPlanWorktreeRejectsInvalidSetups(t *testing.T) {
 // WT2-H2: Enter cria o worktree destacado no HEAD, troca o diretório e semeia só o necessário.
 func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 	repo := wtRepo(t)
-	writeFiles(t, repo, map[string]string{
+	testutil.WriteFiles(t, repo, map[string]string{
 		"app.txt":                        "edição não commitada\n",
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_DATABASE=\"Nenhum\"\n",
 	})
@@ -242,7 +244,7 @@ func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 	if got := wtGit(t, ".", "rev-parse", "--abbrev-ref", "HEAD"); got != "HEAD" {
 		t.Errorf("worktree deve ficar em detached HEAD (sem branch nova), veio %q", got)
 	}
-	if got := readString(t, "app.txt"); got != "v1\n" {
+	if got := testutil.ReadString(t, "app.txt"); got != "v1\n" {
 		t.Errorf("app.txt = %q; o código parte do HEAD, não do workspace sujo", got)
 	}
 	for path, want := range map[string]string{
@@ -250,7 +252,7 @@ func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 		".makercycle/state/PLAN.md":      "plano da main\n",
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_DATABASE=\"Nenhum\"\n",
 	} {
-		if got := readString(t, path); got != want {
+		if got := testutil.ReadString(t, path); got != want {
 			t.Errorf("%s = %q; want %q", path, got, want)
 		}
 	}
@@ -269,9 +271,9 @@ func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 func TestWorktreeEnterKeepsReferencesReadable(t *testing.T) {
 	repo := wtRepo(t)
 	outside := filepath.Join(t.TempDir(), "externa.md")
-	writeTestFile(t, outside, "externa\n")
-	writeTestFile(t, filepath.Join(filepath.Dir(repo), "vizinha.md"), "vizinha\n")
-	writeTestFile(t, filepath.Join(repo, "notas", "ref.md"), "nota\n")
+	testutil.WriteTestFile(t, outside, "externa\n")
+	testutil.WriteTestFile(t, filepath.Join(filepath.Dir(repo), "vizinha.md"), "vizinha\n")
+	testutil.WriteTestFile(t, filepath.Join(repo, "notas", "ref.md"), "nota\n")
 	wtChdir(t, repo)
 	s, err := planWorktree(worktreeConfig{Enabled: true, Dir: t.TempDir()}, repo, "", "docs", "42")
 	if err != nil {
@@ -285,7 +287,7 @@ func TestWorktreeEnterKeepsReferencesReadable(t *testing.T) {
 		t.Fatalf("refs = %q", refs)
 	}
 	for i, want := range []string{"spec\n", "nota\n", "vizinha\n", "externa\n"} {
-		if got := readString(t, refs[i]); got != want {
+		if got := testutil.ReadString(t, refs[i]); got != want {
 			t.Errorf("%s = %q; want %q", refs[i], got, want)
 		}
 	}
@@ -295,9 +297,9 @@ func TestWorktreeEnterKeepsReferencesReadable(t *testing.T) {
 func TestWorktreeFromSubdirectory(t *testing.T) {
 	repo := wtRepo(t)
 	sub := filepath.Join(repo, "servico")
-	writeFiles(t, sub, map[string]string{"main.txt": "a\n"})
+	testutil.WriteFiles(t, sub, map[string]string{"main.txt": "a\n"})
 	wtCommit(t, repo)
-	writeFiles(t, sub, map[string]string{".makercycle/state/PLAN.md": "p\n"})
+	testutil.WriteFiles(t, sub, map[string]string{".makercycle/state/PLAN.md": "p\n"})
 	wtChdir(t, sub)
 	s, err := planWorktree(worktreeConfig{Enabled: true, ApplyOnApprove: true, Dir: t.TempDir()}, sub, "", "docs", "42")
 	if err != nil {
@@ -309,10 +311,10 @@ func TestWorktreeFromSubdirectory(t *testing.T) {
 	if s.WorkDir != filepath.Join(s.Path, "servico") {
 		t.Fatalf("WorkDir = %q", s.WorkDir)
 	}
-	writeFiles(t, ".", map[string]string{"main.txt": "b\n", ".makercycle/state/DECISION.md": "ok\n"})
+	testutil.WriteFiles(t, ".", map[string]string{"main.txt": "b\n", ".makercycle/state/DECISION.md": "ok\n"})
 	s.SetOutcome(worktreeApproved)
 	s.Close(io.Discard)
-	if got := readString(t, filepath.Join(sub, "main.txt")); got != "b\n" {
+	if got := testutil.ReadString(t, filepath.Join(sub, "main.txt")); got != "b\n" {
 		t.Errorf("servico/main.txt = %q; o patch deve ser aplicado a partir da raiz do repositório", got)
 	}
 }
@@ -362,14 +364,14 @@ func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 	before := wtGit(t, repo, "status", "--porcelain")
 	s := wtEntered(t, repo, worktreeConfig{})
 	wtEditCode(t)
-	writeFiles(t, ".", map[string]string{
+	testutil.WriteFiles(t, ".", map[string]string{
 		".makercycle/state/PLAN.md":     "plano novo\n",
 		".makercycle/state/DECISION.md": "DECISION: ESCALATE_PLANNER\n",
 		wtDemand:                        "# Demanda: x\n\n- **Status:** `ESCALATE_PLANNER`\n\nplano anexado\n",
 	})
 	// Outra execução registrou uma linha no INDEX da main enquanto esta rodava.
 	index := filepath.Join(repo, "docs", "demands", "INDEX.md")
-	writeTestFile(t, index, readString(t, index)+indexRow("outra.md", "IN_PROGRESS"))
+	testutil.WriteTestFile(t, index, testutil.ReadString(t, index)+indexRow("outra.md", "IN_PROGRESS"))
 
 	var out bytes.Buffer
 	s.Close(&out)
@@ -389,11 +391,11 @@ func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 		".makercycle/state/DECISION.md": "DECISION: ESCALATE_PLANNER\n",
 		wtDemand:                        "# Demanda: x\n\n- **Status:** `ESCALATE_PLANNER`\n\nplano anexado\n",
 	} {
-		if got := readString(t, filepath.Join(repo, path)); got != want {
+		if got := testutil.ReadString(t, filepath.Join(repo, path)); got != want {
 			t.Errorf("%s = %q; want %q", path, got, want)
 		}
 	}
-	gotIndex := readString(t, index)
+	gotIndex := testutil.ReadString(t, index)
 	if !strings.Contains(gotIndex, indexRow("2026-01-01-x.md", "ESCALATE_PLANNER")) || !strings.Contains(gotIndex, indexRow("outra.md", "IN_PROGRESS")) {
 		t.Errorf("INDEX deve atualizar só a linha da demanda e manter as demais:\n%s", gotIndex)
 	}
@@ -411,7 +413,7 @@ func TestWorktreeCloseFailedKeeps(t *testing.T) {
 	wtEditCode(t)
 	var out bytes.Buffer
 	s.Close(&out)
-	if wtCount(t, repo) != 2 || readString(t, filepath.Join(s.Path, "app.txt")) != "v2\n" {
+	if wtCount(t, repo) != 2 || testutil.ReadString(t, filepath.Join(s.Path, "app.txt")) != "v2\n" {
 		t.Error("worktree deveria ser mantido com o código")
 	}
 	if !strings.Contains(out.String(), s.Path) {
@@ -422,19 +424,19 @@ func TestWorktreeCloseFailedKeeps(t *testing.T) {
 // WT3-H3: aprovado + APPLY_ON_APPROVE aplica alterações, arquivos novos, binários, remoções e commits do agente.
 func TestWorktreeCloseApprovedApplies(t *testing.T) {
 	repo := wtRepo(t)
-	writeFiles(t, repo, map[string]string{".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nLOCAL=\"1\"\n", "local.txt": "meu\n"})
+	testutil.WriteFiles(t, repo, map[string]string{".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nLOCAL=\"1\"\n", "local.txt": "meu\n"})
 	head := wtGit(t, repo, "rev-parse", "HEAD")
 	s := wtEntered(t, repo, worktreeConfig{ApplyOnApprove: true})
 	wtEditCode(t)
 	wtCommit(t, ".") // um agente pode commitar dentro do worktree
-	writeFiles(t, ".", map[string]string{"depois.txt": "pós-commit\n"})
+	testutil.WriteFiles(t, ".", map[string]string{"depois.txt": "pós-commit\n"})
 	s.SetOutcome(worktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
 
 	for path, want := range map[string]string{"app.txt": "v2\n", "pkg/novo.txt": "novo\n", "logo.bin": "\x00\x01\xff", "depois.txt": "pós-commit\n",
 		"local.txt": "meu\n", ".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nLOCAL=\"1\"\n"} {
-		if got := readString(t, filepath.Join(repo, path)); got != want {
+		if got := testutil.ReadString(t, filepath.Join(repo, path)); got != want {
 			t.Errorf("%s = %q; want %q\n%s", path, got, want, out.String())
 		}
 	}
@@ -460,7 +462,7 @@ func TestWorktreeCloseApprovedWithoutApplyKeeps(t *testing.T) {
 	s.SetOutcome(worktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
-	if readString(t, filepath.Join(repo, "app.txt")) != "v1\n" || wtCount(t, repo) != 2 {
+	if testutil.ReadString(t, filepath.Join(repo, "app.txt")) != "v1\n" || wtCount(t, repo) != 2 {
 		t.Error("sem APPLY_ON_APPROVE a main fica intacta e o worktree é mantido")
 	}
 	if !strings.Contains(out.String(), s.Path) || !strings.Contains(out.String(), "git -C") || !strings.Contains(out.String(), worktreePatchPath) {
@@ -474,11 +476,11 @@ func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 	repo := wtRepo(t)
 	s := wtEntered(t, repo, worktreeConfig{ApplyOnApprove: true})
 	wtEditCode(t)
-	writeTestFile(t, filepath.Join(repo, "app.txt"), "edição humana\n")
+	testutil.WriteTestFile(t, filepath.Join(repo, "app.txt"), "edição humana\n")
 	s.SetOutcome(worktreeApproved)
 	var out bytes.Buffer
 	s.Close(&out)
-	if got := readString(t, filepath.Join(repo, "app.txt")); got != "edição humana\n" {
+	if got := testutil.ReadString(t, filepath.Join(repo, "app.txt")); got != "edição humana\n" {
 		t.Errorf("app.txt = %q; a edição local não pode ser perdida", got)
 	}
 	if isFile(filepath.Join(repo, "pkg", "novo.txt")) || !isFile(filepath.Join(repo, "old.txt")) {
@@ -493,10 +495,10 @@ func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 func TestWorktreeCloseApprovedWithoutChangesRemoves(t *testing.T) {
 	repo := wtRepo(t)
 	// Neste projeto docs/ e state/ são versionados: ainda assim não entram no patch.
-	writeTestFile(t, filepath.Join(repo, ".gitignore"), ".makercycle/config/secrets.env\n")
+	testutil.WriteTestFile(t, filepath.Join(repo, ".gitignore"), ".makercycle/config/secrets.env\n")
 	wtCommit(t, repo)
 	s := wtEntered(t, repo, worktreeConfig{})
-	writeFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "ok\n", wtDemand: "- **Status:** `APPROVED`\n", ".makercycle/telemetry/x.csv": "x\n"})
+	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "ok\n", wtDemand: "- **Status:** `APPROVED`\n", ".makercycle/telemetry/x.csv": "x\n"})
 	s.SetOutcome(worktreeApproved)
 	s.Close(io.Discard)
 	if wtCount(t, repo) != 1 || isFile(filepath.Join(repo, worktreePatchPath)) {
@@ -508,7 +510,7 @@ func TestWorktreeCloseApprovedWithoutChangesRemoves(t *testing.T) {
 func TestWorktreeCloseKeepsWhenSyncFails(t *testing.T) {
 	repo := wtRepo(t)
 	s := wtEntered(t, repo, worktreeConfig{})
-	writeFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "x\n"})
+	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "x\n"})
 	if err := os.MkdirAll(filepath.Join(repo, ".makercycle", "state", "DECISION.md", "bloqueio"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -547,14 +549,14 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	recordEventTelemetry("42", "S1", "PLANNER", "m", 1, TokenStats{}, 1)
 	recordRunTelemetry("42", "Go", wtDemand, 3, 1, TokenStats{}, "APPROVED", "ok")
 	for _, name := range []string{"runs.csv", "events.csv"} {
-		if rows := readCSV(t, filepath.Join(repo, ".makercycle", "telemetry", name)); len(rows) != 2 || rows[1][0] != "42" {
+		if rows := testutil.ReadCSV(t, filepath.Join(repo, ".makercycle", "telemetry", name)); len(rows) != 2 || rows[1][0] != "42" {
 			t.Errorf("%s na main = %v", name, rows)
 		}
 		if isFile(filepath.Join(".makercycle", "telemetry", name)) {
 			t.Errorf("%s não deve ser gravado no worktree", name)
 		}
 	}
-	if !strings.Contains(readString(t, filepath.Join(repo, ".makercycle", "telemetry", "TELEMETRY.md")), "42") {
+	if !strings.Contains(testutil.ReadString(t, filepath.Join(repo, ".makercycle", "telemetry", "TELEMETRY.md")), "42") {
 		t.Error("TELEMETRY.md da main não foi regenerado")
 	}
 	if !filepath.IsAbs(runLog.Path) || !isFile(runLog.Path) || !isPathInside(runLog.Path, repo) {
@@ -573,7 +575,7 @@ func TestResumeStateWorktreeRoundTrip(t *testing.T) {
 	if err := writeResumeState(p, want); err != nil {
 		t.Fatal(err)
 	}
-	if c := readString(t, p); !strings.Contains(c, `MC_RESUME_WORKTREE="/tmp/w t/x-42"`) || !strings.Contains(c, `MC_RESUME_WORKTREE_BASE="abc123"`) {
+	if c := testutil.ReadString(t, p); !strings.Contains(c, `MC_RESUME_WORKTREE="/tmp/w t/x-42"`) || !strings.Contains(c, `MC_RESUME_WORKTREE_BASE="abc123"`) {
 		t.Fatalf("RESUME.env:\n%s", c)
 	}
 	if got, err := loadResumeState(p); err != nil || got != want {
@@ -603,7 +605,7 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	repo := wtRepo(t)
 	s := wtEntered(t, repo, worktreeConfig{})
 	wtEditCode(t)
-	writeFiles(t, ".", map[string]string{".makercycle/state/PLAN.md": "plano pausado\n"})
+	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/PLAN.md": "plano pausado\n"})
 	st := s.WithResume(ResumeState{Stage: 3, Demand: wtDemand, Stack: "Go", Attempt: 1})
 	if st.Worktree != s.Path || st.WorktreeBase != s.BaseTree || st.Stage != 3 {
 		t.Fatalf("WithResume = %+v", st)
@@ -616,12 +618,12 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	if wtCount(t, repo) != 2 {
 		t.Fatal("a pausa deve manter o worktree")
 	}
-	if got := readString(t, filepath.Join(repo, ".makercycle/state/PLAN.md")); got != "plano pausado\n" {
+	if got := testutil.ReadString(t, filepath.Join(repo, ".makercycle/state/PLAN.md")); got != "plano pausado\n" {
 		t.Errorf("PLAN.md na main = %q", got)
 	}
 
 	// Mapa regenerado pelo orquestrador na main antes de reentrar.
-	writeTestFile(t, filepath.Join(repo, impactReportPath), "mapa novo\n")
+	testutil.WriteTestFile(t, filepath.Join(repo, impactReportPath), "mapa novo\n")
 	loaded, err := loadResumeState(filepath.Join(repo, resumeEnvPath))
 	if err != nil {
 		t.Fatal(err)
@@ -633,15 +635,15 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	if _, err := r.Enter(wtDemand, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, "app.txt"); got != "v2\n" {
+	if got := testutil.ReadString(t, "app.txt"); got != "v2\n" {
 		t.Errorf("app.txt = %q; a retomada deve reaproveitar o código", got)
 	}
-	if got := readString(t, impactReportPath); got != "mapa novo\n" {
+	if got := testutil.ReadString(t, impactReportPath); got != "mapa novo\n" {
 		t.Errorf("IMPACT.md = %q; os mapas do orquestrador vêm da main", got)
 	}
 	r.SetOutcome(worktreeApproved)
 	r.Close(io.Discard)
-	if readString(t, filepath.Join(repo, "app.txt")) != "v2\n" || wtCount(t, repo) != 1 {
+	if testutil.ReadString(t, filepath.Join(repo, "app.txt")) != "v2\n" || wtCount(t, repo) != 1 {
 		t.Error("a aprovação após a retomada deve entregar o código e remover o worktree")
 	}
 	if isFile(filepath.Join(repo, resumeEnvPath)) {

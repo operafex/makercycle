@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -256,7 +258,7 @@ func TestWithDatabaseContext(t *testing.T) {
 func runChoose(t *testing.T, reader *bufio.Reader, stack, ctx string, timeout time.Duration) (string, string, string, error) {
 	t.Helper()
 	envPath := filepath.Join(t.TempDir(), ".makercycle", "config", "project.env")
-	writeFiles(t, filepath.Dir(filepath.Dir(filepath.Dir(envPath))), map[string]string{
+	testutil.WriteFiles(t, filepath.Dir(filepath.Dir(filepath.Dir(envPath))), map[string]string{
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_TEST_CMD=\"go test ./...\"\n",
 	})
 	var out bytes.Buffer
@@ -280,7 +282,7 @@ func TestChooseDatabaseOptions(t *testing.T) {
 				t.Fatalf("menu de banco sem %q:\n%s", s, out)
 			}
 		}
-		env := parseEnvContent(readString(t, envPath))
+		env := parseEnvContent(testutil.ReadString(t, envPath))
 		if env["MC_DATABASE"] != want || env["MC_STACK_NAME"] != "Go" || env["MC_TEST_CMD"] != "go test ./..." {
 			t.Errorf("entrada %q: project.env = %v", input, env)
 		}
@@ -293,7 +295,7 @@ func TestChooseDatabaseCustom(t *testing.T) {
 	if err != nil || db != "CockroachDB" {
 		t.Fatalf("db=%q err=%v", db, err)
 	}
-	if env := parseEnvContent(readString(t, envPath)); env["MC_DATABASE"] != "CockroachDB" {
+	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_DATABASE"] != "CockroachDB" {
 		t.Errorf("MC_DATABASE = %q", env["MC_DATABASE"])
 	}
 }
@@ -315,7 +317,7 @@ func TestChooseDatabaseEOFFallsBackByContext(t *testing.T) {
 	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, "PostgreSQL") {
 		t.Errorf("fallback deve avisar no console:\n%s", out)
 	}
-	if env := parseEnvContent(readString(t, envPath)); env["MC_DATABASE"] != "PostgreSQL" {
+	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_DATABASE"] != "PostgreSQL" {
 		t.Errorf("fallback não persistido: %v", env)
 	}
 }
@@ -335,7 +337,7 @@ func TestChooseDatabaseTimeoutFallsBack(t *testing.T) {
 	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, "SQLite") {
 		t.Errorf("timeout deve avisar no console:\n%s", out)
 	}
-	if env := parseEnvContent(readString(t, envPath)); env["MC_DATABASE"] != "SQLite" {
+	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_DATABASE"] != "SQLite" {
 		t.Errorf("fallback não persistido: %v", env)
 	}
 }
@@ -356,7 +358,7 @@ func TestChooseDatabaseUnsafeCustomValueReturnsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("valor com aspas deve retornar erro")
 	}
-	if env := parseEnvContent(readString(t, envPath)); env["MC_DATABASE"] != "" {
+	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_DATABASE"] != "" {
 		t.Errorf("valor inseguro não pode ser gravado: %v", env)
 	}
 }

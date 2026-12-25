@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -72,11 +74,11 @@ func TestIsHumanizerRequiredAt(t *testing.T) {
 
 // HZ-H4: isHumanizerRequired usa .makercycle/state/PLAN.md relativo ao diretório atual.
 func TestIsHumanizerRequiredUsesStatePlan(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if isHumanizerRequired() {
 		t.Error("sem PLAN.md deve ser false")
 	}
-	writeTestFile(t, planFilePath, "UI_SKILL: NONE\nHUMANIZER: REQUIRED\n")
+	testutil.WriteTestFile(t, planFilePath, "UI_SKILL: NONE\nHUMANIZER: REQUIRED\n")
 	if !isHumanizerRequired() {
 		t.Error("com PLAN.md REQUIRED deve ser true")
 	}
@@ -148,7 +150,7 @@ func TestHumanizerSkillVersionedAndAudited(t *testing.T) {
 
 // HZ-H8: o .gitignore (que ignora "skills") reinclui .makercycle/skills/ para versionar o SKILL.md.
 func TestGitignoreReincludesMakercycleSkills(t *testing.T) {
-	lines := strings.Split(readRepoFile(t, ".gitignore"), "\n")
+	lines := strings.Split(testutil.ReadRepoFile(t, ".gitignore"), "\n")
 	iSkills, iNeg := -1, -1
 	for i, l := range lines {
 		switch strings.TrimSpace(l) {

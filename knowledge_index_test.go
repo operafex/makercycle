@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"regexp"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -34,13 +36,13 @@ func kgKnowledgeTree(t *testing.T, dir string) {
 		".makercycle/telemetry/TELEMETRY.md":   "# KPIs\n",
 		".makercycle/telemetry/runs.csv":       "RunID\n",
 	} {
-		writeTestFile(t, filepath.Join(dir, path), content)
+		testutil.WriteTestFile(t, filepath.Join(dir, path), content)
 	}
 }
 
 // KI-H1/KI-X1: lista ordenada e restrita ao escopo documental (sem symlinks, código, logs ou estado interno).
 func TestKnowledgeMonitoredFiles(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	kgKnowledgeTree(t, dir)
 	if err := os.Symlink(filepath.Join(dir, "CLAUDE.md"), filepath.Join(dir, "docs", "references", "link.md")); err != nil {
 		t.Skipf("symlink indisponível: %v", err)
@@ -60,7 +62,7 @@ func TestKnowledgeMonitoredFiles(t *testing.T) {
 
 // KI-E1: projeto sem docs/ nem .makercycle/ não é erro.
 func TestKnowledgeMonitoredFilesEmptyProject(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	got, err := knowledgeMonitoredFiles("docs")
 	if err != nil || len(got) != 0 {
 		t.Errorf("projeto vazio: %q, %v", got, err)
@@ -69,7 +71,7 @@ func TestKnowledgeMonitoredFilesEmptyProject(t *testing.T) {
 
 // KI-H2/KI-H3 (critério de aceite 4): o carimbo muda só quando um .md monitorado muda.
 func TestComputeKnowledgeStamp(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	kgKnowledgeTree(t, dir)
 	stamp := func() string {
 		t.Helper()
@@ -89,17 +91,17 @@ func TestComputeKnowledgeStamp(t *testing.T) {
 	}
 
 	for _, p := range []string{"main.go", "CLAUDE.md", "docs/logs/x.log", ".makercycle/telemetry/runs.csv", ".makercycle/state/PLAN.md", "docs/references/sub/b.md"} {
-		writeTestFile(t, filepath.Join(dir, p), "alterado\n")
+		testutil.WriteTestFile(t, filepath.Join(dir, p), "alterado\n")
 		if s := stamp(); s != s0 {
 			t.Errorf("alterar %s (fora do escopo) não pode invalidar o índice de conhecimento", p)
 		}
 	}
-	writeTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), "# Contexto\n\n## Decisão\nmudou\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), "# Contexto\n\n## Decisão\nmudou\n")
 	s1 := stamp()
 	if s1 == s0 {
 		t.Error("alterar um .md monitorado deve invalidar o carimbo")
 	}
-	writeTestFile(t, filepath.Join(dir, ".makercycle", "state", "RECENT_FAILURES.md"), "# Falhas\n\n## nova falha\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "state", "RECENT_FAILURES.md"), "# Falhas\n\n## nova falha\n")
 	if stamp() == s1 {
 		t.Error("um novo log de falha (RECENT_FAILURES.md) deve invalidar o carimbo")
 	}
@@ -116,7 +118,7 @@ func TestComputeKnowledgeStamp(t *testing.T) {
 
 // KI-H4: leitura/gravação do carimbo e frescor.
 func TestKnowledgeStampRoundTripAndFreshness(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	if got := readKnowledgeStamp(knowledgeIndexStampPath); got != "" {
 		t.Errorf("carimbo ausente = %q", got)
 	}
@@ -144,7 +146,7 @@ func TestCodeGraphDirtyIgnoresMarkdown(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git indisponível")
 	}
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	git := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"}, args...)...)
@@ -154,19 +156,19 @@ func TestCodeGraphDirtyIgnoresMarkdown(t *testing.T) {
 		}
 	}
 	git("init", "-q")
-	writeTestFile(t, filepath.Join(dir, "a.go"), "package a\n")
-	writeTestFile(t, filepath.Join(dir, "README.md"), "# R\n")
-	writeTestFile(t, filepath.Join(dir, "sub", "guia.md"), "# G\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "README.md"), "# R\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "sub", "guia.md"), "# G\n")
 	git("add", ".")
 	git("commit", "-q", "-m", "init")
 
-	writeTestFile(t, filepath.Join(dir, "README.md"), "# R\nmudou\n")
-	writeTestFile(t, filepath.Join(dir, "sub", "guia.md"), "# G\nmudou\n")
-	writeTestFile(t, filepath.Join(dir, "NOVO.md"), "# novo\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "README.md"), "# R\nmudou\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "sub", "guia.md"), "# G\nmudou\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "NOVO.md"), "# novo\n")
 	if dirty, err := gitWorkspaceDirty("docs"); err != nil || dirty {
 		t.Errorf("só .md alterados não sujam o índice de código: dirty=%v err=%v", dirty, err)
 	}
-	writeTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
 	if dirty, err := gitWorkspaceDirty("docs"); err != nil || !dirty {
 		t.Errorf("código alterado continua sujando a árvore: dirty=%v err=%v", dirty, err)
 	}

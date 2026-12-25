@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -12,7 +14,7 @@ import (
 func TestReadmesUseInstalledBinaryForSetup(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			if strings.Contains(c, "go run . -setup") {
 				t.Errorf("%s ainda sugere `go run . -setup`; use `makercycle -setup`", file)
 			}
@@ -46,7 +48,7 @@ func TestReadmesDocumentPathAfterGoInstall(t *testing.T) {
 	}
 	for file, next := range nextSection {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			install := strings.Index(c, "go install github.com/operafex/makercycle@latest")
 			block := strings.Index(c, goInstallPathBlock)
 			nextIdx := strings.Index(c, next)

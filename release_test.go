@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -42,7 +44,7 @@ func TestGetVersionStripsLeadingV(t *testing.T) {
 
 func releaseWorkflow(t *testing.T) string {
 	t.Helper()
-	return readRepoFile(t, ".github/workflows/release.yml")
+	return testutil.ReadRepoFile(t, ".github/workflows/release.yml")
 }
 
 // RL-H1: disparo apenas por tags v*.
@@ -145,7 +147,7 @@ func TestReadmesDocumentDistribution(t *testing.T) {
 		"makercycle -version",
 	}
 	for _, f := range []string{"README.md", "README.pt-BR.md"} {
-		c := readRepoFile(t, f)
+		c := testutil.ReadRepoFile(t, f)
 		for _, s := range must {
 			if !strings.Contains(c, s) {
 				t.Errorf("%s sem %q", f, s)

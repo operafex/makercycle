@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -36,7 +38,7 @@ func TestWriteProjectEnvCreatesFileAndParents(t *testing.T) {
 		t.Fatalf("erro inesperado: %v", err)
 	}
 	want := "MC_STACK_NAME=\"Go\"\nMC_TEST_CMD=\"go test ./...\"\n"
-	if got := readString(t, p); got != want {
+	if got := testutil.ReadString(t, p); got != want {
 		t.Fatalf("conteúdo divergente:\n got: %q\nwant: %q", got, want)
 	}
 	info, err := os.Stat(p)
@@ -61,7 +63,7 @@ func TestWriteProjectEnvMergesPreservingOtherLines(t *testing.T) {
 	}
 	want := "# config do projeto\nMC_DOCS_DIR=docs\n\nMC_STACK_NAME=\"Go\"\nMEU_TOKEN_CUSTOM=abc\n" +
 		"MC_LINT_CMD=\"\"\nMC_TEST_CMD=\"go test ./...\"\n"
-	if got := readString(t, p); got != want {
+	if got := testutil.ReadString(t, p); got != want {
 		t.Fatalf("merge divergente:\n got: %q\nwant: %q", got, want)
 	}
 }
@@ -72,7 +74,7 @@ func TestWriteProjectEnvCollapsesDuplicateKeys(t *testing.T) {
 		t.Fatalf("erro inesperado: %v", err)
 	}
 	want := "MC_STACK_NAME=\"Go\"\nX=1\n"
-	if got := readString(t, p); got != want {
+	if got := testutil.ReadString(t, p); got != want {
 		t.Fatalf("duplicatas não removidas:\n got: %q\nwant: %q", got, want)
 	}
 }
@@ -83,7 +85,7 @@ func TestWriteProjectEnvAddsTrailingNewline(t *testing.T) {
 		t.Fatalf("erro inesperado: %v", err)
 	}
 	want := "MC_DOCS_DIR=docs\nMC_STACK_NAME=\"Go\"\n"
-	if got := readString(t, p); got != want {
+	if got := testutil.ReadString(t, p); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
@@ -96,7 +98,7 @@ func TestWriteProjectEnvRejectsInvalidKeys(t *testing.T) {
 			if err := writeProjectEnv(p, map[string]string{key: "x"}); err == nil {
 				t.Fatalf("chave %q deveria ser rejeitada", key)
 			}
-			if got := readString(t, p); got != original {
+			if got := testutil.ReadString(t, p); got != original {
 				t.Fatalf("arquivo não pode ser alterado em erro: %q", got)
 			}
 		})
@@ -115,7 +117,7 @@ func TestWriteProjectEnvRejectsUnsafeValues(t *testing.T) {
 			if err := writeProjectEnv(p, map[string]string{"MC_TEST_CMD": val}); err == nil {
 				t.Fatalf("valor %q deveria ser rejeitado", val)
 			}
-			if got := readString(t, p); got != original {
+			if got := testutil.ReadString(t, p); got != original {
 				t.Fatalf("arquivo não pode ser alterado em erro: %q", got)
 			}
 		})
@@ -151,7 +153,7 @@ func TestWriteThenLoadProjectStackRoundTrip(t *testing.T) {
 
 func TestSetupProjectEnvDetectedStack(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"go.mod": "module x\n"})
+	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n"})
 	p := filepath.Join(root, ".makercycle", "config", "project.env")
 
 	got, ok, err := setupProjectEnv(p, root, "docs", "wiki")
@@ -160,7 +162,7 @@ func TestSetupProjectEnvDetectedStack(t *testing.T) {
 	}
 	assertStack(t, got, wantGo)
 
-	content := readString(t, p)
+	content := testutil.ReadString(t, p)
 	for _, line := range []string{`MC_DOCS_DIR="docs"`, `MC_EXISTING_DOCS="wiki"`, `MC_STACK_NAME="Go"`,
 		`MC_TEST_CMD="go test -v -race ./..."`, `MC_TYPE_CMD="go vet ./..."`, `MC_LINT_CMD=""`} {
 		if !strings.Contains(content, line+"\n") {
@@ -187,7 +189,7 @@ func TestSetupProjectEnvUndetectedPreservesManualStack(t *testing.T) {
 	}
 	assertStack(t, got, StackConfig{})
 
-	content := readString(t, p)
+	content := testutil.ReadString(t, p)
 	if !strings.Contains(content, "MC_DOCS_DIR=\"docs\"\n") || !strings.Contains(content, "MC_EXISTING_DOCS=\"\"\n") {
 		t.Fatalf("chaves de docs não atualizadas:\n%s", content)
 	}
@@ -200,13 +202,13 @@ func TestSetupProjectEnvUndetectedPreservesManualStack(t *testing.T) {
 
 func TestSetupProjectEnvDetectedOverridesStackKeepsCustomKeys(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"go.mod": "module x\n"})
+	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n"})
 	p := writeEnv(t, "MC_STACK_NAME=Python\nMC_TEST_CMD=pytest\nMC_LINT_CMD=ruff\nMEU_CUSTOM=1\n")
 
 	if _, _, err := setupProjectEnv(p, root, "docs", ""); err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	content := readString(t, p)
+	content := testutil.ReadString(t, p)
 	if !strings.Contains(content, "MEU_CUSTOM=1\n") {
 		t.Fatalf("chave customizada perdida:\n%s", content)
 	}
@@ -219,7 +221,7 @@ func TestSetupProjectEnvDetectedOverridesStackKeepsCustomKeys(t *testing.T) {
 
 func TestSetupProjectEnvWriteErrorPropagates(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"go.mod": "module x\n"})
+	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n"})
 	// O caminho do env é um diretório: a escrita deve falhar e o erro deve subir.
 	if _, _, err := setupProjectEnv(t.TempDir(), root, "docs", ""); err == nil {
 		t.Fatal("esperava erro de escrita")

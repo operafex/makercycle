@@ -7,21 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-// writeFiles cria arquivos (e diretórios pais) relativos a root.
-func writeFiles(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
+	"github.com/operafex/makercycle/internal/testutil"
+)
 
 func assertStack(t *testing.T, got, want StackConfig) {
 	t.Helper()
@@ -41,7 +29,7 @@ var (
 
 func TestDetectStackGo(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"go.mod": "module x\n\ngo 1.22\n"})
+	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n\ngo 1.22\n"})
 	got, ok := detectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
@@ -53,7 +41,7 @@ func TestDetectStackGoWithGolangci(t *testing.T) {
 	for _, cfg := range []string{".golangci.yml", ".golangci.yaml"} {
 		t.Run(cfg, func(t *testing.T) {
 			root := t.TempDir()
-			writeFiles(t, root, map[string]string{"go.mod": "module x\n", cfg: "linters: {}\n"})
+			testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n", cfg: "linters: {}\n"})
 			got, ok := detectStack(root)
 			if !ok {
 				t.Fatal("esperava stack detectada")
@@ -67,7 +55,7 @@ func TestDetectStackGoWithGolangci(t *testing.T) {
 
 func TestDetectStackRailsWithSpec(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		"Gemfile":             "source \"https://rubygems.org\"\ngem \"rails\", \"~> 7.1\"\n",
 		"spec/spec_helper.rb": "",
 	})
@@ -80,7 +68,7 @@ func TestDetectStackRailsWithSpec(t *testing.T) {
 
 func TestDetectStackRailsWithoutSpec(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"Gemfile": "gem 'rails'\n"})
+	testutil.WriteFiles(t, root, map[string]string{"Gemfile": "gem 'rails'\n"})
 	got, ok := detectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
@@ -90,7 +78,7 @@ func TestDetectStackRailsWithoutSpec(t *testing.T) {
 
 func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"Gemfile": "gem 'sinatra'\n"})
+	testutil.WriteFiles(t, root, map[string]string{"Gemfile": "gem 'sinatra'\n"})
 	got, ok := detectStack(root)
 	if ok {
 		t.Fatalf("Gemfile sem rails não deveria ser detectado, veio %+v", got)
@@ -100,7 +88,7 @@ func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
 
 func TestDetectStackTypeScriptWithTsconfigAndLintScript(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		"package.json":  `{"scripts":{"test":"jest","lint":"eslint ."}}`,
 		"tsconfig.json": "{}",
 	})
@@ -115,7 +103,7 @@ func TestDetectStackTypeScriptWithTsconfigAndLintScript(t *testing.T) {
 
 func TestDetectStackTypeScriptViaDependency(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		"package.json": `{"scripts":{"test":"vitest"},"devDependencies":{"typescript":"^5.4.0"}}`,
 	})
 	got, ok := detectStack(root)
@@ -127,7 +115,7 @@ func TestDetectStackTypeScriptViaDependency(t *testing.T) {
 
 func TestDetectStackNodeJavaScript(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"package.json": `{"scripts":{"test":"mocha","lint":"eslint ."}}`})
+	testutil.WriteFiles(t, root, map[string]string{"package.json": `{"scripts":{"test":"mocha","lint":"eslint ."}}`})
 	got, ok := detectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
@@ -138,7 +126,7 @@ func TestDetectStackNodeJavaScript(t *testing.T) {
 func TestDetectStackLintOnlyFromScripts(t *testing.T) {
 	root := t.TempDir()
 	// "lint" aparece como valor e como chave fora de "scripts": não conta.
-	writeFiles(t, root, map[string]string{"package.json": `{"name":"lint","config":{"lint":true},"scripts":{"test":"jest"}}`})
+	testutil.WriteFiles(t, root, map[string]string{"package.json": `{"name":"lint","config":{"lint":true},"scripts":{"test":"jest"}}`})
 	got, ok := detectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
@@ -150,7 +138,7 @@ func TestDetectStackLintOnlyFromScripts(t *testing.T) {
 
 func TestDetectStackInvalidPackageJSON(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"package.json": "{invalid"})
+	testutil.WriteFiles(t, root, map[string]string{"package.json": "{invalid"})
 	got, ok := detectStack(root)
 	if !ok {
 		t.Fatal("package.json inválido ainda indica projeto Node.js")
@@ -160,7 +148,7 @@ func TestDetectStackInvalidPackageJSON(t *testing.T) {
 
 func TestDetectStackPriorityGoOverRailsAndNode(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		"go.mod":       "module x\n",
 		"Gemfile":      "gem 'rails'\n",
 		"package.json": `{"scripts":{"test":"jest"}}`,
@@ -173,7 +161,7 @@ func TestDetectStackPriorityGoOverRailsAndNode(t *testing.T) {
 
 func TestDetectStackPriorityRailsOverNode(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		"Gemfile":      "gem 'rails'\n",
 		"package.json": `{"scripts":{"test":"jest"}}`,
 	})

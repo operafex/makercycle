@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -117,7 +119,7 @@ func TestAgentContractsKeepVerdictLiterals(t *testing.T) {
 // RH-H1: o .gitignore do repositório ignora secrets.env e NÃO ignora mais project.env.
 func TestRepoGitignoreVersionsProjectEnv(t *testing.T) {
 	present := map[string]bool{}
-	for _, line := range strings.Split(readRepoFile(t, ".gitignore"), "\n") {
+	for _, line := range strings.Split(testutil.ReadRepoFile(t, ".gitignore"), "\n") {
 		l := strings.TrimSpace(line)
 		if l == "" || strings.HasPrefix(l, "#") || strings.HasPrefix(l, "!") {
 			continue
@@ -174,7 +176,7 @@ func TestVersionedConfigHasNoSecretLiterals(t *testing.T) {
 // RH-H2: READMEs documentam secrets.env, a herança da home e a ordem de precedência.
 func TestReadmesDocumentSecretsEnv(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, s := range []string{
 			".makercycle/config/secrets.env",
 			"~/.makercycle/config/secrets.env",
@@ -190,7 +192,7 @@ func TestReadmesDocumentSecretsEnv(t *testing.T) {
 // RH-X3: READMEs não descrevem mais project.env como ignorado pelo git nem como lugar das chaves.
 func TestReadmesNoLongerIgnoreProjectEnv(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := strings.ToLower(readRepoFile(t, file))
+		c := strings.ToLower(testutil.ReadRepoFile(t, file))
 		for _, s := range []string{
 			"project.env` (git-ignored",
 			"project.env` (ignored by git)",

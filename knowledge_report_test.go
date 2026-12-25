@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -24,7 +26,7 @@ const kgContextDoc = "# Contexto\n\nIntro.\n\n## Decisão de Arquitetura ##\n\nU
 // KR-H1/KR-E1: seção até o próximo título de nível igual ou superior (subseções e blocos de código incluídos).
 func TestReadMarkdownSection(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "PROJECT_CONTEXT.md")
-	writeTestFile(t, p, kgContextDoc)
+	testutil.WriteTestFile(t, p, kgContextDoc)
 
 	text, truncated, err := readMarkdownSection(p, "Decisão de Arquitetura", knowledgeSectionMaxBytes)
 	if err != nil || truncated {
@@ -52,7 +54,7 @@ func TestReadMarkdownSection(t *testing.T) {
 func TestReadMarkdownSectionLimitsAndUnsafeFiles(t *testing.T) {
 	dir := t.TempDir()
 	big := filepath.Join(dir, "big.md")
-	writeTestFile(t, big, "## Grande\n"+strings.Repeat("á", 10000)+"\n")
+	testutil.WriteTestFile(t, big, "## Grande\n"+strings.Repeat("á", 10000)+"\n")
 	text, truncated, err := readMarkdownSection(big, "Grande", 4096)
 	if err != nil || !truncated || len(text) > 4096 || !utf8.ValidString(text) {
 		t.Errorf("truncamento: len=%d truncated=%v utf8=%v err=%v", len(text), truncated, utf8.ValidString(text), err)
@@ -73,11 +75,11 @@ func TestReadMarkdownSectionLimitsAndUnsafeFiles(t *testing.T) {
 
 // KR-H2/KR-E3/KR-X2: coleta com deduplicação, avisos para trechos inválidos e teto total.
 func TestCollectKnowledgeExcerpts(t *testing.T) {
-	dir := chdirTemp(t)
-	writeTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), kgContextDoc)
-	writeTestFile(t, filepath.Join(dir, "docs", "references", "a.md"), "## A\n"+strings.Repeat("a", 70)+"\n")
-	writeTestFile(t, filepath.Join(dir, "docs", "references", "b.md"), "## B\n"+strings.Repeat("b", 70)+"\n")
-	writeTestFile(t, filepath.Join(dir, "docs", "references", "c.md"), "## C\n"+strings.Repeat("c", 70)+"\n")
+	dir := testutil.ChdirTemp(t)
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), kgContextDoc)
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "references", "a.md"), "## A\n"+strings.Repeat("a", 70)+"\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "references", "b.md"), "## B\n"+strings.Repeat("b", 70)+"\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "references", "c.md"), "## C\n"+strings.Repeat("c", 70)+"\n")
 
 	docs := []knowledgeDoc{
 		{Path: "docs/PROJECT_CONTEXT.md", Sections: []string{"Telemetria", "Telemetria", "Ausente"}},
@@ -172,7 +174,7 @@ func TestParseKnowledgeFiles(t *testing.T) {
 
 // KR-H5: gravação, disponibilidade e limpeza do KNOWLEDGE_IMPACT.md.
 func TestWriteKnowledgeReportAvailableAndClear(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if knowledgeAvailable(knowledgeImpactPath) {
 		t.Fatal("sem arquivo, não está disponível")
 	}
@@ -182,7 +184,7 @@ func TestWriteKnowledgeReportAvailableAndClear(t *testing.T) {
 	if !knowledgeAvailable(knowledgeImpactPath) {
 		t.Error("após gravar, deve estar disponível")
 	}
-	writeTestFile(t, recentFailuresPath, "# Falhas\n")
+	testutil.WriteTestFile(t, recentFailuresPath, "# Falhas\n")
 	clearKnowledgeState()
 	clearKnowledgeState()
 	if knowledgeAvailable(knowledgeImpactPath) {

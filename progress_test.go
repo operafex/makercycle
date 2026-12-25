@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -27,7 +29,7 @@ func testClock() (func() time.Time, func(time.Duration)) {
 func readProgressMap(t *testing.T, path string) map[string]any {
 	t.Helper()
 	var m map[string]any
-	if err := json.Unmarshal([]byte(readString(t, path)), &m); err != nil {
+	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &m); err != nil {
 		t.Fatalf("PROGRESS.json inválido: %v", err)
 	}
 	return m
@@ -161,7 +163,7 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	advance(10 * time.Second)
 	p.StageDone("S2", 10*time.Second, TokenStats{Input: 1000, Output: 500, Total: 1500})
 	var onDisk ProgressState
-	if err := json.Unmarshal([]byte(readString(t, path)), &onDisk); err != nil {
+	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil {
 		t.Fatal(err)
 	}
 	if onDisk.TokensIn != 41000 || onDisk.TokensOut != 2600 || onDisk.Elapsed != "02m24s" || onDisk.Stage != "S2" {
@@ -174,7 +176,7 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	if st.Status != progressDone || st.Outcome != "APPROVE_MERGE" {
 		t.Errorf("desfecho = %s/%s; want done/APPROVE_MERGE", st.Status, st.Outcome)
 	}
-	if err := json.Unmarshal([]byte(readString(t, path)), &onDisk); err != nil || onDisk.Status != progressDone {
+	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil || onDisk.Status != progressDone {
 		t.Errorf("status em disco = %q (%v); want done", onDisk.Status, err)
 	}
 	want := "[E1/5] PLAN iniciado...\n" +
@@ -222,7 +224,7 @@ func TestProgressReporterNilSafe(t *testing.T) {
 func TestProgressReporterWriteErrorIsReported(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "arquivo")
-	writeTestFile(t, blocker, "x")
+	testutil.WriteTestFile(t, blocker, "x")
 	var lines bytes.Buffer
 	clock, _ := testClock()
 	p := newProgressReporter(progressConfig{Path: filepath.Join(blocker, "PROGRESS.json"), Lines: &lines, Now: clock, MaxAttempts: 1})

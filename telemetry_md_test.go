@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -378,7 +380,7 @@ func TestRenderTelemetryMarkdownWritesFile(t *testing.T) {
 	if err := renderTelemetryMarkdown(rp, ep, mdPath); err != nil {
 		t.Fatal(err)
 	}
-	got := readString(t, mdPath)
+	got := testutil.ReadString(t, mdPath)
 	runs, _ := readTelemetryRuns(rp, ep)
 	if got != buildTelemetryMarkdown(runs) {
 		t.Errorf("conteúdo gravado difere de buildTelemetryMarkdown:\n%s", got)
@@ -399,7 +401,7 @@ func TestRenderTelemetryMarkdownReadErrorKeepsPreviousFile(t *testing.T) {
 	if err == nil {
 		t.Fatalf("runs.csv ausente deve retornar erro")
 	}
-	if got := readString(t, mdPath); got != "anterior" {
+	if got := testutil.ReadString(t, mdPath); got != "anterior" {
 		t.Errorf("TELEMETRY.md anterior não deve ser alterado em caso de erro: %q", got)
 	}
 }
@@ -449,10 +451,10 @@ func TestTelemetryMDPathConstant(t *testing.T) {
 }
 
 func TestRecordRunTelemetryRegeneratesTelemetryMarkdown(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	recordEventTelemetry("42", "S1", "PLANNER", "opus", 1, TokenStats{Input: 10, Output: 5, Total: 15}, 3)
 	recordRunTelemetry("42", "Go", "docs/demands/x.md", 3, 1, TokenStats{Input: 10, Output: 5, Total: 15}, "APPROVED", "ok")
-	md := readString(t, telemetryMDPath)
+	md := testutil.ReadString(t, telemetryMDPath)
 	for _, want := range []string{"| 42 | APPROVED | x.md | Go | 1/3 | 3s | 15 | 15 |", "| Total de Execuções | 1 |"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("TELEMETRY.md deve conter %q:\n%s", want, md)
@@ -460,7 +462,7 @@ func TestRecordRunTelemetryRegeneratesTelemetryMarkdown(t *testing.T) {
 	}
 
 	recordRunTelemetry("43", "Go", "", 3, 0, TokenStats{Total: 7}, "SPEC_REVISION_REQUIRED", "n")
-	md = readString(t, telemetryMDPath)
+	md = testutil.ReadString(t, telemetryMDPath)
 	if !strings.Contains(md, "| Total de Execuções | 2 |") || !strings.Contains(md, "| 43 | SPEC_REVISION_REQUIRED |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado a cada execução:\n%s", md)
 	}

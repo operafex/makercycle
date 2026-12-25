@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -52,7 +54,7 @@ func runInstallSh(t *testing.T, env map[string]string) scriptResult {
 
 // IS-H1: install.sh existe, é POSIX sh e passa em `sh -n`.
 func TestInstallShSyntax(t *testing.T) {
-	c := readRepoFile(t, "install.sh")
+	c := testutil.ReadRepoFile(t, "install.sh")
 	if !strings.HasPrefix(c, "#!/bin/sh\n") {
 		t.Error("install.sh deve começar com #!/bin/sh")
 	}
@@ -144,7 +146,7 @@ func TestInstallShRejectsInvalidVersion(t *testing.T) {
 
 // IS-H3: install.sh verifica checksum, marca executável e configura o PATH no rc do shell.
 func TestInstallShContent(t *testing.T) {
-	c := readRepoFile(t, "install.sh")
+	c := testutil.ReadRepoFile(t, "install.sh")
 	for _, s := range []string{
 		"operafex/makercycle", "checksums.txt", "sha256sum", "shasum -a 256",
 		"chmod +x", "curl", "wget", ".zshrc", ".bashrc", ".profile",
@@ -182,7 +184,7 @@ func runInstallPs1(t *testing.T, env map[string]string) scriptResult {
 
 // IW-H1: install.ps1 baixa da release, verifica hash e configura o PATH do usuário.
 func TestInstallPs1Content(t *testing.T) {
-	c := readRepoFile(t, "install.ps1")
+	c := testutil.ReadRepoFile(t, "install.ps1")
 	for _, s := range []string{
 		"operafex/makercycle", "makercycle-windows-", ".exe", "checksums.txt", "Get-FileHash",
 		"PROCESSOR_ARCHITECTURE", "ARM64", "AMD64", "LOCALAPPDATA",

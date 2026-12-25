@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -271,9 +273,9 @@ func TestFinalizeExperimentWritesArtifacts(t *testing.T) {
 	cfg, run, res := sampleExperiment(t)
 	src := t.TempDir()
 	plan := filepath.Join(src, "PLAN.md")
-	writeTestFile(t, plan, "UI_SKILL: NONE\n")
+	testutil.WriteTestFile(t, plan, "UI_SKILL: NONE\n")
 	logf := filepath.Join(src, "run.log")
-	writeTestFile(t, logf, "log completo\n")
+	testutil.WriteTestFile(t, logf, "log completo\n")
 	artifacts := map[string]string{"PLAN.md": plan, "execucao.log": logf, "IMPACT.md": filepath.Join(src, "ausente.md")}
 
 	if err := finalizeExperiment(cfg, run, res, artifacts); err != nil {

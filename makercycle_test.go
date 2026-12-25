@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/csv"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -294,21 +295,12 @@ func setupIndex(t *testing.T, content string) (docsDir, indexPath string) {
 	return docsDir, indexPath
 }
 
-func readString(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 func TestUpdateIndexStatus(t *testing.T) {
 	// U-H1: apenas a linha da demanda alvo muda.
 	docs, index := setupIndex(t, indexHeader+indexRow("2026-01-01-x.md", "IN_PROGRESS")+indexRow("2026-01-01-y.md", "IN_PROGRESS"))
 	updateIndexStatus(filepath.Join(docs, "demands", "2026-01-01-x.md"), "APPROVED")
 	want := indexHeader + indexRow("2026-01-01-x.md", "APPROVED") + indexRow("2026-01-01-y.md", "IN_PROGRESS")
-	if got := readString(t, index); got != want {
+	if got := testutil.ReadString(t, index); got != want {
 		t.Errorf("índice inesperado:\n got:\n%s\n want:\n%s", got, want)
 	}
 }
@@ -318,7 +310,7 @@ func TestUpdateIndexStatusUnicodeFileName(t *testing.T) {
 	file := "2026-11-15-criar-testes-unitários.md"
 	docs, index := setupIndex(t, indexHeader+indexRow(file, "IN_PROGRESS"))
 	updateIndexStatus(filepath.Join(docs, "demands", file), "FAILED")
-	if got := readString(t, index); got != indexHeader+indexRow(file, "FAILED") {
+	if got := testutil.ReadString(t, index); got != indexHeader+indexRow(file, "FAILED") {
 		t.Errorf("linha unicode não atualizada:\n%s", got)
 	}
 }
@@ -328,7 +320,7 @@ func TestUpdateIndexStatusUpdatesAllInProgressRowsOfSameDemand(t *testing.T) {
 	f := "2026-01-01-x.md"
 	docs, index := setupIndex(t, indexHeader+indexRow(f, "IN_PROGRESS")+indexRow(f, "IN_PROGRESS"))
 	updateIndexStatus(filepath.Join(docs, "demands", f), "APPROVED")
-	if got := readString(t, index); got != indexHeader+indexRow(f, "APPROVED")+indexRow(f, "APPROVED") {
+	if got := testutil.ReadString(t, index); got != indexHeader+indexRow(f, "APPROVED")+indexRow(f, "APPROVED") {
 		t.Errorf("todas as linhas IN_PROGRESS deveriam mudar:\n%s", got)
 	}
 }
@@ -339,7 +331,7 @@ func TestUpdateIndexStatusDoesNotTouchFinalizedRows(t *testing.T) {
 	content := indexHeader + indexRow(f, "FAILED") + indexRow(f, "IN_PROGRESS")
 	docs, index := setupIndex(t, content)
 	updateIndexStatus(filepath.Join(docs, "demands", f), "APPROVED")
-	if got := readString(t, index); got != indexHeader+indexRow(f, "FAILED")+indexRow(f, "APPROVED") {
+	if got := testutil.ReadString(t, index); got != indexHeader+indexRow(f, "FAILED")+indexRow(f, "APPROVED") {
 		t.Errorf("linha finalizada foi alterada:\n%s", got)
 	}
 }
@@ -349,7 +341,7 @@ func TestUpdateIndexStatusNoSuffixCollision(t *testing.T) {
 	content := indexHeader + indexRow("2026-01-01-x.md", "IN_PROGRESS")
 	docs, index := setupIndex(t, content)
 	updateIndexStatus(filepath.Join(docs, "demands", "x.md"), "APPROVED")
-	if got := readString(t, index); got != content {
+	if got := testutil.ReadString(t, index); got != content {
 		t.Errorf("demanda com sufixo igual foi alterada indevidamente:\n%s", got)
 	}
 }
@@ -361,7 +353,7 @@ func TestUpdateIndexStatusPreservesLayout(t *testing.T) {
 	docs, index := setupIndex(t, content)
 	updateIndexStatus(filepath.Join(docs, "demands", f), "APPROVED")
 	want := "# Índice\r\n| a | [`" + f + "`](demands/" + f + ") | `APPROVED` |"
-	if got := readString(t, index); got != want {
+	if got := testutil.ReadString(t, index); got != want {
 		t.Errorf("layout alterado:\n got %q\nwant %q", got, want)
 	}
 }
@@ -373,7 +365,7 @@ func TestUpdateIndexStatusReplacesOnlyFirstStatusToken(t *testing.T) {
 	docs, index := setupIndex(t, indexHeader+row)
 	updateIndexStatus(filepath.Join(docs, "demands", f), "APPROVED")
 	want := indexHeader + "| d | [`" + f + "`](demands/" + f + ") | `APPROVED` | nota `IN_PROGRESS` |\n"
-	if got := readString(t, index); got != want {
+	if got := testutil.ReadString(t, index); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -406,7 +398,7 @@ func TestUpdateIndexStatusNoMatchDoesNotRewrite(t *testing.T) {
 	if !fi.ModTime().Equal(old) {
 		t.Errorf("índice regravado sem necessidade (mtime %v != %v)", fi.ModTime(), old)
 	}
-	if got := readString(t, index); got != content {
+	if got := testutil.ReadString(t, index); got != content {
 		t.Errorf("conteúdo alterado:\n%s", got)
 	}
 }
@@ -416,7 +408,7 @@ func TestUpdateIndexStatusEmptyDemandPathIsNoop(t *testing.T) {
 	content := indexHeader + indexRow("2026-01-01-x.md", "IN_PROGRESS")
 	_, index := setupIndex(t, content)
 	updateIndexStatus("", "APPROVED")
-	if got := readString(t, index); got != content {
+	if got := testutil.ReadString(t, index); got != content {
 		t.Errorf("conteúdo alterado:\n%s", got)
 	}
 }
@@ -429,7 +421,7 @@ func TestUpdateIndexStatusRejectsBlankStatus(t *testing.T) {
 	for _, status := range []string{"", "   "} {
 		docs, index := setupIndex(t, content)
 		updateIndexStatus(filepath.Join(docs, "demands", f), status)
-		if got := readString(t, index); got != content {
+		if got := testutil.ReadString(t, index); got != content {
 			t.Errorf("status %q alterou o índice:\n%s", status, got)
 		}
 	}
@@ -949,20 +941,6 @@ func TestParseJSONUsageSumsCacheTokens(t *testing.T) {
 	}
 }
 
-func chdirTemp(t *testing.T) string {
-	t.Helper()
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-	return dir
-}
-
 func TestEnsureDocsDirsCreatesReferencesWithGitkeep(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
 	for i := 0; i < 2; i++ { // idempotente
@@ -976,7 +954,7 @@ func TestEnsureDocsDirsCreatesReferencesWithGitkeep(t *testing.T) {
 }
 
 func TestEnsureMakerCycleDirs(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := ensureMakerCycleDirs(); err != nil {
 		t.Fatal(err)
 	}
@@ -992,7 +970,7 @@ func TestUpdateIndexStatusLegacyDemandsLink(t *testing.T) {
 	row := "| d | [`" + f + "`](demands/" + f + ") | `IN_PROGRESS` |\n"
 	docs, index := setupIndex(t, indexHeader+row)
 	updateIndexStatus(filepath.Join(docs, "demands", f), "APPROVED")
-	if got := readString(t, index); !strings.Contains(got, "`APPROVED`") {
+	if got := testutil.ReadString(t, index); !strings.Contains(got, "`APPROVED`") {
 		t.Errorf("link legado não atualizado:\n%s", got)
 	}
 }
@@ -1001,26 +979,12 @@ func TestUpdateIndexStatusLegacyDemandsLink(t *testing.T) {
 // Telemetria CSV relacional: runs.csv (1 linha por execução) e events.csv (1 linha por etapa)
 // ---------------------------------------------------------------------------
 
-func readCSV(t *testing.T, path string) [][]string {
-	t.Helper()
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	rows, err := csv.NewReader(f).ReadAll() // também valida que todas as linhas têm o mesmo nº de colunas
-	if err != nil {
-		t.Fatalf("CSV inválido em %s: %v", path, err)
-	}
-	return rows
-}
-
 func TestRecordRunTelemetryCreatesCSVWithHeaderAndRow(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	recordRunTelemetry("123", "Go", "docs/demands/a.md", 3, 2, TokenStats{Input: 10, Output: 5, Total: 15}, "APPROVED", "ok")
 	recordRunTelemetry("456", "Go", "", 3, 3, TokenStats{Input: 1, Output: 2, Total: 3}, "CIRCUIT_BREAKER_TRIPPED", "limite")
 
-	rows := readCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
+	rows := testutil.ReadCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
 	// PRD 1 v2.2 (P5): as colunas do plano são acrescentadas NO FIM; as 11 legadas mantêm nome e posição.
 	wantHeader := "RunID,Timestamp,Stack,DemandFile,MaxAttempts,TotalAttempts,TotalTokensIn,TotalTokensOut,TotalTokens,FinalStatus,Note," +
 		"PlanEffort,PlanTasks,PlanTasksOverLimit,SpecRounds"
@@ -1048,11 +1012,11 @@ func TestRecordRunTelemetryCreatesCSVWithHeaderAndRow(t *testing.T) {
 }
 
 func TestRecordEventTelemetryCreatesCSVWithHeaderAndRow(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	recordEventTelemetry("123", "S3", "MAKER", "Gemini 3.8 Flash (High)", 2, TokenStats{Input: 7, Output: 3, Total: 10}, 12.3456)
 	recordEventTelemetry("123", "S5", "GATEKEEPER", "m", 2, TokenStats{}, 0.5)
 
-	rows := readCSV(t, filepath.Join(".makercycle", "telemetry", "events.csv"))
+	rows := testutil.ReadCSV(t, filepath.Join(".makercycle", "telemetry", "events.csv"))
 	wantHeader := "RunID,Timestamp,Stage,Agent,Model,Attempt,TokensIn,TokensOut,TotalTokens,DurationSeconds"
 	if len(rows) != 3 {
 		t.Fatalf("esperava cabeçalho + 2 linhas, got %d: %v", len(rows), rows)
@@ -1072,12 +1036,12 @@ func TestRecordEventTelemetryCreatesCSVWithHeaderAndRow(t *testing.T) {
 }
 
 func TestTelemetryCSVEscapesSpecialCharsAndKeepsSingleHeader(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	note := "nota com, vírgula, \"aspas\" e\nquebra"
 	for i := 0; i < 3; i++ {
 		recordRunTelemetry("1", "Go,Lang", "d.md", 3, 1, TokenStats{Total: 1}, "APPROVED", note)
 	}
-	rows := readCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
+	rows := testutil.ReadCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
 	if len(rows) != 4 {
 		t.Fatalf("esperava 1 cabeçalho + 3 linhas, got %d", len(rows))
 	}
@@ -1092,7 +1056,7 @@ func TestTelemetryCSVEscapesSpecialCharsAndKeepsSingleHeader(t *testing.T) {
 }
 
 func TestTelemetryCSVAppendsToExistingFileWithoutRewritingHeader(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := os.MkdirAll(filepath.Join(".makercycle", "telemetry"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1065,7 @@ func TestTelemetryCSVAppendsToExistingFileWithoutRewritingHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	recordEventTelemetry("9", "S2", "CRITIC", "m", 1, TokenStats{Total: 1}, 1)
-	rows := readCSV(t, path)
+	rows := testutil.ReadCSV(t, path)
 	if len(rows) != 3 || rows[2][0] != "9" {
 		t.Errorf("append em arquivo existente falhou: %v", rows)
 	}
@@ -1117,12 +1081,12 @@ func TestNewRunIDIsNumericAndUnique(t *testing.T) {
 }
 
 func TestRunAndEventShareRunIDForRelationalJoin(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	id := newRunID()
 	recordEventTelemetry(id, "S1", "PLANNER", "m", 1, TokenStats{Total: 1}, 1)
 	recordRunTelemetry(id, "Go", "d.md", 3, 1, TokenStats{Total: 1}, "APPROVED", "ok")
-	runs := readCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
-	events := readCSV(t, filepath.Join(".makercycle", "telemetry", "events.csv"))
+	runs := testutil.ReadCSV(t, filepath.Join(".makercycle", "telemetry", "runs.csv"))
+	events := testutil.ReadCSV(t, filepath.Join(".makercycle", "telemetry", "events.csv"))
 	if runs[1][0] != id || events[1][0] != id {
 		t.Errorf("RunID divergente: runs=%q events=%q", runs[1][0], events[1][0])
 	}
@@ -1132,7 +1096,7 @@ func TestUpdateDemandStatusHasNoBreakdownLine(t *testing.T) {
 	dir := t.TempDir()
 	p := registerDemandInDocs(dir, "Go", "Criar y", "F1:opus", "", nil)
 	updateDemandStatus(p, "APPROVED", 2, TokenStats{Input: 1, Output: 2, Total: 3})
-	got := readString(t, p)
+	got := testutil.ReadString(t, p)
 	for _, w := range []string{"- **Status:** `APPROVED`", "- **Tentativas:** `2`", "- **Tokens Totais:** `1 in / 2 out (3 total)`"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("faltou %q:\n%s", w, got)
@@ -1148,7 +1112,7 @@ func TestUpdateDemandStatusHasNoBreakdownLine(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestResolveReferences(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := os.MkdirAll(filepath.Join("docs", "references"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1170,7 +1134,7 @@ func TestResolveReferences(t *testing.T) {
 }
 
 func TestResolveReferencesErrors(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := os.MkdirAll(filepath.Join("docs", "references"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -1204,7 +1168,7 @@ func TestRegisterDemandListsReferences(t *testing.T) {
 	dir := t.TempDir()
 	refs := []string{"docs/references/auth.md", "openapi.yaml"}
 	p := registerDemandInDocs(dir, "Go", "Com refs", "m", "log-a.log", refs)
-	got := readString(t, p)
+	got := testutil.ReadString(t, p)
 	if !strings.Contains(got, "- **Referências:** `docs/references/auth.md`, `openapi.yaml`\n") {
 		t.Errorf("linha de referências ausente:\n%s", got)
 	}
@@ -1215,7 +1179,7 @@ func TestRegisterDemandListsReferences(t *testing.T) {
 	// Nova execução no mesmo dia: só as referências inéditas são acrescentadas; idempotente.
 	registerDemandInDocs(dir, "Go", "Com refs", "m", "log-a.log", append(refs, "extra.md"))
 	registerDemandInDocs(dir, "Go", "Com refs", "m", "log-a.log", append(refs, "extra.md"))
-	got = readString(t, p)
+	got = testutil.ReadString(t, p)
 	if n := strings.Count(got, "`extra.md`"); n != 1 {
 		t.Errorf("extra.md deveria aparecer 1 vez, apareceu %d:\n%s", n, got)
 	}
@@ -1226,7 +1190,7 @@ func TestRegisterDemandListsReferences(t *testing.T) {
 
 func TestRegisterDemandWithoutReferencesOmitsField(t *testing.T) {
 	p := registerDemandInDocs(t.TempDir(), "Go", "Sem refs", "m", "", nil)
-	if got := readString(t, p); strings.Contains(got, "Referências") {
+	if got := testutil.ReadString(t, p); strings.Contains(got, "Referências") {
 		t.Errorf("campo não deveria existir:\n%s", got)
 	}
 }
@@ -1234,7 +1198,7 @@ func TestRegisterDemandWithoutReferencesOmitsField(t *testing.T) {
 func TestUpdateDemandStatusKeepsReferencesLine(t *testing.T) {
 	p := registerDemandInDocs(t.TempDir(), "Go", "Refs status", "m", "", []string{"a.md"})
 	updateDemandStatus(p, "APPROVED", 1, TokenStats{Total: 1})
-	if got := readString(t, p); !strings.Contains(got, "- **Referências:** `a.md`") || !strings.Contains(got, "`APPROVED`") {
+	if got := testutil.ReadString(t, p); !strings.Contains(got, "- **Referências:** `a.md`") || !strings.Contains(got, "`APPROVED`") {
 		t.Errorf("got:\n%s", got)
 	}
 }

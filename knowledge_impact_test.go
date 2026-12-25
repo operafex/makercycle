@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -59,10 +61,10 @@ func kgKnowledgeDeps(g *kgFakeGraph, probe *kgDepsProbe) knowledgeDeps {
 // kgKnowledgeProject monta docs/ e estado e grava um carimbo fresco (salvo se stale=true).
 func kgKnowledgeProject(t *testing.T, stale bool) (string, string) {
 	t.Helper()
-	dir := chdirTemp(t)
-	writeTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), kgContextDoc)
-	writeTestFile(t, filepath.Join(dir, ".makercycle", "telemetry", "TELEMETRY.md"), "# Telemetria\n\n## KPIs\nTaxa de sucesso: 80%\n")
-	writeTestFile(t, filepath.Join(dir, ".makercycle", "state", "RECENT_FAILURES.md"),
+	dir := testutil.ChdirTemp(t)
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "PROJECT_CONTEXT.md"), kgContextDoc)
+	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "telemetry", "TELEMETRY.md"), "# Telemetria\n\n## KPIs\nTaxa de sucesso: 80%\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "state", "RECENT_FAILURES.md"),
 		"# Falhas Recentes do MakerCycle\n\n## 2026-12-10 15:27 — x (RETRY_EXECUTION)\n\n- **Motivo:** Path Traversal no -ref.\n")
 	files, err := knowledgeMonitoredFiles("docs")
 	if err != nil {
@@ -263,9 +265,9 @@ func TestNewKnowledgeDeps(t *testing.T) {
 	if deps.LookPath == nil || deps.Run == nil || deps.Shell == nil || deps.WriteFailures == nil || deps.Monitored == nil || deps.Now == nil {
 		t.Fatalf("todas as dependências devem ser preenchidas: %+v", deps)
 	}
-	dir := chdirTemp(t)
-	writeTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-10_152702-a.log"), kgFailingLog("A"))
-	writeTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-11_145757-x.log"), kgFailingLog("corrente"))
+	dir := testutil.ChdirTemp(t)
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-10_152702-a.log"), kgFailingLog("A"))
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-11_145757-x.log"), kgFailingLog("corrente"))
 	n, err := deps.WriteFailures()
 	if err != nil || n != 1 {
 		t.Errorf("WriteFailures usa <docs>/logs e pula o log corrente: %d, %v", n, err)

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -237,7 +239,7 @@ func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
 	st := sampleProgress(progressDone)
 	st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"
 	b, _ := json.Marshal(st)
-	writeTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
+	testutil.WriteTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
 	r := runE2E(t, bin, proj, t.TempDir(), "", "-watch")
 	if r.Code != 0 {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)

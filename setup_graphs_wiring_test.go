@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // Orquestração (runGuidedGraphSetup), integração do setup guiado de grafos no -setup e documentação nos READMEs.
@@ -146,7 +148,7 @@ func TestRunGuidedGraphSetupFailurePreservesExistingFlag(t *testing.T) {
 
 // GS-R3: erro ao gravar project.env é devolvido ao chamador.
 func TestRunGuidedGraphSetupWriteError(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := os.MkdirAll("envdir", 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +171,7 @@ func stubSetupGraphDeps(t *testing.T, host *fakeGraphHost) {
 
 // GS-W1: a pergunta de grafos vem depois do banco e antes do SCOUT; o aceite grava as chaves.
 func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	writeGoMod(t)
 	host := newFakeGraphHost("codegraph", "graphify")
 	stubSetupGraphDeps(t, host)
@@ -189,7 +191,7 @@ func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
 	if callsBeforeScout != 2 {
 		t.Errorf("indexações devem rodar antes do SCOUT: %d comandos antes, calls=%v", callsBeforeScout, host.calls)
 	}
-	env := parseEnvContent(readString(t, projectEnvPath))
+	env := parseEnvContent(testutil.ReadString(t, projectEnvPath))
 	assertEnv(t, env, wantCodeGraphEnv)
 	assertEnv(t, env, wantGraphifyEnv)
 	assertEnv(t, env, map[string]string{"MC_STACK_NAME": "Go"})
@@ -197,7 +199,7 @@ func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
 
 // GS-W2: -setup não-interativo (EOF na pergunta de grafos) segue com SETUP_OK sem gravar flags de grafo.
 func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	writeGoMod(t)
 	host := newFakeGraphHost("codegraph", "graphify")
 	stubSetupGraphDeps(t, host)
@@ -208,7 +210,7 @@ func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
 	if !strings.Contains(stdout, graphSetupPrompt) {
 		t.Errorf("a pergunta de grafos deve ser exibida:\n%s", stdout)
 	}
-	env := parseEnvContent(readString(t, projectEnvPath))
+	env := parseEnvContent(testutil.ReadString(t, projectEnvPath))
 	for _, k := range []string{"MC_GRAPH_ENABLED", "MC_KNOWLEDGE_GRAPH_ENABLED"} {
 		if _, ok := env[k]; ok {
 			t.Errorf("sem resposta, %s não deve ser gravado: %v", k, env)
@@ -247,7 +249,7 @@ func TestReadmesUseGenericStackExamples(t *testing.T) {
 	}
 	for file, needles := range want {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			for _, banned := range []string{"Redmine", "OpenCart"} {
 				if strings.Contains(c, banned) {
 					t.Errorf("%s ainda cita %q; use exemplos genéricos", file, banned)
@@ -280,7 +282,7 @@ func TestReadmesDocumentGuidedGraphSetup(t *testing.T) {
 	}
 	for file, bounds := range sections {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			i, j := strings.Index(c, bounds[0]), strings.Index(c, bounds[1])
 			if i < 0 || j < i {
 				t.Fatalf("%s: seção -setup não encontrada entre %q e %q", file, bounds[0], bounds[1])

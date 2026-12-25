@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -116,12 +118,12 @@ func TestE2EVersionInjectedByReleaseLdflags(t *testing.T) {
 func TestE2ESaveGlobal(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
-	writeFiles(t, proj, map[string]string{".makercycle/config/models.env": "MC_MAX_ATTEMPTS=7\n"})
+	testutil.WriteFiles(t, proj, map[string]string{".makercycle/config/models.env": "MC_MAX_ATTEMPTS=7\n"})
 	r := runE2E(t, bin, proj, home, "", "-save-global")
 	if r.Code != 0 {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 	}
-	if got := readString(t, filepath.Join(home, ".makercycle", "config", "models.env")); got != "MC_MAX_ATTEMPTS=7\n" {
+	if got := testutil.ReadString(t, filepath.Join(home, ".makercycle", "config", "models.env")); got != "MC_MAX_ATTEMPTS=7\n" {
 		t.Errorf("global = %q; want cópia do projeto", got)
 	}
 	if !strings.Contains(r.Out, "[OK]") {
@@ -147,14 +149,14 @@ func TestE2ESaveGlobalWithoutProjectFileFails(t *testing.T) {
 func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
-	writeFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n"})
-	writeFiles(t, home, map[string]string{".makercycle/config/models.env": "MC_MAX_ATTEMPTS=4\n"})
+	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n"})
+	testutil.WriteFiles(t, home, map[string]string{".makercycle/config/models.env": "MC_MAX_ATTEMPTS=4\n"})
 
 	r := runE2E(t, bin, proj, home, "\n", "-init", "-docs-dir", "docs")
 
 	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"} {
-		got := readString(t, filepath.Join(proj, ".makercycle", "agents", n))
-		if want := readRepoFile(t, filepath.Join(".makercycle", "agents", n)); got != want {
+		got := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "agents", n))
+		if want := testutil.ReadRepoFile(t, filepath.Join(".makercycle", "agents", n)); got != want {
 			t.Errorf("%s extraído difere do template do repositório", n)
 		}
 	}
@@ -163,10 +165,10 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 			t.Errorf("docs/%s/.gitkeep ausente", sub)
 		}
 	}
-	if got := readString(t, filepath.Join(proj, ".makercycle", "config", "models.env")); got != "MC_MAX_ATTEMPTS=4\n" {
+	if got := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "config", "models.env")); got != "MC_MAX_ATTEMPTS=4\n" {
 		t.Errorf("models.env = %q; want herdado da home", got)
 	}
-	gi := readString(t, filepath.Join(proj, ".gitignore"))
+	gi := testutil.ReadString(t, filepath.Join(proj, ".gitignore"))
 	// [REGRESSÃO JUSTIFICADA] project.env deixou o .gitignore (versionado pela equipe); secrets.env entrou.
 	for _, e := range []string{".makercycle/state/", ".makercycle/telemetry/", ".makercycle/config/secrets.env"} {
 		if !strings.Contains(gi, e) {
@@ -195,7 +197,7 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 	proj, home := t.TempDir(), t.TempDir()
 
 	runE2E(t, bin, proj, home, "\n", "-init")
-	if got, want := readString(t, filepath.Join(proj, ".makercycle", "config", "models.env")), readRepoFile(t, ".makercycle/config/models.env"); got != want {
+	if got, want := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "config", "models.env")), testutil.ReadRepoFile(t, ".makercycle/config/models.env"); got != want {
 		t.Error("models.env extraído difere do template embutido do repositório")
 	}
 
@@ -204,12 +206,12 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	runE2E(t, bin, proj, home, "\n", "-init")
-	if got := readString(t, planner); got != "customizado\n" {
+	if got := testutil.ReadString(t, planner); got != "customizado\n" {
 		t.Errorf("-init sem -force sobrescreveu agente customizado: %q", got)
 	}
 
 	runE2E(t, bin, proj, home, "\n", "-init", "-force")
-	if got, want := readString(t, planner), readRepoFile(t, ".makercycle/agents/01_PLANNER.md"); got != want {
+	if got, want := testutil.ReadString(t, planner), testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md"); got != want {
 		t.Error("-init -force não restaurou o template do agente")
 	}
 	if isFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
@@ -222,14 +224,14 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 func TestE2EInitInheritsGlobalSecretsEnv(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
-	writeFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})
+	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})
 	const secret = "sk-e2e-home-0123456789"
-	writeFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=" + secret + "\n"})
+	testutil.WriteFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=" + secret + "\n"})
 
 	r := runE2E(t, bin, proj, home, "\n", "-init", "-docs-dir", "docs")
 
 	p := filepath.Join(proj, ".makercycle", "config", "secrets.env")
-	if got := readString(t, p); got != "ANTHROPIC_API_KEY="+secret+"\n" {
+	if got := testutil.ReadString(t, p); got != "ANTHROPIC_API_KEY="+secret+"\n" {
 		t.Fatalf("secrets.env não herdado da home:\n%s", r.Out)
 	}
 	if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o600 {
@@ -256,7 +258,7 @@ func TestE2EInitInheritsGlobalSecretsEnv(t *testing.T) {
 func TestE2EInitWithoutGlobalSecretsEnv(t *testing.T) {
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
-	writeFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})
+	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})
 
 	r := runE2E(t, bin, proj, home, "\n", "-init", "-docs-dir", "docs")
 

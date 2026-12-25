@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -53,7 +55,7 @@ func TestGlobalSecretsEnvPathEmptyHomeErrors(t *testing.T) {
 func TestProvisionSecretsEnvCopiesGlobal(t *testing.T) {
 	dir := t.TempDir()
 	global := filepath.Join(dir, "home", "secrets.env")
-	writeFiles(t, filepath.Join(dir, "home"), map[string]string{"secrets.env": "ANTHROPIC_API_KEY=sk-global\n"})
+	testutil.WriteFiles(t, filepath.Join(dir, "home"), map[string]string{"secrets.env": "ANTHROPIC_API_KEY=sk-global\n"})
 	proj := filepath.Join(dir, "proj", ".makercycle", "config", "secrets.env")
 	if err := os.MkdirAll(filepath.Dir(proj), 0o755); err != nil {
 		t.Fatal(err)
@@ -65,7 +67,7 @@ func TestProvisionSecretsEnvCopiesGlobal(t *testing.T) {
 	if res.Path != proj || res.Action != initActionFromGlobal {
 		t.Errorf("res = %+v; want {%s %s}", res, proj, initActionFromGlobal)
 	}
-	if got := readString(t, proj); got != "ANTHROPIC_API_KEY=sk-global\n" {
+	if got := testutil.ReadString(t, proj); got != "ANTHROPIC_API_KEY=sk-global\n" {
 		t.Errorf("conteúdo = %q", got)
 	}
 	if runtime.GOOS != "windows" {
@@ -82,7 +84,7 @@ func TestProvisionSecretsEnvCopiesGlobal(t *testing.T) {
 // SE-H4: secrets.env já existente no projeto nunca é sobrescrito.
 func TestProvisionSecretsEnvKeepsExisting(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{
+	testutil.WriteFiles(t, dir, map[string]string{
 		"home/secrets.env": "ANTHROPIC_API_KEY=sk-global\n",
 		"proj/secrets.env": "ANTHROPIC_API_KEY=sk-projeto\n",
 	})
@@ -94,7 +96,7 @@ func TestProvisionSecretsEnvKeepsExisting(t *testing.T) {
 	if res.Action != initActionKept {
 		t.Errorf("ação = %q; want %q", res.Action, initActionKept)
 	}
-	if got := readString(t, proj); got != "ANTHROPIC_API_KEY=sk-projeto\n" {
+	if got := testutil.ReadString(t, proj); got != "ANTHROPIC_API_KEY=sk-projeto\n" {
 		t.Errorf("secrets.env do projeto alterado: %q", got)
 	}
 }
@@ -124,7 +126,7 @@ func TestProvisionSecretsEnvNoGlobal(t *testing.T) {
 // SE-E2: secrets.env vazio na home também é copiado (o usuário decide o conteúdo).
 func TestProvisionSecretsEnvCopiesEmptyGlobal(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"home/secrets.env": ""})
+	testutil.WriteFiles(t, dir, map[string]string{"home/secrets.env": ""})
 	proj := filepath.Join(dir, "secrets.env")
 	res, err := provisionSecretsEnv(proj, filepath.Join(dir, "home", "secrets.env"))
 	if err != nil {

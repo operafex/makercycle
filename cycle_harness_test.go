@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -141,7 +143,7 @@ func newCycleHarness(t *testing.T) *cycleHarness {
 		}
 	}
 	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"} {
-		h.WriteFile(".makercycle/agents/"+n, readRepoFile(t, ".makercycle/agents/"+n))
+		h.WriteFile(".makercycle/agents/"+n, testutil.ReadRepoFile(t, ".makercycle/agents/"+n))
 	}
 	h.WriteFile("docs/demands/.gitkeep", "")
 	h.env = []string{

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -99,9 +101,9 @@ var wantGraphifyEnv = map[string]string{
 // runGraphSetupT roda runGuidedGraphSetup em um diretório temporário e devolve resultado, saída e project.env.
 func runGraphSetupT(t *testing.T, input, initialEnv string, host *fakeGraphHost) (graphSetupResult, string, map[string]string, error) {
 	t.Helper()
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if initialEnv != "" {
-		writeFiles(t, ".", map[string]string{projectEnvPath: initialEnv})
+		testutil.WriteFiles(t, ".", map[string]string{projectEnvPath: initialEnv})
 	}
 	var buf strings.Builder
 	res, err := runGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectEnvPath, host.deps(), time.Second)

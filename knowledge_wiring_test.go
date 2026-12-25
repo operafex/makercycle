@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -20,7 +22,7 @@ import (
 
 // KW-H2 (G2): project.env versionado declara as chaves do Graphify, opt-in e sem segredos.
 func TestRepoProjectEnvDeclaresKnowledgeGraphKeys(t *testing.T) {
-	content := readRepoFile(t, ".makercycle/config/project.env")
+	content := testutil.ReadRepoFile(t, ".makercycle/config/project.env")
 	env := parseEnvContent(content)
 	for _, key := range []string{"MC_KNOWLEDGE_GRAPH_ENABLED", "MC_KNOWLEDGE_GRAPH_BIN", "MC_KNOWLEDGE_GRAPH_ARGS", "MC_KNOWLEDGE_GRAPH_INDEX_CMD"} {
 		if _, ok := env[key]; !ok {
@@ -57,7 +59,7 @@ func kgLineIndex(lines []string, want string) int {
 
 // KW-H3 (G1, critérios 1 e 2): .graphifyignore restringe o Graphify ao Markdown documental.
 func TestRepoGraphifyIgnoreScopesMarkdownOnly(t *testing.T) {
-	lines := kgNonCommentLines(readRepoFile(t, ".graphifyignore"))
+	lines := kgNonCommentLines(testutil.ReadRepoFile(t, ".graphifyignore"))
 	for _, want := range []string{
 		"*.go", "*.sql", "*.rb", "*.php", "*.ts", "*.js", "*.py",
 		".makercycle/agents/", ".makercycle/profiles/", ".makercycle/skills/", "skills/", "graphify-out/", "CLAUDE.md",
@@ -80,7 +82,7 @@ func TestRepoGraphifyIgnoreScopesMarkdownOnly(t *testing.T) {
 
 // KW-H4: graphify-out/ é git-ignorado (não suja o índice do CodeGraph) e .graphifyignore é versionado.
 func TestRepoGitignoreIgnoresGraphifyOut(t *testing.T) {
-	lines := kgNonCommentLines(readRepoFile(t, ".gitignore"))
+	lines := kgNonCommentLines(testutil.ReadRepoFile(t, ".gitignore"))
 	if kgLineIndex(lines, "graphify-out/") < 0 {
 		t.Error(".gitignore deve conter graphify-out/")
 	}
@@ -102,7 +104,7 @@ func TestAgentContractsDocumentKnowledgeImpact(t *testing.T) {
 			}
 		}
 	}
-	if readRepoFile(t, "CLAUDE.md") != readRepoFile(t, ".makercycle/agents/01_PLANNER.md") {
+	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md") {
 		t.Error("CLAUDE.md deve continuar idêntico a .makercycle/agents/01_PLANNER.md")
 	}
 }
@@ -116,7 +118,7 @@ func TestReadmesDocumentKnowledgeGraph(t *testing.T) {
 		"README.md":       {"## Impact graph & legacy protection", "## Knowledge graph (Graphify)", "## Output layout"},
 		"README.pt-BR.md": {"## Grafo de impacto e proteção de legado", "## Grafo de conhecimento (Graphify)", "## Estrutura gerada"},
 	} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)

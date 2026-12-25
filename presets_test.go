@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -43,7 +45,7 @@ func TestIsGreenfieldProject(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeFiles(t, root, c.files)
+			testutil.WriteFiles(t, root, c.files)
 			if got := isGreenfieldProject(root); got != c.want {
 				t.Errorf("isGreenfieldProject = %v, want %v (arquivos: %v)", got, c.want, c.files)
 			}
@@ -214,7 +216,7 @@ func TestConfirmSetupStackGreenfieldShowsPresets(t *testing.T) {
 	if strings.Contains(out, setupConfirmPrompt) {
 		t.Errorf("sem stack detectada não há o que confirmar:\n%s", out)
 	}
-	env := parseEnvContent(readString(t, envPath))
+	env := parseEnvContent(testutil.ReadString(t, envPath))
 	for k, v := range map[string]string{
 		"MC_DOCS_DIR": "docs", "MC_STACK_NAME": "Go", "MC_BUILD_CMD": "go build ./...",
 		"MC_TYPE_CMD": "go build ./...", "MC_TEST_CMD": "go test -race ./...", "MC_LINT_CMD": "go vet ./...",
@@ -241,7 +243,7 @@ func TestConfirmSetupStackDetectedCustomizeUsesPresets(t *testing.T) {
 	if !strings.Contains(out, stackPresetMenuTitle) {
 		t.Errorf("'p' deve abrir o menu de presets:\n%s", out)
 	}
-	if env := parseEnvContent(readString(t, envPath)); env["MC_BUILD_CMD"] != "cargo build" || env["MC_STACK_NAME"] != "Rust" {
+	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_BUILD_CMD"] != "cargo build" || env["MC_STACK_NAME"] != "Rust" {
 		t.Errorf("preset Rust não gravado: %v", env)
 	}
 }
@@ -274,7 +276,7 @@ func TestConfirmSetupStackGreenfieldInvalidPresetWritesNothing(t *testing.T) {
 // PR-E4: projeto sem manifesto detectável mas com código (ex.: Python) também recebe o menu de presets.
 func TestConfirmSetupStackUndetectedWithCodeShowsPresets(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"app.py": "print()\n"})
+	testutil.WriteFiles(t, root, map[string]string{"app.py": "print()\n"})
 	envPath := filepath.Join(root, ".makercycle", "config", "project.env")
 	s, ok, out, err := runConfirm(t, root, envPath, "4\n")
 	if err != nil || !ok || s.Name != "Python" || s.TestCmd != "pytest" {

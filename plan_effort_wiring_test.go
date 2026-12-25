@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -13,7 +15,7 @@ import (
 
 // PW-H2: models.env (versionado e embutido) declara os padrões retrocompatíveis.
 func TestModelsEnvDeclaresPlanEffort(t *testing.T) {
-	content := readRepoFile(t, ".makercycle/config/models.env")
+	content := testutil.ReadRepoFile(t, ".makercycle/config/models.env")
 	env := parseEnvContent(content)
 	if env["MC_PLAN_EFFORT"] != "low" {
 		t.Errorf("MC_PLAN_EFFORT = %q; want low (padrão retrocompatível)", env["MC_PLAN_EFFORT"])
@@ -93,7 +95,7 @@ func TestAuditorAndGatekeeperContractsDocumentScopeAndHumanizer(t *testing.T) {
 // PW-H7: os dois READMEs documentam os níveis, o limite e o Humanizer.
 func TestReadmesDocumentPlanEffort(t *testing.T) {
 	for _, f := range []string{"README.md", "README.pt-BR.md"} {
-		c := readRepoFile(t, f)
+		c := testutil.ReadRepoFile(t, f)
 		for _, want := range []string{
 			"MC_PLAN_EFFORT", "MC_PLAN_MAX_FILES", "`low`", "`medium`", "`high`",
 			"Arquivos:", "HUMANIZER: REQUIRED", ".makercycle/skills/humanizer/SKILL.md",

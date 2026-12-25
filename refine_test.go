@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -142,8 +144,8 @@ func TestUniqueReferencePath(t *testing.T) {
 	if p != filepath.Join(dir, "exportar.md") || n != "exportar.md" {
 		t.Errorf("livre = %s, %s", p, n)
 	}
-	writeTestFile(t, filepath.Join(dir, "exportar.md"), "x")
-	writeTestFile(t, filepath.Join(dir, "exportar-2.md"), "x")
+	testutil.WriteTestFile(t, filepath.Join(dir, "exportar.md"), "x")
+	testutil.WriteTestFile(t, filepath.Join(dir, "exportar-2.md"), "x")
 	if p, n := uniqueReferencePath(dir, "exportar"); p != filepath.Join(dir, "exportar-3.md") || n != "exportar-3.md" {
 		t.Errorf("ocupado = %s, %s; want exportar-3.md", p, n)
 	}
@@ -153,7 +155,7 @@ func TestUniqueReferencePath(t *testing.T) {
 func TestRunRefineHappyPath(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
 	ctxPath := filepath.Join(docs, "PROJECT_CONTEXT.md")
-	writeTestFile(t, ctxPath, "# ctx\n")
+	testutil.WriteTestFile(t, ctxPath, "# ctx\n")
 	f := &fakeRefineRunner{outs: []string{"Q1: Qual CLI?\nQ2: Precisa de testes?", "```md\n" + refineValidMD + "```"}}
 	var out bytes.Buffer
 	res, err := runRefine("Exportar relatório CSV", docs, refineDepsFor(f, "claude\nsim\ns\n", &out, ctxPath))
@@ -164,7 +166,7 @@ func TestRunRefineHappyPath(t *testing.T) {
 	if res.Path != wantPath || res.RefName != slugify("Exportar relatório CSV")+".md" || !res.Start {
 		t.Errorf("resultado = %+v; want %s, Start=true", res, wantPath)
 	}
-	if got := readString(t, wantPath); got != refineValidMD {
+	if got := testutil.ReadString(t, wantPath); got != refineValidMD {
 		t.Errorf("referência gravada = %q", got)
 	}
 	if res.Tokens.Total != 220 {
@@ -275,7 +277,7 @@ func TestValidateRefineFlags(t *testing.T) {
 
 // RF-H9: models.env declara as chaves do binding econômico (vazias = herda o PLANNER).
 func TestModelsEnvDeclaresRefineKeys(t *testing.T) {
-	env := parseEnvContent(readRepoFile(t, ".makercycle/config/models.env"))
+	env := parseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
 	for _, k := range []string{"MC_REFINE_BIN", "MC_REFINE_MODEL", "MC_REFINE_ARGS"} {
 		if _, ok := env[k]; !ok {
 			t.Errorf("models.env deve declarar %s", k)

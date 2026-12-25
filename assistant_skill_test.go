@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -24,7 +26,7 @@ func TestAssistantSkillFileFrontmatter(t *testing.T) {
 	if assistantSkillSourcePath != "skills/makercycle/SKILL.md" {
 		t.Fatalf("assistantSkillSourcePath = %q", assistantSkillSourcePath)
 	}
-	c := readRepoFile(t, assistantSkillSourcePath)
+	c := testutil.ReadRepoFile(t, assistantSkillSourcePath)
 	if !strings.HasPrefix(c, "---\n") {
 		t.Fatal("SKILL.md deve começar com o frontmatter YAML (---)")
 	}
@@ -55,14 +57,14 @@ func TestEmbeddedAssistantSkillMatchesRepo(t *testing.T) {
 	if len(embeddedAssistantSkill) == 0 {
 		t.Fatal("embeddedAssistantSkill vazio")
 	}
-	if string(embeddedAssistantSkill) != readRepoFile(t, "skills/makercycle/SKILL.md") {
+	if string(embeddedAssistantSkill) != testutil.ReadRepoFile(t, "skills/makercycle/SKILL.md") {
 		t.Error("embeddedAssistantSkill difere de skills/makercycle/SKILL.md")
 	}
 }
 
 // AS-H3: os protocolos operacionais do A2 estão na skill (triagem, -ref, esforço, polling, pós-falha).
 func TestAssistantSkillDocumentsProtocols(t *testing.T) {
-	c := readRepoFile(t, "skills/makercycle/SKILL.md")
+	c := testutil.ReadRepoFile(t, "skills/makercycle/SKILL.md")
 	for _, want := range []string{
 		// A2.1 triagem de pré-ciclo
 		"git status", "secrets.env", ".gitignore", "makercycle -init",
@@ -99,7 +101,7 @@ func TestAssistantSkillDocumentsProtocols(t *testing.T) {
 
 // AS-H4: o .gitignore versiona a skill oficial, mas continua ignorando as skills de terceiros em skills/.
 func TestGitignoreKeepsOfficialSkillVersioned(t *testing.T) {
-	lines := strings.Split(readRepoFile(t, ".gitignore"), "\n")
+	lines := strings.Split(testutil.ReadRepoFile(t, ".gitignore"), "\n")
 	has := func(s string) bool {
 		for _, l := range lines {
 			if strings.TrimSpace(l) == s {
@@ -189,7 +191,7 @@ func TestAssistantSkillDestinations(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, filepath.Join(root, ".gemini"), "arquivo, não pasta") // não conta como ferramenta
+	testutil.WriteTestFile(t, filepath.Join(root, ".gemini"), "arquivo, não pasta") // não conta como ferramenta
 	got := assistantSkillDestinations(root, false)
 	want := []string{filepath.Join(root, ".claude", "skills", "makercycle", "SKILL.md")}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
@@ -222,7 +224,7 @@ func TestProvisionAssistantSkillCreateKeepUpdate(t *testing.T) {
 	if len(res) != 1 || res[0].Path != dest || res[0].Action != initActionCreated {
 		t.Fatalf("1ª execução = %+v; want [%s %s]", res, dest, initActionCreated)
 	}
-	if got := readString(t, dest); got != testSkillOK {
+	if got := testutil.ReadString(t, dest); got != testSkillOK {
 		t.Errorf("conteúdo gravado difere: %q", got)
 	}
 	if runtime.GOOS != "windows" {
@@ -236,12 +238,12 @@ func TestProvisionAssistantSkillCreateKeepUpdate(t *testing.T) {
 		t.Fatalf("2ª execução = %+v, %v; want %s", res, err, initActionKept)
 	}
 
-	writeTestFile(t, dest, "versão antiga\n")
+	testutil.WriteTestFile(t, dest, "versão antiga\n")
 	res, err = provisionAssistantSkill(root, content, false)
 	if err != nil || len(res) != 1 || res[0].Action != initActionUpdated {
 		t.Fatalf("3ª execução = %+v, %v; want %s", res, err, initActionUpdated)
 	}
-	if got := readString(t, dest); got != testSkillOK {
+	if got := testutil.ReadString(t, dest); got != testSkillOK {
 		t.Error("cópia desatualizada não foi substituída")
 	}
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(dest), ".makercycle-*.tmp"))
@@ -265,7 +267,7 @@ func TestProvisionAssistantSkillAllAndNone(t *testing.T) {
 		t.Fatalf("all: %+v, %v; want 3 resultados", res, err)
 	}
 	for _, tool := range []string{".claude", ".gemini", ".agents"} {
-		if got := readString(t, filepath.Join(root, tool, "skills", "makercycle", "SKILL.md")); got != testSkillOK {
+		if got := testutil.ReadString(t, filepath.Join(root, tool, "skills", "makercycle", "SKILL.md")); got != testSkillOK {
 			t.Errorf("%s: conteúdo = %q", tool, got)
 		}
 	}
@@ -290,7 +292,7 @@ func TestProvisionAssistantSkillRefusesSymlinks(t *testing.T) {
 	t.Run("arquivo", func(t *testing.T) {
 		root, outside := t.TempDir(), t.TempDir()
 		victim := filepath.Join(outside, "alvo.md")
-		writeTestFile(t, victim, "intocado\n")
+		testutil.WriteTestFile(t, victim, "intocado\n")
 		dir := filepath.Join(root, ".claude", "skills", "makercycle")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -301,7 +303,7 @@ func TestProvisionAssistantSkillRefusesSymlinks(t *testing.T) {
 		if _, err := provisionAssistantSkill(root, []byte(testSkillOK), false); err == nil {
 			t.Error("esperado erro com SKILL.md simbólico")
 		}
-		if got := readString(t, victim); got != "intocado\n" {
+		if got := testutil.ReadString(t, victim); got != "intocado\n" {
 			t.Errorf("arquivo fora do projeto alterado: %q", got)
 		}
 	})

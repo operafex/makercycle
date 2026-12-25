@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -69,7 +71,7 @@ func TestResumeStateRoundTrip(t *testing.T) {
 	if err := writeResumeState(p, want); err != nil {
 		t.Fatalf("writeResumeState: %v", err)
 	}
-	c := readRepoFile(t, p)
+	c := testutil.ReadRepoFile(t, p)
 	for _, s := range []string{`MC_RESUME_STAGE="4"`, `MC_RESUME_DEMAND="docs/demands/2026-11-17-x.md"`,
 		`MC_RESUME_STACK="Go"`, `MC_RESUME_ATTEMPT="2"`} {
 		if !strings.Contains(c, s) {
@@ -95,7 +97,7 @@ func TestWriteResumeStateOverwritesPrevious(t *testing.T) {
 	if err := writeResumeState(p, ResumeState{Stage: 5, Stack: "Go", Attempt: 3}); err != nil {
 		t.Fatal(err)
 	}
-	c := readRepoFile(t, p)
+	c := testutil.ReadRepoFile(t, p)
 	if strings.Count(c, "MC_RESUME_STAGE=") != 1 || !strings.Contains(c, `MC_RESUME_STAGE="5"`) {
 		t.Fatalf("chave duplicada ou não atualizada:\n%s", c)
 	}
@@ -209,7 +211,7 @@ func TestResumeStack(t *testing.T) {
 
 func setupDemands(t *testing.T) string {
 	t.Helper()
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	if err := os.MkdirAll("docs/demands", 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -238,13 +240,13 @@ func TestResolveDemandFlag(t *testing.T) {
 func TestResolveDemandFlagDoesNotTouchIndex(t *testing.T) {
 	// DM-E1: vincular demanda existente não cria arquivo nem duplica linha no INDEX.md.
 	want := setupDemands(t)
-	before := readRepoFile(t, "docs/demands/INDEX.md")
+	before := testutil.ReadString(t, "docs/demands/INDEX.md")
 	entries, _ := os.ReadDir("docs/demands")
 	if _, err := resolveDemandFlag(want, "docs"); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := os.ReadDir("docs/demands")
-	if readRepoFile(t, "docs/demands/INDEX.md") != before || len(after) != len(entries) {
+	if testutil.ReadString(t, "docs/demands/INDEX.md") != before || len(after) != len(entries) {
 		t.Fatal("resolveDemandFlag não pode alterar docs/demands/")
 	}
 }

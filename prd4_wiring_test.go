@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -40,7 +42,7 @@ func TestReadmesDocumentAssistantSkillAndProgress(t *testing.T) {
 		"README.md":       {"## Knowledge graph (Graphify)", "## AI assistants & live progress", "## Output layout"},
 		"README.pt-BR.md": {"## Grafo de conhecimento (Graphify)", "## Assistentes de IA e progresso em tempo real", "## Estrutura gerada"},
 	} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)
@@ -57,9 +59,9 @@ func TestE2EInitProvisionsAssistantSkill(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(proj, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	want := readRepoFile(t, "skills/makercycle/SKILL.md")
+	want := testutil.ReadRepoFile(t, "skills/makercycle/SKILL.md")
 	r := runE2E(t, bin, proj, home, "\n", "-init")
-	if got := readString(t, filepath.Join(proj, ".claude", "skills", "makercycle", "SKILL.md")); got != want {
+	if got := testutil.ReadString(t, filepath.Join(proj, ".claude", "skills", "makercycle", "SKILL.md")); got != want {
 		t.Errorf(".claude/skills/makercycle/SKILL.md difere da skill oficial\n%s", r.Out)
 	}
 	if isDir(filepath.Join(proj, ".gemini")) || isDir(filepath.Join(proj, ".agents")) {
@@ -67,7 +69,7 @@ func TestE2EInitProvisionsAssistantSkill(t *testing.T) {
 	}
 	r = runE2E(t, bin, proj, home, "\n", "-init", "-init-skills")
 	for _, tool := range []string{".gemini", ".agents"} {
-		if got := readString(t, filepath.Join(proj, tool, "skills", "makercycle", "SKILL.md")); got != want {
+		if got := testutil.ReadString(t, filepath.Join(proj, tool, "skills", "makercycle", "SKILL.md")); got != want {
 			t.Errorf("%s: skill não provisionada com -init-skills\n%s", tool, r.Out)
 		}
 	}
@@ -93,7 +95,7 @@ func TestE2EWatchReadsProgress(t *testing.T) {
 		st := sampleProgress(status)
 		st.Stage, st.StageLabel, st.Outcome = "S5", "E5 GATE", "APPROVE_MERGE"
 		b, _ := json.Marshal(st)
-		writeTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
+		testutil.WriteTestFile(t, filepath.Join(proj, ".makercycle", "state", "PROGRESS.json"), string(b))
 		r := runE2E(t, bin, proj, t.TempDir(), "", "-watch")
 		if r.Code != code || !strings.Contains(r.Out, "E5 GATE") || !strings.Contains(r.Out, status) {
 			t.Errorf("%s: código %d (want %d)\n%s", status, r.Code, code, r.Out)

@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -13,7 +15,7 @@ import (
 
 // EM-H1: go.mod declara o módulo público.
 func TestGoModModulePath(t *testing.T) {
-	first := strings.SplitN(strings.TrimSpace(readRepoFile(t, "go.mod")), "\n", 2)[0]
+	first := strings.SplitN(strings.TrimSpace(testutil.ReadRepoFile(t, "go.mod")), "\n", 2)[0]
 	if got, want := strings.TrimSpace(first), "module github.com/operafex/makercycle"; got != want {
 		t.Errorf("go.mod linha 1 = %q; want %q", got, want)
 	}
@@ -38,7 +40,7 @@ func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(b) != readRepoFile(t, ".makercycle/agents/"+n) {
+		if string(b) != testutil.ReadRepoFile(t, ".makercycle/agents/"+n) {
 			t.Errorf("%s embutido difere do arquivo do repositório", n)
 		}
 	}
@@ -56,7 +58,7 @@ func TestEmbeddedModelsEnvMatchesRepo(t *testing.T) {
 	if len(embeddedModelsEnv) == 0 {
 		t.Fatal("embeddedModelsEnv vazio")
 	}
-	if string(embeddedModelsEnv) != readRepoFile(t, ".makercycle/config/models.env") {
+	if string(embeddedModelsEnv) != testutil.ReadRepoFile(t, ".makercycle/config/models.env") {
 		t.Error("embeddedModelsEnv difere de .makercycle/config/models.env")
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -20,7 +22,7 @@ const setupConfirmPrompt = "Confirmar esta stack como padrão do projeto? [S/n] 
 func goProjectRoot(t *testing.T) (root, envPath string) {
 	t.Helper()
 	root = t.TempDir()
-	writeFiles(t, root, map[string]string{"go.mod": "module x\n\ngo 1.22\n"})
+	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n\ngo 1.22\n"})
 	return root, filepath.Join(root, ".makercycle", "config", "project.env")
 }
 
@@ -51,7 +53,7 @@ func TestConfirmSetupStackDefaultsConfirm(t *testing.T) {
 		if err != nil || saved.Name != "Go" {
 			t.Errorf("entrada %q: project.env deve conter a stack Go: %+v err=%v", input, saved, err)
 		}
-		env := parseEnvContent(readString(t, envPath))
+		env := parseEnvContent(testutil.ReadString(t, envPath))
 		if env["MC_DOCS_DIR"] != "docs" {
 			t.Errorf("entrada %q: MC_DOCS_DIR deve ser gravado: %v", input, env)
 		}
@@ -103,7 +105,7 @@ func TestConfirmSetupStackWithoutDetectionDoesNotAsk(t *testing.T) {
 	if strings.Contains(out, setupConfirmPrompt) {
 		t.Errorf("sem stack detectada não deve haver pergunta:\n%s", out)
 	}
-	env := parseEnvContent(readString(t, envPath))
+	env := parseEnvContent(testutil.ReadString(t, envPath))
 	if env["MC_DOCS_DIR"] != "docs" || env["MC_STACK_NAME"] != "" {
 		t.Errorf("deve gravar só as chaves de documentação: %v", env)
 	}
@@ -219,7 +221,7 @@ func TestReadmesDocumentSpecLoopTelemetryAndSelectStack(t *testing.T) {
 		"README.pt-BR.md": "As Etapas 1 e 2 rodam uma única vez",
 	}
 	for file, items := range want {
-		content := readRepoFile(t, file)
+		content := testutil.ReadRepoFile(t, file)
 		for _, w := range items {
 			if !strings.Contains(content, w) {
 				t.Errorf("%s deve conter %q", file, w)

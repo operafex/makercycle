@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -13,7 +15,7 @@ import (
 
 // GW-H3: project.env versionado declara as chaves opcionais do PRD 2 com padrões seguros.
 func TestRepoProjectEnvDeclaresGraphKeys(t *testing.T) {
-	content := readRepoFile(t, ".makercycle/config/project.env")
+	content := testutil.ReadRepoFile(t, ".makercycle/config/project.env")
 	env := parseEnvContent(content)
 	for _, key := range []string{"MC_GRAPH_ENABLED", "MC_GRAPH_BIN", "MC_GRAPH_ARGS", "MC_GRAPH_INDEX_CMD", "MC_FORBIDDEN_PATHS"} {
 		if _, ok := env[key]; !ok {
@@ -62,7 +64,7 @@ func TestReadmesDocumentImpactGraph(t *testing.T) {
 		"README.md":       {"## Planning effort (MC_PLAN_EFFORT)", "## Impact graph & legacy protection", "## Output layout"},
 		"README.pt-BR.md": {"## Esforço do planejamento (MC_PLAN_EFFORT)", "## Grafo de impacto e proteção de legado", "## Estrutura gerada"},
 	} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)

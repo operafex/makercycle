@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -72,7 +74,7 @@ func TestReadProgress(t *testing.T) {
 		"maior que 64 KiB": `{"status":"running","demand":"` + strings.Repeat("a", 70*1024) + `"}`,
 	} {
 		p := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".json")
-		writeTestFile(t, p, content)
+		testutil.WriteTestFile(t, p, content)
 		if _, err := readProgress(p); err == nil {
 			t.Errorf("%s: esperado erro", name)
 		}

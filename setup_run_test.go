@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -65,7 +67,7 @@ func writeGoMod(t *testing.T) {
 }
 
 func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	now, advance := fakeClock(setupT0)
@@ -92,7 +94,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("setupOutcome incorreto: %+v", out)
 	}
 
-	ev := readCSV(t, eventsPathT())
+	ev := testutil.ReadCSV(t, eventsPathT())
 	if len(ev) != 2 {
 		t.Fatalf("esperava 1 evento S0, veio %v", ev)
 	}
@@ -101,7 +103,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("evento S0 incorreto: %v", e)
 	}
 
-	runs := readCSV(t, runsPathT())
+	runs := testutil.ReadCSV(t, runsPathT())
 	if len(runs) != 2 {
 		t.Fatalf("esperava 1 execução, veio %v", runs)
 	}
@@ -111,7 +113,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 		t.Errorf("execução incorreta: %v", r)
 	}
 
-	md := readString(t, telemetryMDPath)
+	md := testutil.ReadString(t, telemetryMDPath)
 	if !strings.Contains(md, "| "+out.RunID+" | SETUP_OK | (setup / SCAN) | Go | 1/1 | 42s | 120 | n/a | n/a | n/a | n/a | n/a |") ||
 		!strings.Contains(md, "| Tokens E0 SCAN | 120 |") {
 		t.Errorf("TELEMETRY.md não reflete o -setup:\n%s", md)
@@ -129,7 +131,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 }
 
 func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	now, advance := fakeClock(setupT0)
@@ -148,22 +150,22 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	if out.Status != "ERROR" || out.Stack != "Go" || out.RunID == "" {
 		t.Errorf("setupOutcome incorreto: %+v", out)
 	}
-	ev := readCSV(t, eventsPathT())
+	ev := testutil.ReadCSV(t, eventsPathT())
 	if len(ev) != 2 || ev[1][0] != out.RunID || ev[1][2] != "S0" || ev[1][8] != "15" || ev[1][9] != "7.000" {
 		t.Errorf("o evento S0 deve ser gravado mesmo com erro: %v", ev)
 	}
-	r := readCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, runsPathT())[1]
 	if r[0] != out.RunID || r[9] != "ERROR" || r[8] != "15" ||
 		r[10] != "SCOUT: ERROR | Duração total: 7s | Erro: Falha na Etapa 0 (SCOUT): boom" {
 		t.Errorf("execução com erro incorreta: %v", r)
 	}
-	if !strings.Contains(readString(t, telemetryMDPath), "| "+out.RunID+" | ERROR | (setup / SCAN) | Go | 1/1 | 7s | 15 |") {
+	if !strings.Contains(testutil.ReadString(t, telemetryMDPath), "| "+out.RunID+" | ERROR | (setup / SCAN) | Go | 1/1 | 7s | 15 |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado no erro do SCOUT")
 	}
 }
 
 func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	if err := os.WriteFile("bloqueio", []byte("arquivo, não pasta"), 0644); err != nil {
 		t.Fatal(err)
@@ -191,7 +193,7 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	if _, statErr := os.Stat(eventsPathT()); statErr == nil {
 		t.Errorf("sem SCOUT não deve haver evento S0")
 	}
-	r := readCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, runsPathT())[1]
 	if r[9] != "ERROR" || r[2] != "(não detectada)" || r[3] != "(setup / SCAN)" ||
 		!strings.HasPrefix(r[10], "SCOUT: NOT_RUN | Duração total: 0s | Erro: Erro ao criar estrutura de pastas em bloqueio") {
 		t.Errorf("execução incorreta: %v", r)
@@ -202,7 +204,7 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 }
 
 func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	called := false
@@ -222,14 +224,14 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 	if called {
 		t.Errorf("o SCOUT não pode rodar sem stack confirmada")
 	}
-	r := readCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, runsPathT())[1]
 	if out.Status != "ERROR" || r[9] != "ERROR" || r[2] != "(não detectada)" || !strings.HasPrefix(r[10], "SCOUT: NOT_RUN |") {
 		t.Errorf("execução incorreta: %+v / %v", out, r)
 	}
 }
 
 func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	var gotDetected = "sentinela"
 	runScout := func(_ AgentBinding, _, _, detectedName string, _ bool) (TokenStats, error) {
@@ -248,7 +250,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	if gotDetected != "" {
 		t.Errorf("sem stack detectada o SCOUT recebe detectedName vazio, veio %q", gotDetected)
 	}
-	r := readCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, runsPathT())[1]
 	if out.Status != "SETUP_OK" || r[9] != "SETUP_OK" || r[2] != "(não detectada)" || r[8] != "3" {
 		t.Errorf("execução incorreta: %+v / %v", out, r)
 	}
@@ -256,7 +258,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 
 func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	// O SCOUT pode ajustar project.env; a stack registrada é a salva ao final do -setup.
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
@@ -270,7 +272,7 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	captureStdout(t, func() {
 		out, _ = runProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
-	if out.Stack != "Go Custom" || readCSV(t, runsPathT())[1][2] != "Go Custom" {
+	if out.Stack != "Go Custom" || testutil.ReadCSV(t, runsPathT())[1][2] != "Go Custom" {
 		t.Errorf("a stack salva em project.env deve prevalecer: %+v", out)
 	}
 }
@@ -279,7 +281,7 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 // telemetria é testada por comportamento em cycle_env_test.go: TestSetupCommandRecordsS0Telemetry).
 func TestGoSourcesDoNotSuggestGoRunToUsers(t *testing.T) {
 	for _, file := range []string{"makercycle.go", "stack.go", "init.go", "init_run.go", "setup_run.go", "setup_telemetry.go"} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, s := range []string{"go run . -setup", "go run . -task"} {
 			if strings.Contains(c, s) {
 				t.Errorf("%s sugere %q; use `makercycle %s`", file, s, strings.TrimPrefix(s, "go run . "))

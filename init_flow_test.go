@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -68,7 +70,7 @@ func TestProvisionInitAssetsFreshProject(t *testing.T) {
 			t.Errorf(".makercycle/%s não criado", sub)
 		}
 	}
-	gi := readString(t, filepath.Join(root, ".gitignore"))
+	gi := testutil.ReadString(t, filepath.Join(root, ".gitignore"))
 	for _, e := range gitignoreEntries {
 		if !strings.Contains(gi, e) {
 			t.Errorf(".gitignore sem %q", e)
@@ -105,13 +107,13 @@ func TestProvisionInitAssetsSecondRunKeepsEverything(t *testing.T) {
 func TestProvisionInitAssetsInheritsGlobal(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
-	writeFiles(t, home, map[string]string{".makercycle/config/models.env": "MC_GLOBAL=1\n"})
+	testutil.WriteFiles(t, home, map[string]string{".makercycle/config/models.env": "MC_GLOBAL=1\n"})
 	p := initPaths{Root: root, DocsDir: "wiki", GlobalModelsEnv: filepath.Join(home, ".makercycle", "config", "models.env")}
 	res, err := provisionInitAssets(p, fullAgentsMapFS(), []byte("MC_TEMPLATE=1\n"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, filepath.Join(root, ".makercycle", "config", "models.env")); got != "MC_GLOBAL=1\n" {
+	if got := testutil.ReadString(t, filepath.Join(root, ".makercycle", "config", "models.env")); got != "MC_GLOBAL=1\n" {
 		t.Errorf("models.env = %q; want herdado da home", got)
 	}
 	if res[9].Action != initActionFromGlobal {
@@ -125,7 +127,7 @@ func TestProvisionInitAssetsInheritsGlobal(t *testing.T) {
 // IF-E3: force sobrescreve agentes, mas NUNCA o models.env existente nem .gitkeep.
 func TestProvisionInitAssetsForceOnlyAffectsAgents(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{
+	testutil.WriteFiles(t, root, map[string]string{
 		".makercycle/agents/01_PLANNER.md": "customizado\n",
 		".makercycle/config/models.env":    "MC_PROJETO=1\n",
 		"docs/references/.gitkeep":         "manter",
@@ -134,13 +136,13 @@ func TestProvisionInitAssetsForceOnlyAffectsAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, filepath.Join(root, ".makercycle", "agents", "01_PLANNER.md")); got != "# 01_PLANNER.md\n" {
+	if got := testutil.ReadString(t, filepath.Join(root, ".makercycle", "agents", "01_PLANNER.md")); got != "# 01_PLANNER.md\n" {
 		t.Errorf("agente não sobrescrito com force: %q", got)
 	}
-	if got := readString(t, filepath.Join(root, ".makercycle", "config", "models.env")); got != "MC_PROJETO=1\n" {
+	if got := testutil.ReadString(t, filepath.Join(root, ".makercycle", "config", "models.env")); got != "MC_PROJETO=1\n" {
 		t.Errorf("models.env alterado com force: %q", got)
 	}
-	if got := readString(t, filepath.Join(root, "docs", "references", ".gitkeep")); got != "manter" {
+	if got := testutil.ReadString(t, filepath.Join(root, "docs", "references", ".gitkeep")); got != "manter" {
 		t.Errorf(".gitkeep alterado com force: %q", got)
 	}
 	if res[1].Action != initActionOverwritten {
@@ -151,7 +153,7 @@ func TestProvisionInitAssetsForceOnlyAffectsAgents(t *testing.T) {
 // IF-E4: .gitignore existente sem as entradas → ação "atualizado".
 func TestProvisionInitAssetsGitignoreUpdated(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{".gitignore": "bin/\n"})
+	testutil.WriteFiles(t, root, map[string]string{".gitignore": "bin/\n"})
 	res, err := provisionInitAssets(initPaths{Root: root, DocsDir: "docs"}, fullAgentsMapFS(), []byte("X=1\n"), false)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +161,7 @@ func TestProvisionInitAssetsGitignoreUpdated(t *testing.T) {
 	if last := res[len(res)-1]; last.Action != initActionUpdated {
 		t.Errorf(".gitignore ação = %q; want %q", last.Action, initActionUpdated)
 	}
-	if got := readString(t, filepath.Join(root, ".gitignore")); !strings.HasPrefix(got, "bin/\n") {
+	if got := testutil.ReadString(t, filepath.Join(root, ".gitignore")); !strings.HasPrefix(got, "bin/\n") {
 		t.Errorf("conteúdo prévio do .gitignore perdido: %q", got)
 	}
 }
@@ -167,7 +169,7 @@ func TestProvisionInitAssetsGitignoreUpdated(t *testing.T) {
 // IF-X1: falha em qualquer etapa interrompe e devolve erro com contexto.
 func TestProvisionInitAssetsPropagatesErrors(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"docs": "sou arquivo"})
+	testutil.WriteFiles(t, root, map[string]string{"docs": "sou arquivo"})
 	_, err := provisionInitAssets(initPaths{Root: root, DocsDir: "docs"}, fullAgentsMapFS(), []byte("X=1\n"), false)
 	if err == nil {
 		t.Fatal("esperava erro com docs bloqueado por arquivo")
@@ -202,7 +204,7 @@ func TestHasCodeFiles(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeFiles(t, root, c.files)
+			testutil.WriteFiles(t, root, c.files)
 			if got := hasCodeFiles(root); got != c.want {
 				t.Errorf("hasCodeFiles = %v; want %v", got, c.want)
 			}
@@ -317,7 +319,7 @@ func TestBuildScoutPromptMatchesLegacy(t *testing.T) {
 // IF-E5: com secrets.env na home e projeto sem ele => cópia 0600; o existente no projeto nunca é sobrescrito.
 func TestProvisionInitAssetsInheritsGlobalSecrets(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
-	writeFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=sk-home\n"})
+	testutil.WriteFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=sk-home\n"})
 	p := initPaths{Root: root, DocsDir: "docs", GlobalSecretsEnv: filepath.Join(home, ".makercycle", "config", "secrets.env")}
 	res, err := provisionInitAssets(p, fullAgentsMapFS(), []byte("X=1\n"), false)
 	if err != nil {
@@ -327,11 +329,11 @@ func TestProvisionInitAssetsInheritsGlobalSecrets(t *testing.T) {
 	if res[10].Path != secrets || res[10].Action != initActionFromGlobal {
 		t.Errorf("res[10] = %+v; want {%s %s}", res[10], secrets, initActionFromGlobal)
 	}
-	if got := readString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
+	if got := testutil.ReadString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
 		t.Errorf("secrets.env = %q", got)
 	}
 
-	writeFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=sk-outra\n"})
+	testutil.WriteFiles(t, home, map[string]string{".makercycle/config/secrets.env": "ANTHROPIC_API_KEY=sk-outra\n"})
 	res, err = provisionInitAssets(p, fullAgentsMapFS(), []byte("X=1\n"), true)
 	if err != nil {
 		t.Fatal(err)
@@ -339,7 +341,7 @@ func TestProvisionInitAssetsInheritsGlobalSecrets(t *testing.T) {
 	if res[10].Action != initActionKept {
 		t.Errorf("2ª execução (mesmo com force): ação = %q; want %q", res[10].Action, initActionKept)
 	}
-	if got := readString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
+	if got := testutil.ReadString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
 		t.Errorf("secrets.env do projeto foi sobrescrito: %q", got)
 	}
 }
@@ -351,7 +353,7 @@ func TestProvisionInitAssetsSecretsErrorHasContext(t *testing.T) {
 		t.Fatal(err) // secrets.env do projeto é um diretório não vazio e o global existe
 	}
 	home := t.TempDir()
-	writeFiles(t, home, map[string]string{"secrets.env": "K=1\n"})
+	testutil.WriteFiles(t, home, map[string]string{"secrets.env": "K=1\n"})
 	p := initPaths{Root: root, DocsDir: "docs", GlobalSecretsEnv: filepath.Join(home, "secrets.env")}
 	_, err := provisionInitAssets(p, fullAgentsMapFS(), []byte("X=1\n"), false)
 	if err == nil || !strings.Contains(err.Error(), "secrets.env") {

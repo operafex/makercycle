@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -183,7 +185,7 @@ func TestRecordRunTelemetryPlanCallsExperimentHook(t *testing.T) {
 	statuses := []string{"APPROVED", "AMEND_TEST", "ESCALATE_PLANNER", "CIRCUIT_BREAKER_TRIPPED", "QUOTA_PAUSED", "UNKNOWN_VERDICT", "MANUAL_ABORTED"}
 	for _, status := range statuses {
 		t.Run(status, func(t *testing.T) {
-			chdirTemp(t)
+			testutil.ChdirTemp(t)
 			prev := experimentHook
 			t.Cleanup(func() { experimentHook = prev })
 
@@ -201,7 +203,7 @@ func TestRecordRunTelemetryPlanCallsExperimentHook(t *testing.T) {
 			if calls != 1 || gotStatus != status || gotTokens.Total != 9 || gotPlan != plan {
 				t.Errorf("gancho: chamadas=%d status=%q tokens=%+v plano=%+v", calls, gotStatus, gotTokens, gotPlan)
 			}
-			rows := readCSV(t, runsCSVPath)
+			rows := testutil.ReadCSV(t, runsCSVPath)
 			if len(rows) != 2 || rows[1][9] != status {
 				t.Errorf("runs.csv deveria registrar o desfecho %s mesmo com o gancho: %v", status, rows)
 			}
@@ -211,12 +213,12 @@ func TestRecordRunTelemetryPlanCallsExperimentHook(t *testing.T) {
 
 // AB-H7: sem gancho definido (execução comum), recordRunTelemetryPlan só grava o runs.csv e não entra em pânico.
 func TestRecordRunTelemetryPlanWithoutExperimentHook(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	prev := experimentHook
 	t.Cleanup(func() { experimentHook = prev })
 	experimentHook = nil
 	recordRunTelemetryPlan("run-2", "Go", "", 3, 1, TokenStats{Total: 1}, "APPROVED", "", planTelemetry{})
-	if rows := readCSV(t, runsCSVPath); len(rows) != 2 {
+	if rows := testutil.ReadCSV(t, runsCSVPath); len(rows) != 2 {
 		t.Errorf("runs.csv deveria ter cabeçalho + 1 linha: %v", rows)
 	}
 }

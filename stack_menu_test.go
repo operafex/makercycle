@@ -3,9 +3,10 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"os"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -24,7 +25,7 @@ func runSelect(t *testing.T, envPath, input string) (StackConfig, string, error)
 }
 
 func TestSelectStackDetectedMenu(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	got, out, err := runSelect(t, writeEnv(t, nestEnv), "1\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -47,7 +48,7 @@ func TestSelectStackDetectedMenu(t *testing.T) {
 func TestSelectStackDetectedEnterAndEOFDefaultToOption1(t *testing.T) {
 	for name, input := range map[string]string{"enter": "\n", "eof": "", "espaços": "  \n"} {
 		t.Run(name, func(t *testing.T) {
-			chdirTemp(t)
+			testutil.ChdirTemp(t)
 			got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
 			if err != nil {
 				t.Fatalf("erro inesperado: %v", err)
@@ -61,7 +62,7 @@ func TestSelectStackDetectedShiftedPresets(t *testing.T) {
 	cases := map[string]string{"2\n": "Ruby on Rails", "3\n": "Go", "4\n": "TypeScript + Node.js"}
 	for input, name := range cases {
 		t.Run(name, func(t *testing.T) {
-			chdirTemp(t)
+			testutil.ChdirTemp(t)
 			got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
 			if err != nil {
 				t.Fatalf("erro inesperado: %v", err)
@@ -74,7 +75,7 @@ func TestSelectStackDetectedShiftedPresets(t *testing.T) {
 }
 
 func TestSelectStackPresetGoMatchesDetectStack(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	got, _, err := runSelect(t, writeEnv(t, nestEnv), "3\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -83,7 +84,7 @@ func TestSelectStackPresetGoMatchesDetectStack(t *testing.T) {
 }
 
 func TestSelectStackDetectedCustom(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	got, _, err := runSelect(t, writeEnv(t, nestEnv), "5\npytest\nmypy .\nruff check\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -93,7 +94,7 @@ func TestSelectStackDetectedCustom(t *testing.T) {
 
 func TestSelectStackDetectedInvalidOption(t *testing.T) {
 	for _, input := range []string{"9\n", "0\n", "abc\n", "6\n"} {
-		chdirTemp(t)
+		testutil.ChdirTemp(t)
 		got, _, err := runSelect(t, writeEnv(t, nestEnv), input)
 		if err == nil {
 			t.Fatalf("opção %q deveria retornar erro", strings.TrimSpace(input))
@@ -106,7 +107,7 @@ func TestSelectStackDetectedInvalidOption(t *testing.T) {
 }
 
 func TestSelectStackWithoutEnvShowsWarningAndManualMenu(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	got, out, err := runSelect(t, dir+"/nao-existe.env", "2\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -127,7 +128,7 @@ func TestSelectStackWithoutEnvShowsWarningAndManualMenu(t *testing.T) {
 }
 
 func TestSelectStackIncompleteEnvWarningShowsReason(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	_, out, err := runSelect(t, writeEnv(t, "MC_DOCS_DIR=docs\n"), "2\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -139,7 +140,7 @@ func TestSelectStackIncompleteEnvWarningShowsReason(t *testing.T) {
 
 func TestSelectStackWithoutEnvInvalidOptions(t *testing.T) {
 	for _, input := range []string{"\n", "", "5\n", "x\n"} {
-		dir := chdirTemp(t)
+		dir := testutil.ChdirTemp(t)
 		_, _, err := runSelect(t, dir+"/nao-existe.env", input)
 		if err == nil {
 			t.Fatalf("opção %q sem stack detectada deveria retornar erro", strings.TrimSpace(input))
@@ -151,7 +152,7 @@ func TestSelectStackWithoutEnvInvalidOptions(t *testing.T) {
 }
 
 func TestSelectStackCustomRequiresTestCommand(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	if _, _, err := runSelect(t, dir+"/nao-existe.env", "4\n\n\n\n"); err == nil {
 		t.Fatal("stack personalizada sem comando de testes deve retornar erro")
 	}
@@ -161,17 +162,8 @@ func TestSelectStackCustomRequiresTestCommand(t *testing.T) {
 // Tasks 6 e 7 — contrato do SCOUT, READMEs e dica de build multi-arquivo
 // ---------------------------------------------------------------------------
 
-func readRepoFile(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("lendo %s: %v", path, err)
-	}
-	return string(b)
-}
-
 func TestScoutContractDocumentsStackKeys(t *testing.T) {
-	c := readRepoFile(t, ".makercycle/agents/00_SCOUT.md")
+	c := testutil.ReadRepoFile(t, ".makercycle/agents/00_SCOUT.md")
 	for _, s := range []string{".makercycle/config/project.env", "MC_STACK_NAME", "MC_TEST_CMD", "MC_TYPE_CMD", "MC_LINT_CMD"} {
 		if !strings.Contains(c, s) {
 			t.Fatalf("00_SCOUT.md deve mencionar %q", s)
@@ -189,7 +181,7 @@ func TestReadmesDocumentAutoStack(t *testing.T) {
 	}
 	for file, heading := range cases {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			for _, s := range []string{heading, "MC_STACK_NAME", "MC_TEST_CMD", "MC_TYPE_CMD", "MC_LINT_CMD",
 				"Auto-detectado", "go build -o makercycle ."} {
 				if !strings.Contains(c, s) {
@@ -208,7 +200,7 @@ func TestReadmesDocumentAutoStack(t *testing.T) {
 
 func TestNoSingleFileGoCommands(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md", "makercycle.go"} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, s := range []string{"go run makercycle.go", "go build -o makercycle makercycle.go"} {
 			if strings.Contains(c, s) {
 				t.Fatalf("%s ainda usa %q, que não compila stack.go/version.go; use `go run .` / `go build -o makercycle .`", file, s)

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -128,7 +130,7 @@ func TestGitHeadAndDirtyInRealRepo(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git indisponível")
 	}
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	git := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"}, args...)...)
@@ -138,7 +140,7 @@ func TestGitHeadAndDirtyInRealRepo(t *testing.T) {
 		}
 	}
 	git("init", "-q")
-	writeTestFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n")
 	git("add", ".")
 	git("commit", "-q", "-m", "init")
 
@@ -146,12 +148,12 @@ func TestGitHeadAndDirtyInRealRepo(t *testing.T) {
 	if err != nil || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
 		t.Fatalf("gitHeadCommit = %q, %v", head, err)
 	}
-	writeTestFile(t, filepath.Join(dir, ".makercycle", "state", "PLAN.md"), "x")
-	writeTestFile(t, filepath.Join(dir, "docs", "demands", "d.md"), "x")
+	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "state", "PLAN.md"), "x")
+	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "demands", "d.md"), "x")
 	if dirty, err := gitWorkspaceDirty("docs"); err != nil || dirty {
 		t.Errorf(".makercycle/ e docs/ não sujam a árvore: dirty=%v err=%v", dirty, err)
 	}
-	writeTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
+	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
 	if dirty, err := gitWorkspaceDirty("docs"); err != nil || !dirty {
 		t.Errorf("código alterado suja a árvore: dirty=%v err=%v", dirty, err)
 	}
@@ -470,7 +472,7 @@ func TestParseImpactFilesAndWrite(t *testing.T) {
 func TestClearImpactState(t *testing.T) {
 	dir := t.TempDir()
 	rp, tp := filepath.Join(dir, "IMPACT.md"), filepath.Join(dir, "IMPACT_TARGETS.md")
-	writeTestFile(t, rp, "velho")
+	testutil.WriteTestFile(t, rp, "velho")
 	clearImpactState(rp, tp)
 	if _, err := os.Stat(rp); !os.IsNotExist(err) {
 		t.Error("IMPACT.md de execução anterior deve ser removido")

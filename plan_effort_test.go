@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -148,7 +150,7 @@ func TestEmbeddedProfilesMatchRepo(t *testing.T) {
 		if len(strings.TrimSpace(string(b))) == 0 {
 			t.Errorf("%s embutido está vazio", n)
 		}
-		if string(b) != readRepoFile(t, ".makercycle/profiles/"+n) {
+		if string(b) != testutil.ReadRepoFile(t, ".makercycle/profiles/"+n) {
 			t.Errorf("%s embutido difere de .makercycle/profiles/%s", n, n)
 		}
 	}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -73,7 +75,7 @@ func TestExtractEmbeddedAgentsWritesOnlyTopLevelMarkdown(t *testing.T) {
 	if got, want := listDirNames(t, dest), []string{"00_SCOUT.md", "01_PLANNER.md"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("arquivos extraídos = %v; want %v", got, want)
 	}
-	if got := readString(t, filepath.Join(dest, "01_PLANNER.md")); got != "# planner\n" {
+	if got := testutil.ReadString(t, filepath.Join(dest, "01_PLANNER.md")); got != "# planner\n" {
 		t.Errorf("conteúdo = %q; want %q", got, "# planner\n")
 	}
 	acts := actionsByBase(res)
@@ -88,12 +90,12 @@ func TestExtractEmbeddedAgentsWritesOnlyTopLevelMarkdown(t *testing.T) {
 // IP-E1: sem force, arquivos existentes não são sobrescritos.
 func TestExtractEmbeddedAgentsKeepsExistingWithoutForce(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "agents")
-	writeFiles(t, dest, map[string]string{"00_SCOUT.md": "personalizado\n"})
+	testutil.WriteFiles(t, dest, map[string]string{"00_SCOUT.md": "personalizado\n"})
 	res, err := extractEmbeddedAgents(agentsMapFS(), dest, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, filepath.Join(dest, "00_SCOUT.md")); got != "personalizado\n" {
+	if got := testutil.ReadString(t, filepath.Join(dest, "00_SCOUT.md")); got != "personalizado\n" {
 		t.Errorf("arquivo existente alterado: %q", got)
 	}
 	acts := actionsByBase(res)
@@ -105,12 +107,12 @@ func TestExtractEmbeddedAgentsKeepsExistingWithoutForce(t *testing.T) {
 // IP-E2: com force, arquivos existentes são sobrescritos pelo template.
 func TestExtractEmbeddedAgentsOverwritesWithForce(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "agents")
-	writeFiles(t, dest, map[string]string{"00_SCOUT.md": "personalizado\n"})
+	testutil.WriteFiles(t, dest, map[string]string{"00_SCOUT.md": "personalizado\n"})
 	res, err := extractEmbeddedAgents(agentsMapFS(), dest, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, filepath.Join(dest, "00_SCOUT.md")); got != "# scout\n" {
+	if got := testutil.ReadString(t, filepath.Join(dest, "00_SCOUT.md")); got != "# scout\n" {
 		t.Errorf("conteúdo = %q; want template", got)
 	}
 	if acts := actionsByBase(res); acts["00_SCOUT.md"] != initActionOverwritten {
@@ -128,7 +130,7 @@ func TestExtractEmbeddedAgentsMissingDirErrors(t *testing.T) {
 // IP-X2: destino bloqueado por um arquivo gera erro.
 func TestExtractEmbeddedAgentsDestIsFileErrors(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"agents": "sou um arquivo"})
+	testutil.WriteFiles(t, root, map[string]string{"agents": "sou um arquivo"})
 	if _, err := extractEmbeddedAgents(agentsMapFS(), filepath.Join(root, "agents"), false); err == nil {
 		t.Fatal("esperava erro quando o destino é um arquivo")
 	}
@@ -164,11 +166,11 @@ func TestEnsureDocsGitkeepsCreatesAllThree(t *testing.T) {
 // IP-E3: .gitkeep existente (mesmo com conteúdo) é preservado; segunda execução é idempotente.
 func TestEnsureDocsGitkeepsPreservesExisting(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
-	writeFiles(t, docs, map[string]string{"logs/.gitkeep": "não apagar"})
+	testutil.WriteFiles(t, docs, map[string]string{"logs/.gitkeep": "não apagar"})
 	if _, err := ensureDocsGitkeeps(docs); err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, filepath.Join(docs, "logs", ".gitkeep")); got != "não apagar" {
+	if got := testutil.ReadString(t, filepath.Join(docs, "logs", ".gitkeep")); got != "não apagar" {
 		t.Errorf(".gitkeep sobrescrito: %q", got)
 	}
 	res, err := ensureDocsGitkeeps(docs)
@@ -185,7 +187,7 @@ func TestEnsureDocsGitkeepsPreservesExisting(t *testing.T) {
 // IP-X3: docsDir que é um arquivo gera erro.
 func TestEnsureDocsGitkeepsDocsIsFileErrors(t *testing.T) {
 	root := t.TempDir()
-	writeFiles(t, root, map[string]string{"docs": "arquivo"})
+	testutil.WriteFiles(t, root, map[string]string{"docs": "arquivo"})
 	if _, err := ensureDocsGitkeeps(filepath.Join(root, "docs")); err == nil {
 		t.Fatal("esperava erro quando docsDir é um arquivo")
 	}
@@ -217,12 +219,12 @@ func TestProvisionModelsEnvCopiesFromGlobal(t *testing.T) {
 	dir := t.TempDir()
 	project := filepath.Join(dir, "proj", ".makercycle", "config", "models.env")
 	global := filepath.Join(dir, "home", ".makercycle", "config", "models.env")
-	writeFiles(t, dir, map[string]string{"home/.makercycle/config/models.env": "MC_GLOBAL=1\n"})
+	testutil.WriteFiles(t, dir, map[string]string{"home/.makercycle/config/models.env": "MC_GLOBAL=1\n"})
 	res, err := provisionModelsEnv(project, global, []byte("MC_TEMPLATE=1\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, project); got != "MC_GLOBAL=1\n" {
+	if got := testutil.ReadString(t, project); got != "MC_GLOBAL=1\n" {
 		t.Errorf("models.env = %q; want cópia da home", got)
 	}
 	if res.Path != project || res.Action != initActionFromGlobal {
@@ -240,7 +242,7 @@ func TestProvisionModelsEnvUsesEmbeddedTemplate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("global=%q: %v", global, err)
 		}
-		if got := readString(t, project); got != "MC_TEMPLATE=1\n" {
+		if got := testutil.ReadString(t, project); got != "MC_TEMPLATE=1\n" {
 			t.Errorf("global=%q: models.env = %q; want template", global, got)
 		}
 		if res.Action != initActionFromEmbedded {
@@ -252,7 +254,7 @@ func TestProvisionModelsEnvUsesEmbeddedTemplate(t *testing.T) {
 // IP-E4: models.env do projeto já existe → mantido, mesmo havendo global.
 func TestProvisionModelsEnvKeepsExistingProjectFile(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{
+	testutil.WriteFiles(t, dir, map[string]string{
 		"proj/models.env":   "MC_PROJETO=1\n",
 		"global/models.env": "MC_GLOBAL=1\n",
 	})
@@ -261,7 +263,7 @@ func TestProvisionModelsEnvKeepsExistingProjectFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, project); got != "MC_PROJETO=1\n" {
+	if got := testutil.ReadString(t, project); got != "MC_PROJETO=1\n" {
 		t.Errorf("models.env do projeto alterado: %q", got)
 	}
 	if res.Action != initActionKept {
@@ -281,7 +283,7 @@ func TestProvisionModelsEnvGlobalIsDirFallsBackToTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Action != initActionFromEmbedded || readString(t, project) != "MC_TEMPLATE=1\n" {
+	if res.Action != initActionFromEmbedded || testutil.ReadString(t, project) != "MC_TEMPLATE=1\n" {
 		t.Errorf("res = %+v; want template embutido", res)
 	}
 }
@@ -289,7 +291,7 @@ func TestProvisionModelsEnvGlobalIsDirFallsBackToTemplate(t *testing.T) {
 // IP-X5: pasta do models.env bloqueada por arquivo → erro.
 func TestProvisionModelsEnvUnwritableErrors(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"config": "arquivo"})
+	testutil.WriteFiles(t, dir, map[string]string{"config": "arquivo"})
 	if _, err := provisionModelsEnv(filepath.Join(dir, "config", "models.env"), "", []byte("X=1\n")); err == nil {
 		t.Fatal("esperava erro ao gravar em pasta bloqueada")
 	}
@@ -298,12 +300,12 @@ func TestProvisionModelsEnvUnwritableErrors(t *testing.T) {
 // IP-H6: -save-global copia o models.env do projeto para a home (cria pastas, permissão 0600).
 func TestSaveGlobalModelsEnvCopiesProjectFile(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"proj/models.env": "MC_PROJETO=1\n"})
+	testutil.WriteFiles(t, dir, map[string]string{"proj/models.env": "MC_PROJETO=1\n"})
 	global := filepath.Join(dir, "home", ".makercycle", "config", "models.env")
 	if err := saveGlobalModelsEnv(filepath.Join(dir, "proj", "models.env"), global); err != nil {
 		t.Fatalf("saveGlobalModelsEnv: %v", err)
 	}
-	if got := readString(t, global); got != "MC_PROJETO=1\n" {
+	if got := testutil.ReadString(t, global); got != "MC_PROJETO=1\n" {
 		t.Errorf("global = %q; want cópia do projeto", got)
 	}
 	if runtime.GOOS != "windows" {
@@ -320,7 +322,7 @@ func TestSaveGlobalModelsEnvCopiesProjectFile(t *testing.T) {
 // IP-E6: -save-global sobrescreve um global existente (ação explícita do usuário).
 func TestSaveGlobalModelsEnvOverwritesGlobal(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{
+	testutil.WriteFiles(t, dir, map[string]string{
 		"proj/models.env":   "MC_NOVO=1\n",
 		"global/models.env": "MC_VELHO=1\n",
 	})
@@ -328,7 +330,7 @@ func TestSaveGlobalModelsEnvOverwritesGlobal(t *testing.T) {
 	if err := saveGlobalModelsEnv(filepath.Join(dir, "proj", "models.env"), global); err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, global); got != "MC_NOVO=1\n" {
+	if got := testutil.ReadString(t, global); got != "MC_NOVO=1\n" {
 		t.Errorf("global = %q; want %q", got, "MC_NOVO=1\n")
 	}
 	if names := listDirNames(t, filepath.Join(dir, "global")); len(names) != 1 {
@@ -356,7 +358,7 @@ func TestSaveGlobalModelsEnvMissingProjectErrors(t *testing.T) {
 // IP-X7: caminho global vazio → erro.
 func TestSaveGlobalModelsEnvEmptyGlobalErrors(t *testing.T) {
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"models.env": "X=1\n"})
+	testutil.WriteFiles(t, dir, map[string]string{"models.env": "X=1\n"})
 	if err := saveGlobalModelsEnv(filepath.Join(dir, "models.env"), ""); err == nil {
 		t.Fatal("esperava erro com caminho global vazio")
 	}
@@ -383,7 +385,7 @@ func TestEnsureGitignoreEntriesCreatesFile(t *testing.T) {
 		t.Errorf("added = %v; want %v", added, gitignoreEntries)
 	}
 	want := gitignoreHeader + "\n.makercycle/state/\n.makercycle/telemetry/\n.makercycle/config/secrets.env\n"
-	if got := readString(t, path); got != want {
+	if got := testutil.ReadString(t, path); got != want {
 		t.Errorf(".gitignore =\n%q\nwant\n%q", got, want)
 	}
 }
@@ -402,7 +404,7 @@ func TestEnsureGitignoreEntriesAppendsMissingOnly(t *testing.T) {
 		t.Errorf("added = %v; want %v", added, want)
 	}
 	want := "node_modules/\n.makercycle/state/\n\n" + gitignoreHeader + "\n.makercycle/telemetry/\n.makercycle/config/secrets.env\n"
-	if got := readString(t, path); got != want {
+	if got := testutil.ReadString(t, path); got != want {
 		t.Errorf(".gitignore =\n%q\nwant\n%q", got, want)
 	}
 }
@@ -413,7 +415,7 @@ func TestEnsureGitignoreEntriesIdempotent(t *testing.T) {
 	if _, err := ensureGitignoreEntries(path, gitignoreEntries); err != nil {
 		t.Fatal(err)
 	}
-	before := readString(t, path)
+	before := testutil.ReadString(t, path)
 	added, err := ensureGitignoreEntries(path, gitignoreEntries)
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +423,7 @@ func TestEnsureGitignoreEntriesIdempotent(t *testing.T) {
 	if len(added) != 0 {
 		t.Errorf("added = %v; want vazio", added)
 	}
-	if after := readString(t, path); after != before {
+	if after := testutil.ReadString(t, path); after != before {
 		t.Errorf("arquivo alterado na 2ª chamada:\n%q\n->\n%q", before, after)
 	}
 }
@@ -440,7 +442,7 @@ func TestEnsureGitignoreEntriesRecognizesEquivalents(t *testing.T) {
 	if len(added) != 0 {
 		t.Errorf("added = %v; want vazio (todas equivalentes já presentes)", added)
 	}
-	if got := readString(t, path); got != content {
+	if got := testutil.ReadString(t, path); got != content {
 		t.Errorf("arquivo não deveria mudar: %q", got)
 	}
 }
@@ -463,7 +465,7 @@ func TestEnsureGitignoreEntriesIgnoresCommentsAndNegations(t *testing.T) {
 // IP-E11: o .gitignore real do repositório já cobre as entradas (nenhuma alteração).
 func TestRepoGitignoreAlreadyCoversEntries(t *testing.T) {
 	tmp := filepath.Join(t.TempDir(), ".gitignore")
-	if err := os.WriteFile(tmp, []byte(readRepoFile(t, ".gitignore")), 0o644); err != nil {
+	if err := os.WriteFile(tmp, []byte(testutil.ReadRepoFile(t, ".gitignore")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	added, err := ensureGitignoreEntries(tmp, gitignoreEntries)
@@ -492,7 +494,7 @@ func TestWriteFileAtomic(t *testing.T) {
 	if err := writeFileAtomic(path, []byte("v2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := readString(t, path); got != "v2" {
+	if got := testutil.ReadString(t, path); got != "v2" {
 		t.Errorf("conteúdo = %q; want v2", got)
 	}
 	if names := listDirNames(t, dir); len(names) != 1 {

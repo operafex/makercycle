@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -268,7 +270,7 @@ func TestIsUISkillRequiredAt(t *testing.T) {
 
 // UI-T4-H3: isUISkillRequired() lê .makercycle/state/PLAN.md relativo ao diretório atual.
 func TestIsUISkillRequiredReadsStatePlan(t *testing.T) {
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	if isUISkillRequired() {
 		t.Fatal("sem PLAN.md deveria retornar false")
 	}
@@ -350,7 +352,7 @@ func TestStageSkillWithUI(t *testing.T) {
 // UI-T5-I1 (Spec §3, teste 2): com PLAN.md NONE ou com -no-ui, a skill de UI não chega ao prompt.
 func TestUISkillNotInjectedWithNoneOrNoUIFlag(t *testing.T) {
 	ui := "emilkowalski/apple-design"
-	dir := chdirTemp(t)
+	dir := testutil.ChdirTemp(t)
 	state := filepath.Join(dir, ".makercycle", "state")
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		t.Fatal(err)

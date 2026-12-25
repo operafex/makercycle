@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -268,7 +270,7 @@ func TestBuildAgentEnvAPIKeyWithoutAnyKey(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestModelsEnvDeclaresAuthAndOmniRoute(t *testing.T) {
-	env := parseEnvContent(readRepoFile(t, ".makercycle/config/models.env"))
+	env := parseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
 	want := map[string]string{
 		"MC_AUTH_MODE":         "api_key",
 		"MC_OMNIROUTE_ENABLED": "false",
@@ -289,7 +291,7 @@ func TestModelsEnvDeclaresAuthAndOmniRoute(t *testing.T) {
 
 func TestReadmesHaveNoForbiddenAuthTerms(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := strings.ToLower(readRepoFile(t, file))
+		c := strings.ToLower(testutil.ReadRepoFile(t, file))
 		for _, term := range []string{"oauth", "another"} {
 			if strings.Contains(c, term) {
 				t.Fatalf("%s não pode mencionar %q", file, term)
@@ -300,7 +302,7 @@ func TestReadmesHaveNoForbiddenAuthTerms(t *testing.T) {
 
 func TestReadmesDocumentAPIKeyOmniRouteAndResume(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		for _, s := range []string{
 			"ANTHROPIC_API_KEY", ".makercycle/config/project.env", ".makercycle/config/models.env", "OmniRoute",
 			"MC_OMNIROUTE_ENABLED", "MC_OMNIROUTE_URL", "MC_OMNIROUTE_MODEL",

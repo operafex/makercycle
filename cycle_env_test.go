@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -204,7 +206,7 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if string(b) != readRepoFile(t, p) {
+				if string(b) != testutil.ReadRepoFile(t, p) {
 					t.Errorf("%s embutido difere do arquivo do repositório", p)
 				}
 			}

@@ -4,6 +4,8 @@ import (
 	"encoding/csv"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -74,7 +76,7 @@ func TestCycleEsforcoMediumInjetaInstrucoesPorEtapa(t *testing.T) {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 	}
 	planner := h.CallsOf("planner")[0].Prompt
-	if !strings.Contains(planner, "MC_PLAN_EFFORT=medium") || !strings.Contains(planner, readRepoFile(t, ".makercycle/profiles/medium.md")) {
+	if !strings.Contains(planner, "MC_PLAN_EFFORT=medium") || !strings.Contains(planner, testutil.ReadRepoFile(t, ".makercycle/profiles/medium.md")) {
 		t.Errorf("PLANNER deve receber o perfil medium completo:\n%s", planner)
 	}
 	if got := h.CallsOf("critic")[0].Prompt; !strings.Contains(got, "MC_PLAN_EFFORT=medium") || !strings.Contains(got, "omitir Arquivos:") {

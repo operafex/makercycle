@@ -1,26 +1,17 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
 // Modo -manual — checkpoint (RESUME.env), fiação no main, READMEs e E2E
 // (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: MR-T6..MR-T9)
 // ---------------------------------------------------------------------------
-
-func writeTestFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // ---------------------------------------------------------------------------
 // Task 6 — ResumeState.Manual (MC_RESUME_MANUAL)
@@ -33,7 +24,7 @@ func TestResumeStateManualRoundTrip(t *testing.T) {
 	if err := writeResumeState(p, want); err != nil {
 		t.Fatal(err)
 	}
-	if c := readRepoFile(t, p); !strings.Contains(c, `MC_RESUME_MANUAL="true"`) {
+	if c := testutil.ReadRepoFile(t, p); !strings.Contains(c, `MC_RESUME_MANUAL="true"`) {
 		t.Fatalf("RESUME.env sem MC_RESUME_MANUAL=\"true\":\n%s", c)
 	}
 	got, err := loadResumeState(p)
@@ -49,7 +40,7 @@ func TestResumeStateManualFalseOverwrites(t *testing.T) {
 	if err := writeResumeState(p, ResumeState{Stage: 4, Stack: "Go", Attempt: 1}); err != nil {
 		t.Fatal(err)
 	}
-	c := readRepoFile(t, p)
+	c := testutil.ReadRepoFile(t, p)
 	if strings.Count(c, "MC_RESUME_MANUAL=") != 1 || !strings.Contains(c, `MC_RESUME_MANUAL="false"`) {
 		t.Fatalf("MC_RESUME_MANUAL duplicada ou não atualizada:\n%s", c)
 	}
@@ -58,7 +49,7 @@ func TestResumeStateManualFalseOverwrites(t *testing.T) {
 // MR-T6-E1: RESUME.env legado (sem MC_RESUME_MANUAL) carrega Manual=false.
 func TestLoadResumeStateLegacyWithoutManual(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "RESUME.env")
-	writeTestFile(t, p, "MC_RESUME_STAGE=\"3\"\nMC_RESUME_STACK=\"Go\"\nMC_RESUME_ATTEMPT=\"1\"\n")
+	testutil.WriteTestFile(t, p, "MC_RESUME_STAGE=\"3\"\nMC_RESUME_STACK=\"Go\"\nMC_RESUME_ATTEMPT=\"1\"\n")
 	got, err := loadResumeState(p)
 	if err != nil || got.Manual {
 		t.Fatalf("legado: %+v, %v; want Manual=false sem erro", got, err)
@@ -68,7 +59,7 @@ func TestLoadResumeStateLegacyWithoutManual(t *testing.T) {
 // MR-T6-X1: valor inválido em MC_RESUME_MANUAL é rejeitado citando a chave.
 func TestLoadResumeStateRejectsInvalidManual(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "RESUME.env")
-	writeTestFile(t, p, "MC_RESUME_STAGE=\"3\"\nMC_RESUME_STACK=\"Go\"\nMC_RESUME_MANUAL=\"talvez\"\n")
+	testutil.WriteTestFile(t, p, "MC_RESUME_STAGE=\"3\"\nMC_RESUME_STACK=\"Go\"\nMC_RESUME_MANUAL=\"talvez\"\n")
 	if _, err := loadResumeState(p); err == nil || !strings.Contains(err.Error(), "MC_RESUME_MANUAL") {
 		t.Fatalf("esperado erro citando MC_RESUME_MANUAL, veio %v", err)
 	}
@@ -97,7 +88,7 @@ func TestReadmesDocumentManualMode(t *testing.T) {
 	}
 	for file, h := range heads {
 		t.Run(file, func(t *testing.T) {
-			c := readRepoFile(t, file)
+			c := testutil.ReadRepoFile(t, file)
 			start, next := strings.Index(c, h[0]), strings.Index(c, h[1])
 			if start < 0 || next < 0 || start > next {
 				t.Fatalf("%s: a seção %q deve existir antes de %q", file, h[0], h[1])

@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -135,7 +137,7 @@ func TestForbiddenPathsInstruction(t *testing.T) {
 // FP-H6: na 4A, violação reprova o VERIFY_REPORT.md (ALL_CHECKS_PASSED: false) e lista os arquivos.
 func TestApplyForbiddenPathsCheckFails(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
-	writeTestFile(t, p, "# Relatório de Verificação Determinística (Etapa 4A)\n\nALL_CHECKS_PASSED: true\nStack: Go\n\n## Suíte de Testes — PASSED\n")
+	testutil.WriteTestFile(t, p, "# Relatório de Verificação Determinística (Etapa 4A)\n\nALL_CHECKS_PASSED: true\nStack: Go\n\n## Suíte de Testes — PASSED\n")
 	ok, err := applyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb", "vendor/x.rb"})
 	if err != nil || ok {
 		t.Fatalf("applyForbiddenPathsCheck = %v, %v; want false, nil", ok, err)
@@ -157,7 +159,7 @@ func TestApplyForbiddenPathsCheckFails(t *testing.T) {
 func TestApplyForbiddenPathsCheckPassesAndNoop(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
 	orig := "ALL_CHECKS_PASSED: false\n"
-	writeTestFile(t, p, orig)
+	testutil.WriteTestFile(t, p, orig)
 	ok, err := applyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb"})
 	if err != nil || !ok {
 		t.Fatalf("sem violação: %v, %v", ok, err)
@@ -169,7 +171,7 @@ func TestApplyForbiddenPathsCheckPassesAndNoop(t *testing.T) {
 	}
 
 	q := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
-	writeTestFile(t, q, orig)
+	testutil.WriteTestFile(t, q, orig)
 	if ok, err := applyForbiddenPathsCheck(q, nil, []string{"vendor/x.rb"}); err != nil || !ok {
 		t.Errorf("sem MC_FORBIDDEN_PATHS: %v, %v", ok, err)
 	}

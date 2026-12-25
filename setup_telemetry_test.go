@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -99,7 +101,7 @@ func eventsPathT() string { return filepath.Join(".makercycle", "telemetry", "ev
 func runsPathT() string   { return filepath.Join(".makercycle", "telemetry", "runs.csv") }
 
 func TestNewSetupTelemetry(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	if tel == nil {
@@ -121,7 +123,7 @@ func TestNewSetupTelemetry(t *testing.T) {
 }
 
 func TestNewSetupTelemetryNilClockUsesTimeNow(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	tel := newSetupTelemetry("m", nil)
 	if got := tel.Finish("Go", nil); got != "SETUP_OK" {
 		t.Fatalf("Finish com relógio nil deve funcionar, status = %q", got)
@@ -129,14 +131,14 @@ func TestNewSetupTelemetryNilClockUsesTimeNow(t *testing.T) {
 }
 
 func TestSetupTelemetryRecordScoutSuccessWritesS0Event(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	status := tel.RecordScout(TokenStats{Input: 100, Output: 20, Total: 120}, 42.5, nil)
 	if status != "SUCCESS" {
 		t.Errorf("status do evento = %q; want SUCCESS", status)
 	}
-	rows := readCSV(t, eventsPathT())
+	rows := testutil.ReadCSV(t, eventsPathT())
 	if len(rows) != 2 {
 		t.Fatalf("esperava cabeçalho + 1 evento, veio %v", rows)
 	}
@@ -156,31 +158,31 @@ func TestSetupTelemetryRecordScoutSuccessWritesS0Event(t *testing.T) {
 }
 
 func TestSetupTelemetryRecordScoutErrorStillWritesEvent(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	if status := tel.RecordScout(TokenStats{Input: 10, Output: 5, Total: 15}, 7, errors.New("boom")); status != "ERROR" {
 		t.Errorf("status do evento = %q; want ERROR", status)
 	}
-	rows := readCSV(t, eventsPathT())
+	rows := testutil.ReadCSV(t, eventsPathT())
 	if len(rows) != 2 || rows[1][2] != "S0" || rows[1][8] != "15" || rows[1][9] != "7.000" {
 		t.Errorf("evento S0 com erro deve ser gravado com tokens e duração: %v", rows)
 	}
 }
 
 func TestSetupTelemetryRecordScoutNegativeDurationIsZero(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("m", now)
 	tel.RecordScout(TokenStats{}, -3, nil)
-	rows := readCSV(t, eventsPathT())
+	rows := testutil.ReadCSV(t, eventsPathT())
 	if rows[1][9] != "0.000" {
 		t.Errorf("duração negativa deve virar 0.000, veio %q", rows[1][9])
 	}
 }
 
 func TestSetupTelemetryFinishSuccessWritesRunAndTelemetryMD(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, advance := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	advance(42 * time.Second)
@@ -190,7 +192,7 @@ func TestSetupTelemetryFinishSuccessWritesRunAndTelemetryMD(t *testing.T) {
 		t.Errorf("Finish = %q; want SETUP_OK", got)
 	}
 
-	rows := readCSV(t, runsPathT())
+	rows := testutil.ReadCSV(t, runsPathT())
 	if len(rows) != 2 {
 		t.Fatalf("esperava cabeçalho + 1 execução, veio %v", rows)
 	}
@@ -205,7 +207,7 @@ func TestSetupTelemetryFinishSuccessWritesRunAndTelemetryMD(t *testing.T) {
 		}
 	}
 
-	md := readString(t, telemetryMDPath)
+	md := testutil.ReadString(t, telemetryMDPath)
 	for _, w := range []string{
 		"| Total de Execuções | 1 |",
 		"| Tokens E0 SCAN | 120 |",
@@ -218,7 +220,7 @@ func TestSetupTelemetryFinishSuccessWritesRunAndTelemetryMD(t *testing.T) {
 }
 
 func TestSetupTelemetryFinishErrorAfterScout(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, advance := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	scoutErr := errors.New("Falha na Etapa 0 (SCOUT): boom")
@@ -227,7 +229,7 @@ func TestSetupTelemetryFinishErrorAfterScout(t *testing.T) {
 	if got := tel.Finish("Go", scoutErr); got != "ERROR" {
 		t.Errorf("Finish = %q; want ERROR", got)
 	}
-	rows := readCSV(t, runsPathT())
+	rows := testutil.ReadCSV(t, runsPathT())
 	r := rows[1]
 	if r[9] != "ERROR" || r[8] != "15" || r[2] != "Go" || r[3] != "(setup / SCAN)" {
 		t.Errorf("execução com erro incorreta: %v", r)
@@ -235,14 +237,14 @@ func TestSetupTelemetryFinishErrorAfterScout(t *testing.T) {
 	if r[10] != "SCOUT: ERROR | Duração total: 7s | Erro: Falha na Etapa 0 (SCOUT): boom" {
 		t.Errorf("Note = %q", r[10])
 	}
-	md := readString(t, telemetryMDPath)
+	md := testutil.ReadString(t, telemetryMDPath)
 	if !strings.Contains(md, "| "+tel.RunID+" | ERROR | (setup / SCAN) | Go | 1/1 | 7s | 15 | n/a | n/a | n/a | n/a | n/a |") {
 		t.Errorf("TELEMETRY.md deve listar a execução com ERROR:\n%s", md)
 	}
 }
 
 func TestSetupTelemetryFinishErrorBeforeScout(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, advance := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	advance(2 * time.Second)
@@ -252,20 +254,20 @@ func TestSetupTelemetryFinishErrorBeforeScout(t *testing.T) {
 	if _, err := os.Stat(eventsPathT()); err == nil {
 		t.Errorf("sem SCOUT executado não deve haver evento S0")
 	}
-	r := readCSV(t, runsPathT())[1]
+	r := testutil.ReadCSV(t, runsPathT())[1]
 	if r[9] != "ERROR" || r[8] != "0" || r[2] != "(não detectada)" {
 		t.Errorf("execução incorreta: %v", r)
 	}
 	if r[10] != "SCOUT: NOT_RUN | Duração total: 2s | Erro: Erro ao criar estrutura" {
 		t.Errorf("Note = %q", r[10])
 	}
-	if !strings.Contains(readString(t, telemetryMDPath), "| ERROR | (setup / SCAN) | (não detectada) | 1/1 | 0s | 0 |") {
+	if !strings.Contains(testutil.ReadString(t, telemetryMDPath), "| ERROR | (setup / SCAN) | (não detectada) | 1/1 | 0s | 0 |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado também no erro")
 	}
 }
 
 func TestSetupTelemetryFinishIsIdempotent(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("m", now)
 	first := tel.Finish("Go", nil)
@@ -273,13 +275,13 @@ func TestSetupTelemetryFinishIsIdempotent(t *testing.T) {
 	if first != "SETUP_OK" || second != "SETUP_OK" {
 		t.Errorf("a 2ª chamada deve devolver o status já registrado: %q, %q", first, second)
 	}
-	if rows := readCSV(t, runsPathT()); len(rows) != 2 {
+	if rows := testutil.ReadCSV(t, runsPathT()); len(rows) != 2 {
 		t.Errorf("Finish deve gravar runs.csv uma única vez, veio %d linhas", len(rows)-1)
 	}
 }
 
 func TestSetupTelemetryWriteFailureOnlyWarns(t *testing.T) {
-	chdirTemp(t)
+	testutil.ChdirTemp(t)
 	// .makercycle/telemetry como arquivo: as gravações falham, mas nada pode entrar em pânico.
 	if err := os.MkdirAll(".makercycle", 0755); err != nil {
 		t.Fatal(err)

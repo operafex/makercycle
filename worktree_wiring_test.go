@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -43,7 +45,7 @@ func newWtE2E(t *testing.T, decision, maker string) wtE2E {
 		}
 		models += "MC_" + strings.ToUpper(name) + "_BIN=\"" + p + "\"\n"
 	}
-	writeFiles(t, repo, map[string]string{
+	testutil.WriteFiles(t, repo, map[string]string{
 		".makercycle/config/models.env":  models,
 		".makercycle/config/project.env": "MC_STACK_NAME=\"Go\"\nMC_TEST_CMD=\"test -f app.txt\"\nMC_TYPE_CMD=\"\"\nMC_LINT_CMD=\"\"\nMC_DATABASE=\"Nenhum\"\n",
 	})
@@ -81,17 +83,17 @@ func (e wtE2E) assertPreserved(t *testing.T, r e2eResult, status string) {
 	if len(demands) != 1 {
 		t.Fatalf("demandas na main = %v\n%s", demands, r.Out)
 	}
-	if d := readString(t, demands[0]); !strings.Contains(d, "- **Status:** `"+status+"`") || !strings.Contains(d, "resumo do plano") {
+	if d := testutil.ReadString(t, demands[0]); !strings.Contains(d, "- **Status:** `"+status+"`") || !strings.Contains(d, "resumo do plano") {
 		t.Errorf("demanda na main sem status %s ou sem o resumo do PLANNER:\n%s", status, d)
 	}
-	if idx := readString(t, filepath.Join(e.repo, "docs", "demands", "INDEX.md")); !strings.Contains(idx, "("+filepath.Base(demands[0])+") | `"+status+"`") {
+	if idx := testutil.ReadString(t, filepath.Join(e.repo, "docs", "demands", "INDEX.md")); !strings.Contains(idx, "("+filepath.Base(demands[0])+") | `"+status+"`") {
 		t.Errorf("INDEX.md sem o status %s:\n%s", status, idx)
 	}
 	logs, _ := filepath.Glob(filepath.Join(e.repo, "docs", "logs", "*-entrega-isolada.log"))
-	if len(logs) == 0 || !strings.Contains(readString(t, logs[0]), "Código de saída final:") {
+	if len(logs) == 0 || !strings.Contains(testutil.ReadString(t, logs[0]), "Código de saída final:") {
 		t.Errorf("log completo ausente na main: %v", logs)
 	}
-	runs := readCSV(t, filepath.Join(e.repo, ".makercycle", "telemetry", "runs.csv"))
+	runs := testutil.ReadCSV(t, filepath.Join(e.repo, ".makercycle", "telemetry", "runs.csv"))
 	if last := runs[len(runs)-1]; last[9] != status {
 		t.Errorf("runs.csv: status = %q; want %q", last[9], status)
 	}
@@ -109,11 +111,11 @@ func TestE2EWorktreeApprovedApplies(t *testing.T) {
 	if r.Code != 0 {
 		t.Fatalf("código %d\n%s", r.Code, r.Out)
 	}
-	probe := strings.SplitN(readString(t, e.probe), "\n", 2)
+	probe := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)
 	if isPathInside(probe[0], e.repo) || probe[1] != "v1\n" {
 		t.Errorf("o MAKER deveria rodar fora da main, ainda intacta: %q", probe)
 	}
-	if readString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" || readString(t, filepath.Join(e.repo, "novo.txt")) != "novo\n" {
+	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" || testutil.ReadString(t, filepath.Join(e.repo, "novo.txt")) != "novo\n" {
 		t.Errorf("entrega não aplicada\n%s", r.Out)
 	}
 	if wtCount(t, e.repo) != 1 {
@@ -129,7 +131,7 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 	if r.Code != 4 {
 		t.Fatalf("código %d; want 4\n%s", r.Code, r.Out)
 	}
-	if readString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" || wtCount(t, e.repo) != 1 {
+	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" || wtCount(t, e.repo) != 1 {
 		t.Errorf("main alterada ou worktree não removido\n%s", r.Out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(e.home, ".makercycle", "worktrees", "*")); len(left) != 0 {
@@ -149,7 +151,7 @@ func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 		t.Fatalf("código %d (want %d), worktrees=%d\n%s", r.Code, exitQuota, wtCount(t, e.repo), r.Out)
 	}
 	e.assertPreserved(t, r, "QUOTA_PAUSED")
-	first := strings.SplitN(readString(t, e.probe), "\n", 2)[0]
+	first := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]
 	st, err := loadResumeState(filepath.Join(e.repo, resumeEnvPath))
 	if err != nil || !wtSameDir(t, st.Worktree, first) || st.Stage != 3 {
 		t.Fatalf("RESUME.env na main: %+v, %v", st, err)
@@ -159,10 +161,10 @@ func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	if r.Code != 0 {
 		t.Fatalf("-resume: código %d\n%s", r.Code, r.Out)
 	}
-	if second := strings.SplitN(readString(t, e.probe), "\n", 2)[0]; second != first {
+	if second := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; second != first {
 		t.Errorf("-resume rodou em %q; want o mesmo worktree %q", second, first)
 	}
-	if !isFile(filepath.Join(e.repo, "parcial.txt")) || readString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
+	if !isFile(filepath.Join(e.repo, "parcial.txt")) || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
 		t.Error("a entrega retomada deve incluir o trabalho anterior à pausa")
 	}
 	if wtCount(t, e.repo) != 1 || isFile(filepath.Join(e.repo, resumeEnvPath)) {
@@ -180,7 +182,7 @@ func TestE2EWorktreeInterruptCleansUp(t *testing.T) {
 	timer := time.AfterFunc(40*time.Second, func() { _ = cmd.Process.Kill() })
 	defer timer.Stop()
 	for i := 0; i < 300; i++ {
-		if m, _ := filepath.Glob(filepath.Join(e.wts, "*", "app.txt")); len(m) == 1 && readString(t, m[0]) == "parcial\n" {
+		if m, _ := filepath.Glob(filepath.Join(e.wts, "*", "app.txt")); len(m) == 1 && testutil.ReadString(t, m[0]) == "parcial\n" {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -190,7 +192,7 @@ func TestE2EWorktreeInterruptCleansUp(t *testing.T) {
 	if code := cmd.ProcessState.ExitCode(); code != exitInterrupted || exitInterrupted != 130 {
 		t.Fatalf("código %d; want 130\n%s", code, buf.String())
 	}
-	if wtCount(t, e.repo) != 1 || readString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
+	if wtCount(t, e.repo) != 1 || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
 		t.Errorf("interrupção deixou worktree órfão ou alterou a main\n%s", buf.String())
 	}
 	if !isFile(filepath.Join(e.repo, worktreePatchPath)) {
@@ -205,7 +207,7 @@ func TestE2EWithoutWorktreeKeepsCurrentBehavior(t *testing.T) {
 	if r.Code != 0 {
 		t.Fatalf("código %d\n%s", r.Code, r.Out)
 	}
-	if got := strings.SplitN(readString(t, e.probe), "\n", 2)[0]; !wtSameDir(t, got, e.repo) {
+	if got := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; !wtSameDir(t, got, e.repo) {
 		t.Errorf("MAKER rodou em %q; want %q", got, e.repo)
 	}
 	if strings.Contains(r.Out, "[WORKTREE]") || isDir(filepath.Join(e.home, ".makercycle", "worktrees")) {
@@ -228,7 +230,7 @@ func TestE2EWorktreeInvalidDirFailsEarly(t *testing.T) {
 
 // WT6-H1: models.env declara as três chaves, desligadas por padrão.
 func TestModelsEnvDeclaresWorktreeKeys(t *testing.T) {
-	env := parseEnvContent(readRepoFile(t, ".makercycle/config/models.env"))
+	env := parseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
 	for _, k := range []string{"MC_ISOLATE_WORKTREE", "MC_WORKTREE_KEEP_ON_FAILURE", "MC_WORKTREE_APPLY_ON_APPROVE"} {
 		if v, ok := env[k]; !ok || v != "false" {
 			t.Errorf("models.env: %s = %q (presente=%v); want false", k, v, ok)
@@ -244,7 +246,7 @@ func TestReadmesDocumentWorktree(t *testing.T) {
 		"README.md":       {"## AI assistants & live progress", "## Isolated runs (Git worktree)", "## Output layout"},
 		"README.pt-BR.md": {"## Assistentes de IA e progresso em tempo real", "## Execução isolada (Git worktree)", "## Estrutura gerada"},
 	} {
-		c := readRepoFile(t, file)
+		c := testutil.ReadRepoFile(t, file)
 		i0, i1, i2 := strings.Index(c, heads[0]), strings.Index(c, heads[1]), strings.Index(c, heads[2])
 		if i0 < 0 || i1 < i0 || i2 < i1 {
 			t.Errorf("%s: %q deve ficar entre %q e %q", file, heads[1], heads[0], heads[2])
