@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -195,7 +196,7 @@ func (s *worktreeSession) seed() error {
 func (s *worktreeSession) syncMaps() error {
 	for _, p := range []string{impactReportPath, impactTargetsPath, knowledgeImpactPath, recentFailuresPath} {
 		src, dst := filepath.Join(s.MainDir, p), filepath.Join(s.WorkDir, p)
-		if isFile(src) {
+		if projectsetup.IsFile(src) {
 			if err := copyRegularFile(src, dst); err != nil {
 				return err
 			}
@@ -349,7 +350,7 @@ func (s *worktreeSession) preserve() error {
 	}
 	rel := filepath.FromSlash(s.demandFile)
 	src, dst := filepath.Join(s.WorkDir, rel), s.MainPath(rel)
-	if !isFile(src) {
+	if !projectsetup.IsFile(src) {
 		return nil
 	}
 	if err := copyRegularFile(src, dst); err != nil {

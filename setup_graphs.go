@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 const (
@@ -86,7 +88,7 @@ func graphifyEnvValues() map[string]string {
 
 // askGraphSetup faz a pergunta [S/n] (Enter = sim). Sem resposta válida devolve answered=false.
 func askGraphSetup(reader *bufio.Reader, out io.Writer, timeout time.Duration) (accept, answered bool) {
-	line, ok := promptWithTimeoutFrom(reader, out, graphSetupPrompt, timeout)
+	line, ok := projectsetup.PromptWithTimeoutFrom(reader, out, graphSetupPrompt, timeout)
 	if !ok {
 		return false, false
 	}
@@ -177,7 +179,7 @@ func runGuidedGraphSetup(reader *bufio.Reader, out io.Writer, envPath string, de
 
 	existing := map[string]string{}
 	if data, err := os.ReadFile(envPath); err == nil {
-		existing = parseEnvContent(string(data))
+		existing = projectsetup.ParseEnvContent(string(data))
 	}
 
 	updates := map[string]string{}
@@ -203,7 +205,7 @@ func runGuidedGraphSetup(reader *bufio.Reader, out io.Writer, envPath string, de
 	apply(res.Graphify, "MC_KNOWLEDGE_GRAPH_ENABLED", graphifyEnvValues())
 
 	if len(updates) > 0 {
-		if err := writeProjectEnv(envPath, updates); err != nil {
+		if err := projectsetup.WriteProjectEnv(envPath, updates); err != nil {
 			return res, fmt.Errorf("gravando configuração dos grafos: %w", err)
 		}
 	}

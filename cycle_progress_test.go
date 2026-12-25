@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -80,7 +81,7 @@ func TestProgressJSONAcompanhaOCiclo(t *testing.T) {
 	if final.Demand != demandFileOf(t, h) {
 		t.Errorf("demand = %q; want %q", final.Demand, demandFileOf(t, h))
 	}
-	if !strings.HasPrefix(final.LogFile, "docs/logs/") || !isFile(filepath.Join(h.Proj, final.LogFile)) {
+	if !strings.HasPrefix(final.LogFile, "docs/logs/") || !projectsetup.IsFile(filepath.Join(h.Proj, final.LogFile)) {
 		t.Errorf("log_file = %q não aponta para o log da execução", final.LogFile)
 	}
 	if final.TokensIn <= read("at-gatekeeper.json").TokensIn {
@@ -245,11 +246,11 @@ func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 	}
 	for _, sub := range []string{"agents", "config", "telemetry"} {
-		if isDir(filepath.Join(proj, ".makercycle", sub)) {
+		if projectsetup.IsDir(filepath.Join(proj, ".makercycle", sub)) {
 			t.Errorf("-watch não deve criar .makercycle/%s (só observa)", sub)
 		}
 	}
-	if isDir(filepath.Join(proj, "docs")) {
+	if projectsetup.IsDir(filepath.Join(proj, "docs")) {
 		t.Errorf("-watch não deve criar docs/")
 	}
 }
@@ -267,7 +268,7 @@ func TestInitSugereSkillQuandoNaoHaFerramenta(t *testing.T) {
 	if !strings.Contains(r.Out, "skills add operafex/makercycle") || !strings.Contains(r.Out, "-init -init-skills") {
 		t.Errorf("sem pasta de ferramenta o -init deve sugerir -init-skills e npx skills add operafex/makercycle\n%s", r.Out)
 	}
-	if isDir(filepath.Join(proj, ".claude")) {
+	if projectsetup.IsDir(filepath.Join(proj, ".claude")) {
 		t.Errorf("sem -init-skills nenhuma pasta de ferramenta deve ser criada")
 	}
 

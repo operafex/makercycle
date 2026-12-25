@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 const (
@@ -69,7 +70,7 @@ func writeResumeState(path string, st ResumeState) error {
 		"MC_RESUME_WORKTREE":      st.Worktree,
 		"MC_RESUME_WORKTREE_BASE": st.WorktreeBase,
 	}
-	return writeProjectEnv(path, updates)
+	return projectsetup.WriteProjectEnv(path, updates)
 }
 
 // loadResumeState carrega o estado de retomada de um arquivo .env.
@@ -82,7 +83,7 @@ func loadResumeState(path string) (ResumeState, error) {
 		return ResumeState{}, fmt.Errorf("lendo arquivo de retomada %s: %w", path, err)
 	}
 
-	env := parseEnvContent(string(data))
+	env := projectsetup.ParseEnvContent(string(data))
 	rawStage, ok := env["MC_RESUME_STAGE"]
 	if !ok || strings.TrimSpace(rawStage) == "" {
 		return ResumeState{}, fmt.Errorf("MC_RESUME_STAGE ausente em %s", path)
@@ -139,14 +140,14 @@ func resumeStack(name, envPath, root string) (core.StackConfig, error) {
 	if strings.TrimSpace(name) == "" {
 		return core.StackConfig{}, errors.New("nome da stack vazio")
 	}
-	if proj, err := loadProjectStack(envPath); err == nil && proj.Name == name {
+	if proj, err := projectsetup.LoadProjectStack(envPath); err == nil && proj.Name == name {
 		return proj, nil
 	}
 	candidates := []core.StackConfig{
-		goStack(root),
-		railsStack(root),
-		tsStack(root),
-		nodeStack(root),
+		projectsetup.GoStack(root),
+		projectsetup.RailsStack(root),
+		projectsetup.TsStack(root),
+		projectsetup.NodeStack(root),
 	}
 	for _, c := range candidates {
 		if c.Name == name {
@@ -328,7 +329,7 @@ func (s *worktreeSession) WithResume(st ResumeState) ResumeState {
 // clearOwnResume apaga o RESUME.env da main somente se ele apontar para este worktree.
 func (s *worktreeSession) clearOwnResume() {
 	p := s.MainPath(resumeEnvPath)
-	if content, err := core.ReadFile(p); err == nil && parseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
+	if content, err := core.ReadFile(p); err == nil && projectsetup.ParseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
 		_ = clearResumeState(p)
 	}
 }

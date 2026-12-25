@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bufio"
@@ -12,14 +12,14 @@ import (
 )
 
 const (
-	authModeAPIKey  = "api_key"
+	AuthModeAPIKey  = "api_key"
 	authModeAnother = "another"
 )
 
-var providerAPIKeyNames = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "MC_API_KEY"}
+var ProviderAPIKeyNames = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "MC_API_KEY"}
 
 func isProviderKey(key string) bool {
-	for _, p := range providerAPIKeyNames {
+	for _, p := range ProviderAPIKeyNames {
 		if p == key {
 			return true
 		}
@@ -30,7 +30,7 @@ func isProviderKey(key string) bool {
 // readProjectAPIKeys lê as chaves de API dos provedores configuradas em path (project.env).
 // Mantida como fallback legado: as chaves atuais ficam em secrets.env e chegam via os.Getenv (loadEnvLayers).
 // Sempre retorna um mapa não nil (vazio se o arquivo não existir ou se não houver chaves válidas).
-func readProjectAPIKeys(path string) (map[string]string, error) {
+func ReadProjectAPIKeys(path string) (map[string]string, error) {
 	result := make(map[string]string)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -73,7 +73,7 @@ func readProjectAPIKeys(path string) (map[string]string, error) {
 
 // projectAwareGetenv retorna uma função de consulta de variáveis que prioriza o ambiente real (getenv)
 // e recorre às chaves lidas do project.env caso a variável esteja ausente ou vazia no ambiente.
-func projectAwareGetenv(keys map[string]string, getenv func(string) string) func(string) string {
+func ProjectAwareGetenv(keys map[string]string, getenv func(string) string) func(string) string {
 	return func(k string) string {
 		if getenv != nil {
 			v := getenv(k)
@@ -92,35 +92,35 @@ func projectAwareGetenv(keys map[string]string, getenv func(string) string) func
 
 // resolveAuthMode normaliza e valida o modo de autenticação informado.
 // Retorna "api_key" como padrão se raw estiver vazio.
-func resolveAuthMode(raw string) (string, error) {
+func ResolveAuthMode(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return authModeAPIKey, nil
+		return AuthModeAPIKey, nil
 	}
 	normalized := strings.ToLower(trimmed)
 	switch normalized {
-	case authModeAPIKey:
-		return authModeAPIKey, nil
+	case AuthModeAPIKey:
+		return AuthModeAPIKey, nil
 	case authModeAnother:
 		return authModeAnother, nil
 	default:
-		return "", fmt.Errorf("MC_AUTH_MODE inválido: %q (use %q)", trimmed, authModeAPIKey)
+		return "", fmt.Errorf("MC_AUTH_MODE inválido: %q (use %q)", trimmed, AuthModeAPIKey)
 	}
 }
 
 // validateAuthConfig valida as configurações de autenticação para o modo selecionado.
-func validateAuthConfig(authMode string, getenv func(string) string) error {
+func ValidateAuthConfig(authMode string, getenv func(string) string) error {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
 	switch authMode {
 	case authModeAnother:
 		return nil
-	case authModeAPIKey:
+	case AuthModeAPIKey:
 		if strings.EqualFold(strings.TrimSpace(getenv("MC_OMNIROUTE_ENABLED")), "true") {
 			return nil
 		}
-		for _, k := range providerAPIKeyNames {
+		for _, k := range ProviderAPIKeyNames {
 			if cleanEnvValue(getenv(k)) != "" {
 				return nil
 			}
@@ -140,7 +140,7 @@ type OmniRouteConfig struct {
 }
 
 // loadOmniRouteConfig lê as variáveis de ambiente MC_OMNIROUTE_* aplicando defaults.
-func loadOmniRouteConfig(getenv func(string) string) OmniRouteConfig {
+func LoadOmniRouteConfig(getenv func(string) string) OmniRouteConfig {
 	cfg := OmniRouteConfig{
 		Enabled: false,
 		URL:     "http://localhost:20128",
@@ -172,7 +172,7 @@ func cleanEnvValue(v string) string {
 
 // buildAgentEnv cria uma nova slice de variáveis de ambiente para a execução do agente.
 // Nunca muta base.
-func buildAgentEnv(base []string, authMode string, omni OmniRouteConfig, useOmni bool) []string {
+func BuildAgentEnv(base []string, authMode string, omni OmniRouteConfig, useOmni bool) []string {
 	if useOmni {
 		var res []string
 		for _, kv := range base {
@@ -197,7 +197,7 @@ func buildAgentEnv(base []string, authMode string, omni OmniRouteConfig, useOmni
 		return res
 	}
 
-	if authMode == authModeAPIKey {
+	if authMode == AuthModeAPIKey {
 		vals := make(map[string]string)
 		for _, kv := range base {
 			k, v, ok := strings.Cut(kv, "=")
@@ -247,7 +247,7 @@ func buildAgentEnv(base []string, authMode string, omni OmniRouteConfig, useOmni
 
 // apiKeysInModelsEnv vasculha content em busca de chaves de API dos provedores ou LLM_API_KEY.
 // Retorna os nomes únicos e ordenados que possuam valor não vazio, ou nil caso nenhuma seja encontrada.
-func apiKeysInModelsEnv(content string) []string {
+func APIKeysInModelsEnv(content string) []string {
 	seen := make(map[string]bool)
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	for scanner.Scan() {
@@ -284,7 +284,7 @@ func apiKeysInModelsEnv(content string) []string {
 }
 
 // modelsEnvKeyWarning gera a mensagem de aviso caso chaves de API sejam encontradas em models.env.
-func modelsEnvKeyWarning(names []string) string {
+func ModelsEnvKeyWarning(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}

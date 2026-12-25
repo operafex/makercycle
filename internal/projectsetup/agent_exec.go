@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bytes"
@@ -22,17 +22,17 @@ func agentLabel(a core.AgentBinding) string {
 }
 
 // runAgent executa o agente preservando a assinatura legada (utilizada no setup da Etapa 0 e testes legados).
-func runAgent(agent core.AgentBinding, prompt string, tryJSON bool) (core.TokenStats, error) {
-	mode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+func RunAgent(agent core.AgentBinding, prompt string, tryJSON bool) (core.TokenStats, error) {
+	mode, err := ResolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
-		mode = authModeAPIKey
+		mode = AuthModeAPIKey
 	}
-	res := runAgentStep(agent, prompt, tryJSON, mode, loadOmniRouteConfig(os.Getenv))
+	res := RunAgentStep(agent, prompt, tryJSON, mode, LoadOmniRouteConfig(os.Getenv))
 	return res.Stats, res.Err
 }
 
 // runAgentStep executa uma etapa de agente com telemetria, fallback OmniRoute e registro limpo de logs.
-func runAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
+func RunAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
 	runner := func(a core.AgentBinding, env []string, p string, tj bool) (core.TokenStats, string, error) {
 		label := agentLabel(a)
 		start := time.Now()
@@ -43,7 +43,7 @@ func runAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode
 		return stats, text, err
 	}
 	runlog.HoldIfInterrupted()
-	res := runAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, yellowWriter(os.Stdout))
+	res := RunAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, YellowWriter(os.Stdout))
 	runlog.HoldIfInterrupted()
 	return res
 }
@@ -51,7 +51,7 @@ func runAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode
 func runAgentCore(agent core.AgentBinding, label, prompt string, tryJSON bool, env []string) (core.TokenStats, string, error) {
 	if env == nil {
 		// Nunca deixar o subprocesso herdar o ambiente cru: aplica a mesma montagem de autenticação.
-		env = agentEnvFromProcess()
+		env = AgentEnvFromProcess()
 	}
 	baseArgs := []string{}
 	if strings.TrimSpace(agent.Model) != "" {
@@ -116,21 +116,21 @@ func execCaptureEnv(bin string, args, env []string) (string, error) {
 }
 
 // execCapture executa o comando capturando stdout+stderr (sem escrever no console).
-func execCapture(bin string, args []string) (string, error) {
-	return execCaptureEnv(bin, args, agentEnvFromProcess())
+func ExecCapture(bin string, args []string) (string, error) {
+	return execCaptureEnv(bin, args, AgentEnvFromProcess())
 }
 
 // agentEnvFromProcess monta o ambiente do subprocesso a partir de os.Environ() (já com models.env/project.env carregados)
 // usando o modo de autenticação configurado.
-func agentEnvFromProcess() []string {
-	mode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+func AgentEnvFromProcess() []string {
+	mode, err := ResolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
-		mode = authModeAPIKey
+		mode = AuthModeAPIKey
 	}
-	return buildAgentEnv(os.Environ(), mode, loadOmniRouteConfig(os.Getenv), false)
+	return BuildAgentEnv(os.Environ(), mode, LoadOmniRouteConfig(os.Getenv), false)
 }
 
-func runShellCommand(command string) (string, error) {
+func RunShellCommand(command string) (string, error) {
 	cmd := exec.Command("sh", "-c", command)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf

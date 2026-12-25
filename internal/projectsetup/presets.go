@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bufio"
@@ -23,7 +23,7 @@ var greenfieldIgnoredDirs = map[string]bool{".git": true, ".makercycle": true, "
 
 // isGreenfieldProject informa se dir é um projeto novo: sem manifestos de linguagem nem código-fonte.
 // Erros de leitura são ignorados; diretório inexistente conta como projeto novo.
-func isGreenfieldProject(dir string) bool {
+func IsGreenfieldProject(dir string) bool {
 	greenfield := true
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -47,7 +47,7 @@ func isGreenfieldProject(dir string) bool {
 // isCodeFileName informa se o nome do arquivo tem extensão de código-fonte conhecida.
 func isCodeFileName(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
-	for _, e := range codeFileExtensions {
+	for _, e := range CodeFileExtensions {
 		if ext == e {
 			return true
 		}
@@ -55,7 +55,7 @@ func isCodeFileName(name string) bool {
 	return false
 }
 
-const stackPresetMenuTitle = "Escolha um preset de stack para o projeto:"
+const StackPresetMenuTitle = "Escolha um preset de stack para o projeto:"
 
 // StackPreset é uma stack pré-configurada oferecida no -setup/-init.
 type StackPreset struct {
@@ -65,7 +65,7 @@ type StackPreset struct {
 	LintCmd  string // MC_LINT_CMD
 }
 
-var stackPresets = []StackPreset{
+var StackPresets = []StackPreset{
 	{Name: "Go", BuildCmd: "go build ./...", TestCmd: "go test -race ./...", LintCmd: "go vet ./..."},
 	{Name: "Node.js / TypeScript (Backend API)", BuildCmd: "npm run build", TestCmd: "npm test", LintCmd: "npm run lint"},
 	{Name: "Node.js / TypeScript (Frontend)", BuildCmd: "npm run build", TestCmd: "npm test", LintCmd: "npm run lint"},
@@ -80,18 +80,18 @@ func (p StackPreset) StackConfig() core.StackConfig {
 
 // presetEnvValues devolve as chaves de project.env do preset (as 4 de stack + MC_BUILD_CMD).
 func presetEnvValues(p StackPreset) map[string]string {
-	values := stackEnvValues(p.StackConfig())
+	values := StackEnvValues(p.StackConfig())
 	values["MC_BUILD_CMD"] = p.BuildCmd
 	return values
 }
 
 // selectStackPreset exibe o menu de presets. Enter/EOF pula (ok=false, sem erro).
-func selectStackPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, error) {
-	fmt.Fprintf(out, "\n%s\n", stackPresetMenuTitle)
-	for i, p := range stackPresets {
+func SelectStackPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, error) {
+	fmt.Fprintf(out, "\n%s\n", StackPresetMenuTitle)
+	for i, p := range StackPresets {
 		fmt.Fprintf(out, "  [%d] %s\n", i+1, p.Name)
 	}
-	fmt.Fprintf(out, "  [%d] Personalizado\n", len(stackPresets)+1)
+	fmt.Fprintf(out, "  [%d] Personalizado\n", len(StackPresets)+1)
 	fmt.Fprint(out, "Escolha uma opção (1-6) [Enter = pular; o SCOUT tentará identificar a stack]: ")
 
 	line, _ := reader.ReadString('\n')
@@ -101,12 +101,12 @@ func selectStackPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, 
 	}
 	n, convErr := strconv.Atoi(choice)
 	switch {
-	case convErr != nil || n < 1 || n > len(stackPresets)+1:
+	case convErr != nil || n < 1 || n > len(StackPresets)+1:
 		return StackPreset{}, false, fmt.Errorf("opção inválida %q: escolha entre 1 e 6", choice)
-	case n == len(stackPresets)+1:
+	case n == len(StackPresets)+1:
 		return promptCustomPreset(reader, out)
 	default:
-		return stackPresets[n-1], true, nil
+		return StackPresets[n-1], true, nil
 	}
 }
 

@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bufio"
@@ -17,27 +17,27 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 )
 
-const projectEnvPath = ".makercycle/config/project.env"
+const ProjectEnvPath = ".makercycle/config/project.env"
 
 var (
-	errProjectStackIncomplete = errors.New("project.env sem MC_STACK_NAME/MC_TEST_CMD preenchidos")
+	ErrProjectStackIncomplete = errors.New("project.env sem MC_STACK_NAME/MC_TEST_CMD preenchidos")
 	railsGemRegex             = regexp.MustCompile(`(?m)^\s*gem\s+["']rails["']`)
 	validEnvKey               = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
-func isFile(path string) bool {
+func IsFile(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && !fi.IsDir()
 }
 
-func isDir(path string) bool {
+func IsDir(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.IsDir()
 }
 
-func goStack(root string) core.StackConfig {
+func GoStack(root string) core.StackConfig {
 	lintCmd := ""
-	if isFile(filepath.Join(root, ".golangci.yml")) || isFile(filepath.Join(root, ".golangci.yaml")) {
+	if IsFile(filepath.Join(root, ".golangci.yml")) || IsFile(filepath.Join(root, ".golangci.yaml")) {
 		lintCmd = "golangci-lint run"
 	}
 	return core.StackConfig{
@@ -48,9 +48,9 @@ func goStack(root string) core.StackConfig {
 	}
 }
 
-func railsStack(root string) core.StackConfig {
+func RailsStack(root string) core.StackConfig {
 	testCmd := "bin/rails test"
-	if isDir(filepath.Join(root, "spec")) {
+	if IsDir(filepath.Join(root, "spec")) {
 		testCmd = "bundle exec rspec"
 	}
 	return core.StackConfig{
@@ -67,11 +67,11 @@ const phpSyntaxCheckCmd = "{ git diff --name-only --diff-filter=d HEAD -- '*.php
 
 func phpStack(root string) core.StackConfig {
 	testCmd := phpSyntaxCheckCmd
-	if isFile(filepath.Join(root, "phpunit.xml")) || isFile(filepath.Join(root, "phpunit.xml.dist")) {
+	if IsFile(filepath.Join(root, "phpunit.xml")) || IsFile(filepath.Join(root, "phpunit.xml.dist")) {
 		testCmd = "vendor/bin/phpunit"
 	}
 	lintCmd := ""
-	if isFile(filepath.Join(root, "phpstan.neon")) || isFile(filepath.Join(root, "phpstan.neon.dist")) {
+	if IsFile(filepath.Join(root, "phpstan.neon")) || IsFile(filepath.Join(root, "phpstan.neon.dist")) {
 		lintCmd = "vendor/bin/phpstan analyse --no-progress"
 	}
 	return core.StackConfig{Name: "PHP", TestCmd: testCmd, TypeCmd: "", LintCmd: lintCmd}
@@ -93,7 +93,7 @@ func readPackageJSON(root string) packageJSON {
 	return pkg
 }
 
-func tsStack(root string) core.StackConfig {
+func TsStack(root string) core.StackConfig {
 	pkg := readPackageJSON(root)
 	lintCmd := ""
 	if _, ok := pkg.Scripts["lint"]; ok {
@@ -107,7 +107,7 @@ func tsStack(root string) core.StackConfig {
 	}
 }
 
-func nodeStack(root string) core.StackConfig {
+func NodeStack(root string) core.StackConfig {
 	pkg := readPackageJSON(root)
 	lintCmd := ""
 	if _, ok := pkg.Scripts["lint"]; ok {
@@ -120,7 +120,7 @@ func nodeStack(root string) core.StackConfig {
 	if _, ok := pkg.DevDependencies["typescript"]; ok {
 		hasTSDep = true
 	}
-	if isFile(filepath.Join(root, "tsconfig.json")) || hasTSDep {
+	if IsFile(filepath.Join(root, "tsconfig.json")) || hasTSDep {
 		return core.StackConfig{
 			Name:    "TypeScript + Node.js",
 			TestCmd: "npm test",
@@ -136,27 +136,27 @@ func nodeStack(root string) core.StackConfig {
 	}
 }
 
-func detectStack(root string) (core.StackConfig, bool) {
-	if isFile(filepath.Join(root, "go.mod")) {
-		return goStack(root), true
+func DetectStack(root string) (core.StackConfig, bool) {
+	if IsFile(filepath.Join(root, "go.mod")) {
+		return GoStack(root), true
 	}
-	if isFile(filepath.Join(root, "Gemfile")) {
+	if IsFile(filepath.Join(root, "Gemfile")) {
 		if data, err := os.ReadFile(filepath.Join(root, "Gemfile")); err == nil {
 			if railsGemRegex.Match(data) {
-				return railsStack(root), true
+				return RailsStack(root), true
 			}
 		}
 	}
-	if isFile(filepath.Join(root, "composer.json")) {
+	if IsFile(filepath.Join(root, "composer.json")) {
 		return phpStack(root), true
 	}
-	if isFile(filepath.Join(root, "package.json")) {
-		return nodeStack(root), true
+	if IsFile(filepath.Join(root, "package.json")) {
+		return NodeStack(root), true
 	}
 	return core.StackConfig{}, false
 }
 
-func parseEnvContent(content string) map[string]string {
+func ParseEnvContent(content string) map[string]string {
 	env := make(map[string]string)
 	lines := strings.Split(content, "\n")
 	for _, line := range lines {
@@ -180,7 +180,7 @@ func parseEnvContent(content string) map[string]string {
 	return env
 }
 
-func loadProjectStack(path string) (core.StackConfig, error) {
+func LoadProjectStack(path string) (core.StackConfig, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return core.StackConfig{}, fmt.Errorf("lendo %s: %w", path, err)
@@ -192,11 +192,11 @@ func loadProjectStack(path string) (core.StackConfig, error) {
 	if err != nil {
 		return core.StackConfig{}, fmt.Errorf("lendo %s: %w", path, err)
 	}
-	env := parseEnvContent(string(data))
+	env := ParseEnvContent(string(data))
 	name := env["MC_STACK_NAME"]
 	testCmd := env["MC_TEST_CMD"]
 	if strings.TrimSpace(name) == "" || strings.TrimSpace(testCmd) == "" {
-		return core.StackConfig{}, errProjectStackIncomplete
+		return core.StackConfig{}, ErrProjectStackIncomplete
 	}
 	return core.StackConfig{
 		Name:    name,
@@ -206,7 +206,7 @@ func loadProjectStack(path string) (core.StackConfig, error) {
 	}, nil
 }
 
-func stackEnvValues(s core.StackConfig) map[string]string {
+func StackEnvValues(s core.StackConfig) map[string]string {
 	return map[string]string{
 		"MC_STACK_NAME": s.Name,
 		"MC_TEST_CMD":   s.TestCmd,
@@ -215,7 +215,7 @@ func stackEnvValues(s core.StackConfig) map[string]string {
 	}
 }
 
-func writeProjectEnv(path string, updates map[string]string) error {
+func WriteProjectEnv(path string, updates map[string]string) error {
 	for k, v := range updates {
 		if !validEnvKey.MatchString(k) {
 			return fmt.Errorf("chave inválida %q: deve casar com ^[A-Z][A-Z0-9_]*$", k)
@@ -297,18 +297,18 @@ func writeProjectEnv(path string, updates map[string]string) error {
 	return nil
 }
 
-func setupProjectEnv(envPath, root, docsDir, existingDocs string) (core.StackConfig, bool, error) {
+func SetupProjectEnv(envPath, root, docsDir, existingDocs string) (core.StackConfig, bool, error) {
 	updates := map[string]string{
 		"MC_DOCS_DIR":      docsDir,
 		"MC_EXISTING_DOCS": existingDocs,
 	}
-	detected, ok := detectStack(root)
+	detected, ok := DetectStack(root)
 	if ok {
-		for k, v := range stackEnvValues(detected) {
+		for k, v := range StackEnvValues(detected) {
 			updates[k] = v
 		}
 	}
-	if err := writeProjectEnv(envPath, updates); err != nil {
+	if err := WriteProjectEnv(envPath, updates); err != nil {
 		return core.StackConfig{}, false, err
 	}
 	if ok {
@@ -319,24 +319,24 @@ func setupProjectEnv(envPath, root, docsDir, existingDocs string) (core.StackCon
 
 // confirmSetupStack pede confirmação da stack detectada no -setup e grava a escolha em project.env.
 // Sem stack detectada abre o menu de presets (Enter/EOF = pular: só as chaves de documentação são gravadas).
-func confirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsDir, existingDocs string) (core.StackConfig, bool, error) {
+func ConfirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsDir, existingDocs string) (core.StackConfig, bool, error) {
 	updates := map[string]string{
 		"MC_DOCS_DIR":      docsDir,
 		"MC_EXISTING_DOCS": existingDocs,
 	}
-	detected, ok := detectStack(root)
+	detected, ok := DetectStack(root)
 	if !ok {
-		preset, chosen, err := selectStackPreset(reader, out)
+		preset, chosen, err := SelectStackPreset(reader, out)
 		if err != nil {
 			return core.StackConfig{}, false, err
 		}
 		if !chosen {
-			return core.StackConfig{}, false, writeProjectEnv(envPath, updates)
+			return core.StackConfig{}, false, WriteProjectEnv(envPath, updates)
 		}
 		for k, v := range presetEnvValues(preset) {
 			updates[k] = v
 		}
-		if err := writeProjectEnv(envPath, updates); err != nil {
+		if err := WriteProjectEnv(envPath, updates); err != nil {
 			return core.StackConfig{}, false, err
 		}
 		fmt.Fprintf(out, "[STACK] Stack salva como padrão do projeto: %s\n", preset.Name)
@@ -352,7 +352,7 @@ func confirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsD
 	switch answer {
 	case "", "S", "s":
 	case "p", "P", "n", "N":
-		preset, picked, err := selectStackPreset(reader, out)
+		preset, picked, err := SelectStackPreset(reader, out)
 		if err != nil {
 			return core.StackConfig{}, false, err
 		}
@@ -364,10 +364,10 @@ func confirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsD
 		return core.StackConfig{}, false, fmt.Errorf("opção inválida %q: responda S, n ou p", answer)
 	}
 
-	for k, v := range stackEnvValues(chosen) {
+	for k, v := range StackEnvValues(chosen) {
 		updates[k] = v
 	}
-	if err := writeProjectEnv(envPath, updates); err != nil {
+	if err := WriteProjectEnv(envPath, updates); err != nil {
 		return core.StackConfig{}, false, err
 	}
 	fmt.Fprintf(out, "[STACK] Stack salva como padrão do projeto: %s\n", chosen.Name)
@@ -376,25 +376,25 @@ func confirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsD
 
 // resolveRunStack resolve a stack de uma rodada do MakerCycle: usa project.env em silêncio quando válido
 // (e forceSelect é falso); caso contrário abre o menu e salva a escolha.
-func resolveRunStack(reader *bufio.Reader, out io.Writer, envPath string, forceSelect bool) (core.StackConfig, error) {
+func ResolveRunStack(reader *bufio.Reader, out io.Writer, envPath string, forceSelect bool) (core.StackConfig, error) {
 	if !forceSelect {
-		if s, err := loadProjectStack(envPath); err == nil {
+		if s, err := LoadProjectStack(envPath); err == nil {
 			fmt.Fprintf(out, "[INFO] Stack do projeto: %s (via project.env)\n", s.Name)
 			return s, nil
 		}
 	}
-	s, err := selectStack(reader, out, envPath)
+	s, err := SelectStack(reader, out, envPath)
 	if err != nil {
 		return core.StackConfig{}, err
 	}
-	if err := writeProjectEnv(envPath, stackEnvValues(s)); err != nil {
+	if err := WriteProjectEnv(envPath, StackEnvValues(s)); err != nil {
 		fmt.Fprintf(out, "[AVISO] Não foi possível salvar a stack em %s: %v\n", envPath, err)
 	}
 	return s, nil
 }
 
-func selectStack(reader *bufio.Reader, out io.Writer, envPath string) (core.StackConfig, error) {
-	loaded, err := loadProjectStack(envPath)
+func SelectStack(reader *bufio.Reader, out io.Writer, envPath string) (core.StackConfig, error) {
+	loaded, err := LoadProjectStack(envPath)
 	if err == nil {
 		fmt.Fprintln(out, "\nQual stack deve ser utilizada nesta execução?")
 		fmt.Fprintf(out, "  [1] Projeto Atual (Auto-detectado): %s\n", loaded.Name)
@@ -409,11 +409,11 @@ func selectStack(reader *bufio.Reader, out io.Writer, envPath string) (core.Stac
 		case "", "1":
 			return loaded, nil
 		case "2":
-			return railsStack("."), nil
+			return RailsStack("."), nil
 		case "3":
-			return goStack("."), nil
+			return GoStack("."), nil
 		case "4":
-			return tsStack("."), nil
+			return TsStack("."), nil
 		case "5":
 			return promptCustomStack(reader, out)
 		default:
@@ -432,11 +432,11 @@ func selectStack(reader *bufio.Reader, out io.Writer, envPath string) (core.Stac
 	choice, _ := reader.ReadString('\n')
 	switch strings.TrimSpace(choice) {
 	case "1":
-		return railsStack("."), nil
+		return RailsStack("."), nil
 	case "2":
-		return goStack("."), nil
+		return GoStack("."), nil
 	case "3":
-		return tsStack("."), nil
+		return TsStack("."), nil
 	case "4":
 		return promptCustomStack(reader, out)
 	default:

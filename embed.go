@@ -1,9 +1,8 @@
 package main
 
-import "embed"
-
-// embeddedAgentsDir é o caminho dos contratos dos agentes dentro de embeddedAgentsFS.
-const embeddedAgentsDir = ".makercycle/agents"
+import (
+	"embed"
+)
 
 // embeddedAgentsFS carrega os contratos .makercycle/agents/*.md dentro do binário.
 //

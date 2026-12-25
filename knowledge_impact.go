@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 // Orquestração do grafo de conhecimento (PRD 3 v1.1, G1–G4): ponte de falhas, carimbo do índice,
@@ -36,7 +38,7 @@ func newKnowledgeDeps(docsDir, skipLog string) knowledgeDeps {
 	return knowledgeDeps{
 		LookPath: exec.LookPath,
 		Run:      execGraphRunner,
-		Shell:    runShellCommand,
+		Shell:    projectsetup.RunShellCommand,
 		WriteFailures: func() (int, error) {
 			return writeRecentFailures(recentFailuresPath, filepath.Join(docsDir, "logs"), skipLog)
 		},

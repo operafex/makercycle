@@ -13,6 +13,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -267,7 +268,7 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
-		err := writeProjectEnv(projectEnvPath, map[string]string{
+		err := projectsetup.WriteProjectEnv(projectsetup.ProjectEnvPath, map[string]string{
 			"MC_STACK_NAME": "Go Custom", "MC_TEST_CMD": "go test ./...", "MC_TYPE_CMD": "", "MC_LINT_CMD": "",
 		})
 		return core.TokenStats{Total: 1}, err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -186,14 +187,14 @@ func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
 	if err != nil || out.Status != "SETUP_OK" {
 		t.Fatalf("-setup falhou: %+v err=%v\n%s", out, err, stdout)
 	}
-	db, graphs := strings.Index(stdout, databaseMenuTitle), strings.Index(stdout, graphSetupPrompt)
+	db, graphs := strings.Index(stdout, projectsetup.DatabaseMenuTitle), strings.Index(stdout, graphSetupPrompt)
 	if db < 0 || graphs < 0 || graphs < db {
 		t.Errorf("a pergunta de grafos deve vir após a de banco:\n%s", stdout)
 	}
 	if callsBeforeScout != 2 {
 		t.Errorf("indexações devem rodar antes do SCOUT: %d comandos antes, calls=%v", callsBeforeScout, host.calls)
 	}
-	env := parseEnvContent(testutil.ReadString(t, projectEnvPath))
+	env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath))
 	assertEnv(t, env, wantCodeGraphEnv)
 	assertEnv(t, env, wantGraphifyEnv)
 	assertEnv(t, env, map[string]string{"MC_STACK_NAME": "Go"})
@@ -212,7 +213,7 @@ func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
 	if !strings.Contains(stdout, graphSetupPrompt) {
 		t.Errorf("a pergunta de grafos deve ser exibida:\n%s", stdout)
 	}
-	env := parseEnvContent(testutil.ReadString(t, projectEnvPath))
+	env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath))
 	for _, k := range []string{"MC_GRAPH_ENABLED", "MC_KNOWLEDGE_GRAPH_ENABLED"} {
 		if _, ok := env[k]; ok {
 			t.Errorf("sem resposta, %s não deve ser gravado: %v", k, env)
@@ -228,9 +229,9 @@ func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.Sco
 	t.Helper()
 	closeGlobalRunLog(t)
 	t.Setenv("MC_DATABASE", "")
-	orig := defaultPromptTimeout
-	defaultPromptTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { defaultPromptTimeout = orig })
+	orig := projectsetup.DefaultPromptTimeout
+	projectsetup.DefaultPromptTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { projectsetup.DefaultPromptTimeout = orig })
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome
 	var err error

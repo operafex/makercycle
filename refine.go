@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 const (
@@ -93,7 +94,7 @@ func askRefineQuestions(qs []string, in *bufio.Reader, out io.Writer, timeout ti
 		if stopped {
 			continue
 		}
-		ans, ok := promptWithTimeoutFrom(in, out, fmt.Sprintf("[REFINE] Pergunta %d/%d: %s\n> ", i+1, len(qs), q), timeout)
+		ans, ok := projectsetup.PromptWithTimeoutFrom(in, out, fmt.Sprintf("[REFINE] Pergunta %d/%d: %s\n> ", i+1, len(qs), q), timeout)
 		if !ok {
 			stopped = true
 			continue
@@ -197,7 +198,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 	}
 	timeout := deps.Timeout
 	if timeout <= 0 {
-		timeout = defaultPromptTimeout
+		timeout = projectsetup.DefaultPromptTimeout
 	}
 	hasContext := deps.ContextPath != "" && isRegularFile(deps.ContextPath)
 
@@ -228,7 +229,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 	}
 	fmt.Fprintf(out, "[REFINE] Referência gravada em %s\n", res.Path)
 
-	ans, ok := promptWithTimeoutFrom(in, out, fmt.Sprintf("Iniciar agora o ciclo completo com -ref %s? [s/N]: ", res.RefName), timeout)
+	ans, ok := projectsetup.PromptWithTimeoutFrom(in, out, fmt.Sprintf("Iniciar agora o ciclo completo com -ref %s? [s/N]: ", res.RefName), timeout)
 	if ok {
 		switch strings.ToLower(ans) {
 		case "s", "sim", "y", "yes":

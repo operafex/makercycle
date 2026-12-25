@@ -20,6 +20,7 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/planning"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/telemetry"
 )
@@ -30,17 +31,17 @@ var activeWorktree *worktreeSession
 func main() {
 	runID := telemetry.NewRunID()
 
-	if err := loadEnvLayers(envLayerPaths); err != nil {
+	if err := projectsetup.LoadEnvLayers(projectsetup.EnvLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
 	}
-	if b, err := os.ReadFile(modelsEnvPath); err == nil {
-		if msg := modelsEnvKeyWarning(apiKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(yellowWriter(os.Stdout), msg)
+	if b, err := os.ReadFile(projectsetup.ModelsEnvPath); err == nil {
+		if msg := projectsetup.ModelsEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
+			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
 		}
 	}
-	if b, err := os.ReadFile(projectEnvPath); err == nil {
-		if msg := projectEnvKeyWarning(apiKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(yellowWriter(os.Stdout), msg)
+	if b, err := os.ReadFile(projectsetup.ProjectEnvPath); err == nil {
+		if msg := projectsetup.ProjectEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
+			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
 		}
 	}
 
@@ -149,14 +150,14 @@ func main() {
 		if homeErr != nil {
 			runlog.Fatal("Erro no -save-global: %v", homeErr)
 		}
-		gp, gpErr := globalModelsEnvPath(home)
+		gp, gpErr := projectsetup.GlobalModelsEnvPath(home)
 		if gpErr == nil {
-			gpErr = saveGlobalModelsEnv(modelsEnvPath, gp)
+			gpErr = projectsetup.SaveGlobalModelsEnv(projectsetup.ModelsEnvPath, gp)
 		}
 		if gpErr != nil {
 			runlog.Fatal("Erro no -save-global: %v", gpErr)
 		}
-		fmt.Printf("[OK] %s salvo em %s (herança global para novos projetos).\n", modelsEnvPath, gp)
+		fmt.Printf("[OK] %s salvo em %s (herança global para novos projetos).\n", projectsetup.ModelsEnvPath, gp)
 		if !*initMode {
 			runlog.Finish(0)
 			return
@@ -204,18 +205,18 @@ func main() {
 		return
 	}
 
-	authMode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+	authMode, err := projectsetup.ResolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	projectKeys, keysErr := readProjectAPIKeys(projectEnvPath)
+	projectKeys, keysErr := projectsetup.ReadProjectAPIKeys(projectsetup.ProjectEnvPath)
 	if keysErr != nil {
 		fmt.Printf("[AVISO] %v\n", keysErr)
 	}
-	if err := validateAuthConfig(authMode, projectAwareGetenv(projectKeys, os.Getenv)); err != nil {
+	if err := projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv)); err != nil {
 		runlog.Fatal("%v", err)
 	}
-	omni := loadOmniRouteConfig(os.Getenv)
+	omni := projectsetup.LoadOmniRouteConfig(os.Getenv)
 
 	// =========================================================================
 	// ETAPA 0 — SCAN (-setup): ANÁLISE DE PROJETO EXISTENTE
@@ -223,7 +224,7 @@ func main() {
 	manual := *manualFlag
 	if *setupMode {
 		if manual {
-			defaultPromptTimeout = manualreview.DatabasePromptTimeout
+			projectsetup.DefaultPromptTimeout = manualreview.DatabasePromptTimeout
 		}
 		runProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
 		runlog.Finish(0)
@@ -267,7 +268,7 @@ func main() {
 			}
 			demandFile = df
 		}
-		resStack, err := resumeStack(st.Stack, projectEnvPath, ".")
+		resStack, err := resumeStack(st.Stack, projectsetup.ProjectEnvPath, ".")
 		if err != nil {
 			runlog.Fatal("%v", err)
 		}
@@ -295,7 +296,7 @@ func main() {
 			demandFile = df
 		}
 
-		s, err := resolveRunStack(reader, os.Stdout, projectEnvPath, *selectStackFlag)
+		s, err := projectsetup.ResolveRunStack(reader, os.Stdout, projectsetup.ProjectEnvPath, *selectStackFlag)
 		if err != nil {
 			runlog.Fatal("%v", err)
 		}
@@ -314,7 +315,7 @@ func main() {
 	}
 
 	if manual {
-		defaultPromptTimeout = manualreview.DatabasePromptTimeout
+		projectsetup.DefaultPromptTimeout = manualreview.DatabasePromptTimeout
 	}
 	reviewer := manualreview.Reviewer{Enabled: manual, In: reader, Out: os.Stdout, DocsDir: docsDir}
 
@@ -337,14 +338,14 @@ func main() {
 		res, rerr := runRefine(task, docsDir, refineDeps{
 			Run: func(p string) (string, core.TokenStats, error) {
 				start := time.Now()
-				r := runAgentStep(refiner, p, *jsonMetrics, authMode, omni)
+				r := projectsetup.RunAgentStep(refiner, p, *jsonMetrics, authMode, omni)
 				telemetry.RecordEvent(runID, "S1R", refiner.Alias, r.Model, 1, r.Stats, time.Since(start).Seconds())
 				if r.Quota {
 					return r.Output, r.Stats, errors.New("limite de cota/tokens atingido")
 				}
 				return r.Output, r.Stats, r.Err
 			},
-			In: reader, Out: os.Stdout, Timeout: defaultPromptTimeout,
+			In: reader, Out: os.Stdout, Timeout: projectsetup.DefaultPromptTimeout,
 			ContextPath: filepath.Join(docsDir, "PROJECT_CONTEXT.md"),
 		})
 		if rerr != nil {
@@ -415,13 +416,13 @@ func main() {
 	runlog.OnExit(func(code int) { progress.Finish(progressExitOutcome(code)) })
 	tracker := newStageTrackerWithProgress(os.Stdout, progress)
 
-	if startStage <= 1 && shouldPromptDatabaseOnTask(currentDatabase(projectEnvPath, os.Getenv), task) {
-		if _, dbErr := chooseDatabase(reader, os.Stdout, projectEnvPath, stack.Name, task, defaultPromptTimeout); dbErr != nil {
+	if startStage <= 1 && projectsetup.ShouldPromptDatabaseOnTask(projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv), task) {
+		if _, dbErr := projectsetup.ChooseDatabase(reader, os.Stdout, projectsetup.ProjectEnvPath, stack.Name, task, projectsetup.DefaultPromptTimeout); dbErr != nil {
 			fmt.Printf("[AVISO] Não foi possível salvar MC_DATABASE: %v\n", dbErr)
 			runlog.LogEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
 		}
 	}
-	database := currentDatabase(projectEnvPath, os.Getenv)
+	database := projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv)
 
 	// Perfil de esforço do planejamento (PRD 1 v2.2): valida na fronteira, antes da Etapa 1.
 	planEffortLevel, err := planning.ResolveEffort(os.Getenv)
@@ -477,7 +478,7 @@ func main() {
 	runlog.PrintBanner("MAKERCYCLE INICIADO",
 		fmt.Sprintf("Stack: %s | Docs: /%s | Max Tentativas: %d%s\nBindings: %s", stack.Name, docsDir, *maxAttempts, modeNote, modelsSummary))
 
-	handleQuotaPause := func(stage int, stageLabel string, res AgentResult, attempt int) {
+	handleQuotaPause := func(stage int, stageLabel string, res projectsetup.AgentResult, attempt int) {
 		st := ResumeState{
 			Stage:   stage,
 			Demand:  demandFile,
@@ -490,7 +491,7 @@ func main() {
 		if err := writeResumeState(activeWorktree.MainPath(resumeEnvPath), st); err != nil {
 			runlog.Fatal("Erro ao salvar estado de retomada: %v", err)
 		}
-		report := quotaInterruptionReport(st, stageLabel, formatResetETA(time.Now(), res.ResetIn, res.HasReset))
+		report := quotaInterruptionReport(st, stageLabel, projectsetup.FormatResetETA(time.Now(), res.ResetIn, res.HasReset))
 		fmt.Print(report)
 		runlog.LogBlock("INTERRUPÇÃO POR COTA/TOKENS", report)
 		if demandFile != "" {
@@ -555,7 +556,7 @@ func main() {
 			impactDeps := newImpactDeps(docsDir)
 			impactDeps.ExtractTargets = func(t string) ([]string, error) {
 				start := time.Now()
-				res := runAgentStep(planner, buildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
+				res := projectsetup.RunAgentStep(planner, buildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
 				telemetry.RecordEvent(runID, "S1T", planner.Alias, res.Model, 1, res.Stats, time.Since(start).Seconds())
 				totalTokens.Add(res.Stats)
 				if res.Quota {
@@ -650,7 +651,7 @@ func main() {
 				GraphDuration: impactOut.Duration, KnowledgeDuration: knowledgeOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
 			}
 			res.Changed, _ = gitChangedFiles()
-			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
+			res.Diff, _ = projectsetup.ExecCapture("git", []string{"diff", "HEAD"})
 			if planContent, rErr := core.ReadFile(agentskills.PlanFilePath); rErr == nil {
 				res.Tasks = planning.ParseTasks(planContent)
 			}
@@ -709,16 +710,16 @@ func main() {
 		criticAttempt := 1
 		var specTokens core.TokenStats // tokens de todas as execuções das E1/E2 (inclui os [r] do modo -manual)
 		deps := specLoopDeps{
-			RunPlanner: func(a int) AgentResult {
-				var res AgentResult
+			RunPlanner: func(a int) projectsetup.AgentResult {
+				var res projectsetup.AgentResult
 				var acc core.TokenStats
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planning.EffortBannerSuffix(planEffortLevel, planMaxFiles)))
-					prompt := manualreview.AppendFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
+					prompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
 					progress.StageStart("S1", a)
-					res = runAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
+					res = projectsetup.RunAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
 					telemetry.RecordEvent(runID, "S1", planner.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
 					specTokens.Add(res.Stats)
@@ -733,9 +734,9 @@ func main() {
 				handleManualAction("E1", action, err, 1, false, specTokens)
 				return res
 			},
-			RunCritic: func(a int) AgentResult {
+			RunCritic: func(a int) projectsetup.AgentResult {
 				criticAttempt = a
-				var res AgentResult
+				var res projectsetup.AgentResult
 				var acc core.TokenStats
 				action, err := reviewer.Review("E2", func(fb string) bool {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
@@ -744,7 +745,7 @@ func main() {
 					prompt := manualreview.AppendFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
 					progress.StageStart("S2", a)
-					res = runAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
+					res = projectsetup.RunAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
 					telemetry.RecordEvent(runID, "S2", critic.Alias, res.Model, a, res.Stats, time.Since(start).Seconds())
 					acc.Add(res.Stats)
 					specTokens.Add(res.Stats)
@@ -816,14 +817,14 @@ func main() {
 				runlog.LogEvent("Skills da Etapa 3 (MAKER): %s", makerSkills)
 			}
 
-			var res AgentResult
+			var res projectsetup.AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := manualreview.AppendFeedback(withDatabaseContext(agentskills.BuildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
+				execPrompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(agentskills.BuildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
-				res = runAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
+				res = projectsetup.RunAgentStep(maker, execPrompt, *jsonMetrics, authMode, omni)
 				telemetry.RecordEvent(runID, "S3", maker.Alias, res.Model, attempt, res.Stats, time.Since(bStart).Seconds())
 				totalTokens.Add(res.Stats)
 				if res.Quota || res.Err != nil {
@@ -853,7 +854,7 @@ func main() {
 				vStart := time.Now()
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Runner Determinístico (%s)", stack.Name))
-				checksPassed = runDeterministicChecks(stack)
+				checksPassed = projectsetup.RunDeterministicChecks(stack)
 				if len(forbiddenPaths) > 0 {
 					changed, gitErr := gitChangedFiles()
 					if gitErr != nil {
@@ -880,7 +881,7 @@ func main() {
 			}
 
 			// ETAPA 4B — VERIFY: HARDEN: AUDITOR
-			var res AgentResult
+			var res projectsetup.AgentResult
 			action, err = reviewer.Review("E4B", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
@@ -892,7 +893,7 @@ func main() {
 					secModBefore = fi.ModTime()
 				}
 				sStart := time.Now()
-				res = runAgentStep(auditor, secPrompt, *jsonMetrics, authMode, omni)
+				res = projectsetup.RunAgentStep(auditor, secPrompt, *jsonMetrics, authMode, omni)
 				telemetry.RecordEvent(runID, "S4B", auditor.Alias, res.Model, attempt, res.Stats, time.Since(sStart).Seconds())
 				totalTokens.Add(res.Stats)
 				verifyDur += time.Since(sStart)
@@ -940,11 +941,11 @@ func main() {
 			if agentskills.IsHumanizerRequired() {
 				runlog.LogEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
-			arbPrompt := withDatabaseContext(agentskills.BuildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+agentskills.HumanizerGateInstruction(agentskills.IsHumanizerRequired(), agentskills.HumanizerSkillAvailable(agentskills.HumanizerSkillPath)), database)
+			arbPrompt := projectsetup.WithDatabaseContext(agentskills.BuildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+agentskills.HumanizerGateInstruction(agentskills.IsHumanizerRequired(), agentskills.HumanizerSkillAvailable(agentskills.HumanizerSkillPath)), database)
 
 			aStart := time.Now()
 			progress.StageStart("S5", attempt)
-			res := runAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
+			res := projectsetup.RunAgentStep(gatekeeper, arbPrompt, *jsonMetrics, authMode, omni)
 			telemetry.RecordEvent(runID, "S5", gatekeeper.Alias, res.Model, attempt, res.Stats, time.Since(aStart).Seconds())
 			totalTokens.Add(res.Stats)
 			if res.Quota {

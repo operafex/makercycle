@@ -10,6 +10,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/telemetry"
 )
@@ -60,9 +61,9 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		"", "", 0, 0, targetDocsDir))
 	runlog.LogEvent("RunID da Etapa 0: %s", tel.RunID)
 
-	detected, ok, envErr := confirmSetupStack(reader, os.Stdout, projectEnvPath, ".", targetDocsDir, existingDocs)
+	detected, ok, envErr := projectsetup.ConfirmSetupStack(reader, os.Stdout, projectsetup.ProjectEnvPath, ".", targetDocsDir, existingDocs)
 	if envErr != nil {
-		return out, fmt.Errorf("Erro ao gravar %s: %v", projectEnvPath, envErr)
+		return out, fmt.Errorf("Erro ao gravar %s: %v", projectsetup.ProjectEnvPath, envErr)
 	}
 	detectedName := ""
 	if ok {
@@ -74,14 +75,14 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		runlog.LogEvent("AVISO: stack não detectada automaticamente")
 	}
 
-	if shouldPromptDatabaseOnSetup(isGreenfieldProject("."), currentDatabase(projectEnvPath, os.Getenv)) {
-		if _, dbErr := chooseDatabase(reader, os.Stdout, projectEnvPath, detectedName, "", defaultPromptTimeout); dbErr != nil {
+	if projectsetup.ShouldPromptDatabaseOnSetup(projectsetup.IsGreenfieldProject("."), projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv)) {
+		if _, dbErr := projectsetup.ChooseDatabase(reader, os.Stdout, projectsetup.ProjectEnvPath, detectedName, "", projectsetup.DefaultPromptTimeout); dbErr != nil {
 			fmt.Printf("[AVISO] Não foi possível salvar MC_DATABASE: %v\n", dbErr)
 			runlog.LogEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
 		}
 	}
 
-	graphRes, graphErr := runGuidedGraphSetup(reader, os.Stdout, projectEnvPath, setupGraphDeps, defaultPromptTimeout)
+	graphRes, graphErr := runGuidedGraphSetup(reader, os.Stdout, projectsetup.ProjectEnvPath, setupGraphDeps, projectsetup.DefaultPromptTimeout)
 	if graphErr != nil {
 		fmt.Printf("[AVISO] Não foi possível salvar a configuração dos grafos: %v\n", graphErr)
 		runlog.LogEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
@@ -95,7 +96,7 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		return out, scoutErr
 	}
 
-	savedStack, loadErr := loadProjectStack(projectEnvPath)
+	savedStack, loadErr := projectsetup.LoadProjectStack(projectsetup.ProjectEnvPath)
 	out.Stack = telemetry.SetupStackLabel(detectedName, savedStack, loadErr)
 	bannerMsg := fmt.Sprintf("Contexto salvo em /%s/PROJECT_CONTEXT.md.", targetDocsDir)
 	if loadErr == nil {

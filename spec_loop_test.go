@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 // ---------------------------------------------------------------------------
@@ -143,8 +144,8 @@ const (
 
 // specHarness registra as chamadas feitas pelo loop e devolve respostas roteirizadas.
 type specHarness struct {
-	plannerReplies []AgentResult
-	criticReplies  []AgentResult
+	plannerReplies []projectsetup.AgentResult
+	criticReplies  []projectsetup.AgentResult
 	reviews        []string
 	reviewErr      error
 
@@ -157,23 +158,23 @@ type specHarness struct {
 
 func (h *specHarness) deps() specLoopDeps {
 	return specLoopDeps{
-		RunPlanner: func(a int) AgentResult {
+		RunPlanner: func(a int) projectsetup.AgentResult {
 			h.plannerCalls = append(h.plannerCalls, a)
 			h.events = append(h.events, "P")
 			i := len(h.plannerCalls) - 1
 			if i < len(h.plannerReplies) {
 				return h.plannerReplies[i]
 			}
-			return AgentResult{}
+			return projectsetup.AgentResult{}
 		},
-		RunCritic: func(a int) AgentResult {
+		RunCritic: func(a int) projectsetup.AgentResult {
 			h.criticCalls = append(h.criticCalls, a)
 			h.events = append(h.events, "C")
 			i := len(h.criticCalls) - 1
 			if i < len(h.criticReplies) {
 				return h.criticReplies[i]
 			}
-			return AgentResult{}
+			return projectsetup.AgentResult{}
 		},
 		ClearReview: func() {
 			h.clearCalls++
@@ -212,8 +213,8 @@ func equalInts(a, b []int) bool {
 
 func TestRunSpecLoopApprovedFirstRound(t *testing.T) {
 	h := &specHarness{
-		plannerReplies: []AgentResult{{Stats: tok(100, 10)}},
-		criticReplies:  []AgentResult{{Stats: tok(20, 2)}},
+		plannerReplies: []projectsetup.AgentResult{{Stats: tok(100, 10)}},
+		criticReplies:  []projectsetup.AgentResult{{Stats: tok(20, 2)}},
 		reviews:        []string{reviewApproved},
 	}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
@@ -239,8 +240,8 @@ func TestRunSpecLoopApprovedFirstRound(t *testing.T) {
 
 func TestRunSpecLoopRevisionThenApproved(t *testing.T) {
 	h := &specHarness{
-		plannerReplies: []AgentResult{{Stats: tok(100, 10)}, {Stats: tok(50, 5)}},
-		criticReplies:  []AgentResult{{Stats: tok(20, 2)}, {Stats: tok(30, 3)}},
+		plannerReplies: []projectsetup.AgentResult{{Stats: tok(100, 10)}, {Stats: tok(50, 5)}},
+		criticReplies:  []projectsetup.AgentResult{{Stats: tok(20, 2)}, {Stats: tok(30, 3)}},
 		reviews:        []string{reviewRevision, reviewApproved},
 	}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
@@ -277,8 +278,8 @@ func TestRunSpecLoopStartStage2SkipsPlannerOnlyInFirstRound(t *testing.T) {
 
 func TestRunSpecLoopExhaustsAttempts(t *testing.T) {
 	h := &specHarness{
-		plannerReplies: []AgentResult{{Stats: tok(1, 1)}, {Stats: tok(1, 1)}, {Stats: tok(1, 1)}},
-		criticReplies:  []AgentResult{{Stats: tok(1, 1)}, {Stats: tok(1, 1)}, {Stats: tok(1, 1)}},
+		plannerReplies: []projectsetup.AgentResult{{Stats: tok(1, 1)}, {Stats: tok(1, 1)}, {Stats: tok(1, 1)}},
+		criticReplies:  []projectsetup.AgentResult{{Stats: tok(1, 1)}, {Stats: tok(1, 1)}, {Stats: tok(1, 1)}},
 		reviews:        []string{reviewRevision, reviewRevision, reviewRevision},
 	}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
@@ -357,8 +358,8 @@ func TestRunSpecLoopNilOutIsAllowed(t *testing.T) {
 
 func TestRunSpecLoopPlannerQuotaStopsLoop(t *testing.T) {
 	h := &specHarness{
-		plannerReplies: []AgentResult{{Stats: tok(10, 1)}, {Stats: tok(5, 0), Quota: true, HasReset: true}},
-		criticReplies:  []AgentResult{{Stats: tok(2, 2)}},
+		plannerReplies: []projectsetup.AgentResult{{Stats: tok(10, 1)}, {Stats: tok(5, 0), Quota: true, HasReset: true}},
+		criticReplies:  []projectsetup.AgentResult{{Stats: tok(2, 2)}},
 		reviews:        []string{reviewRevision},
 	}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
@@ -381,8 +382,8 @@ func TestRunSpecLoopPlannerQuotaStopsLoop(t *testing.T) {
 
 func TestRunSpecLoopCriticQuotaStopsLoop(t *testing.T) {
 	h := &specHarness{
-		plannerReplies: []AgentResult{{Stats: tok(10, 1)}},
-		criticReplies:  []AgentResult{{Stats: tok(3, 0), Quota: true}},
+		plannerReplies: []projectsetup.AgentResult{{Stats: tok(10, 1)}},
+		criticReplies:  []projectsetup.AgentResult{{Stats: tok(3, 0), Quota: true}},
 	}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
 	if got.Status != specLoopQuota || got.Stage != 2 || got.Attempts != 1 {
@@ -400,7 +401,7 @@ func TestRunSpecLoopCriticQuotaStopsLoop(t *testing.T) {
 
 func TestRunSpecLoopPlannerErrorFails(t *testing.T) {
 	boom := errors.New("exit status 1")
-	h := &specHarness{plannerReplies: []AgentResult{{Stats: tok(1, 0), Err: boom}}}
+	h := &specHarness{plannerReplies: []projectsetup.AgentResult{{Stats: tok(1, 0), Err: boom}}}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
 	if got.Status != specLoopFailed || got.Stage != 1 {
 		t.Fatalf("Status=%v Stage=%d, esperava falha na Etapa 1", got.Status, got.Stage)
@@ -418,7 +419,7 @@ func TestRunSpecLoopPlannerErrorFails(t *testing.T) {
 
 func TestRunSpecLoopCriticErrorFails(t *testing.T) {
 	boom := errors.New("exit status 2")
-	h := &specHarness{criticReplies: []AgentResult{{Err: boom}}}
+	h := &specHarness{criticReplies: []projectsetup.AgentResult{{Err: boom}}}
 	got := runSpecLoop(specLoopConfig{StartStage: 1, MaxAttempts: 3}, h.deps())
 	if got.Status != specLoopFailed || got.Stage != 2 || !errors.Is(got.Err, boom) {
 		t.Fatalf("Status=%v Stage=%d Err=%v, esperava falha na Etapa 2", got.Status, got.Stage, got.Err)

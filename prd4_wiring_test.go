@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -64,7 +65,7 @@ func TestE2EInitProvisionsAssistantSkill(t *testing.T) {
 	if got := testutil.ReadString(t, filepath.Join(proj, ".claude", "skills", "makercycle", "SKILL.md")); got != want {
 		t.Errorf(".claude/skills/makercycle/SKILL.md difere da skill oficial\n%s", r.Out)
 	}
-	if isDir(filepath.Join(proj, ".gemini")) || isDir(filepath.Join(proj, ".agents")) {
+	if projectsetup.IsDir(filepath.Join(proj, ".gemini")) || projectsetup.IsDir(filepath.Join(proj, ".agents")) {
 		t.Error("sem -init-skills, só as ferramentas presentes recebem a skill")
 	}
 	r = runE2E(t, bin, proj, home, "\n", "-init", "-init-skills")

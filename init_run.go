@@ -12,6 +12,7 @@ import (
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -49,7 +50,7 @@ func buildScoutPrompt(existingDocs, docsDir, detectedName string) string {
 // buildScoutPromptFor estende buildScoutPrompt com o banco de dados (MC_DATABASE) e, em projeto novo,
 // com a instrução de gerar um PROJECT_CONTEXT.md inicial sem falhar por diretório vazio.
 func buildScoutPromptFor(existingDocs, docsDir, detectedName, database string, greenfield bool) string {
-	prompt := withDatabaseContext(buildScoutPrompt(existingDocs, docsDir, detectedName), database)
+	prompt := projectsetup.WithDatabaseContext(buildScoutPrompt(existingDocs, docsDir, detectedName), database)
 	if !greenfield {
 		return prompt
 	}
@@ -73,8 +74,8 @@ func runScoutAgent(scout core.AgentBinding, docsDir, existingDocs, detectedName 
 // runScoutAgentWithFeedback é o runScoutAgent com o feedback do revisor humano (modo -manual) anexado ao prompt.
 func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
 	start := time.Now()
-	prompt := manualreview.AppendFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, currentDatabase(projectEnvPath, os.Getenv), isGreenfieldProject(".")), feedback)
-	stats, err := runAgent(scout, prompt, jsonMetrics)
+	prompt := manualreview.AppendFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv), projectsetup.IsGreenfieldProject(".")), feedback)
+	stats, err := projectsetup.RunAgent(scout, prompt, jsonMetrics)
 	if err != nil {
 		return stats, fmt.Errorf("Falha na Etapa 0 (SCOUT): %w", err)
 	}
@@ -94,15 +95,15 @@ func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, d
 
 // initAuthError valida a autenticação como o fluxo principal (resolveAuthMode + validateAuthConfig).
 func initAuthError() error {
-	authMode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
+	authMode, err := projectsetup.ResolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
 		return err
 	}
-	projectKeys, keysErr := readProjectAPIKeys(projectEnvPath)
+	projectKeys, keysErr := projectsetup.ReadProjectAPIKeys(projectsetup.ProjectEnvPath)
 	if keysErr != nil {
 		fmt.Printf("[AVISO] %v\n", keysErr)
 	}
-	return validateAuthConfig(authMode, projectAwareGetenv(projectKeys, os.Getenv))
+	return projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv))
 }
 
 // installInitSkills instala as skills ausentes (ou todas, com force) e devolve 1 se alguma falhar.
@@ -116,7 +117,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 		args := agentskills.SkillInstallArgs(skill)
 		fmt.Printf("  -> npx %s\n", strings.Join(args, " "))
 		runlog.LogEvent("Executando: npx %s", strings.Join(args, " "))
-		core.WithSpinner("npx "+strings.Join(args, " "), func() { out, err = execCapture("npx", args) })
+		core.WithSpinner("npx "+strings.Join(args, " "), func() { out, err = projectsetup.ExecCapture("npx", args) })
 		fmt.Print(out)
 		runlog.LogBlock("npx "+strings.Join(args, " "), out)
 		return out, err
@@ -143,18 +144,18 @@ func runInit(opts initOptions) {
 	code := 0
 
 	home, _ := os.UserHomeDir()
-	gp, err := globalModelsEnvPath(home)
+	gp, err := projectsetup.GlobalModelsEnvPath(home)
 	if err != nil {
 		gp = ""
 		fmt.Printf("[AVISO] Herança global de models.env desativada: %v\n", err)
 	}
 
-	sp, err := globalSecretsEnvPath(home)
+	sp, err := projectsetup.GlobalSecretsEnvPath(home)
 	if err != nil {
 		sp = ""
 	}
 
-	results, err := provisionInitAssets(initPaths{Root: ".", DocsDir: opts.DocsDir, GlobalModelsEnv: gp, GlobalSecretsEnv: sp},
+	results, err := projectsetup.ProvisionInitAssets(projectsetup.InitPaths{Root: ".", DocsDir: opts.DocsDir, GlobalModelsEnv: gp, GlobalSecretsEnv: sp},
 		embeddedAgentsFS, embeddedModelsEnv, opts.Force)
 	if err != nil {
 		runlog.Fatal("Erro ao provisionar o projeto: %v", err)
@@ -167,7 +168,7 @@ func runInit(opts initOptions) {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
 		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
 	}
-	skillResults, skillErr := provisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)
+	skillResults, skillErr := projectsetup.ProvisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)
 	for _, r := range skillResults {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
 		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
@@ -183,25 +184,25 @@ func runInit(opts initOptions) {
 		fmt.Println(msg)
 		runlog.LogEvent("%s", msg)
 	}
-	if b, readErr := os.ReadFile(modelsEnvPath); readErr == nil {
-		if msg := modelsEnvKeyWarning(apiKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(yellowWriter(os.Stdout), msg)
+	if b, readErr := os.ReadFile(projectsetup.ModelsEnvPath); readErr == nil {
+		if msg := projectsetup.ModelsEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
+			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
 		}
 	}
 
 	// project.env, models.env e secrets.env provisionados passam a valer para esta execução (flags explícitas prevalecem).
-	if err := loadEnvLayers(envLayerPaths); err != nil {
+	if err := projectsetup.LoadEnvLayers(projectsetup.EnvLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
 	}
 	agents := make([]core.AgentBinding, len(opts.Agents))
 	for i, a := range opts.Agents {
-		agents[i] = refreshBindingFromEnv(a, os.Getenv, opts.SetFlags)
+		agents[i] = projectsetup.RefreshBindingFromEnv(a, os.Getenv, opts.SetFlags)
 	}
 
-	skills := initSkillsToInstall(os.Environ())
+	skills := projectsetup.InitSkillsToInstall(os.Environ())
 	fmt.Println("\nBinários:")
 	npxOK := false
-	for _, b := range core.CheckBinaries(initRequiredBinaries(agents, skills), exec.LookPath) {
+	for _, b := range core.CheckBinaries(projectsetup.InitRequiredBinaries(agents, skills), exec.LookPath) {
 		if b.Found {
 			fmt.Printf("  [OK]     %s (%s)\n", b.Name, b.Path)
 			runlog.LogEvent("[OK] binário %s (%s)", b.Name, b.Path)
@@ -228,7 +229,7 @@ func runInit(opts initOptions) {
 	}
 
 	stackName := ""
-	detected, ok, stackErr := confirmSetupStack(opts.Reader, os.Stdout, projectEnvPath, ".", opts.DocsDir, "")
+	detected, ok, stackErr := projectsetup.ConfirmSetupStack(opts.Reader, os.Stdout, projectsetup.ProjectEnvPath, ".", opts.DocsDir, "")
 	if stackErr != nil {
 		fmt.Printf("[FALHA] Stack: %v\n", stackErr)
 		runlog.LogEvent("FALHA stack: %v", stackErr)
@@ -238,7 +239,7 @@ func runInit(opts initOptions) {
 		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
 	}
 
-	if !hasCodeFiles(".") {
+	if !projectsetup.HasCodeFiles(".") {
 		msg := "[INFO] Nenhum arquivo de código encontrado — SCAN (SCOUT) não executado."
 		fmt.Println("\n" + msg)
 		runlog.LogEvent("%s", msg)

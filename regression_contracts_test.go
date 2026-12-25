@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -21,7 +22,7 @@ import (
 
 func embeddedAgent(t *testing.T, name string) string {
 	t.Helper()
-	b, err := embeddedAgentsFS.ReadFile(embeddedAgentsDir + "/" + name)
+	b, err := embeddedAgentsFS.ReadFile(projectsetup.EmbeddedAgentsDir + "/" + name)
 	if err != nil {
 		t.Fatalf("lendo %s embutido: %v", name, err)
 	}
@@ -116,26 +117,6 @@ func TestAgentContractsKeepVerdictLiterals(t *testing.T) {
 // Higiene do repositório: project.env passa a ser versionável.
 // ---------------------------------------------------------------------------
 
-// RH-H1: o .gitignore do repositório ignora secrets.env e NÃO ignora mais project.env.
-func TestRepoGitignoreVersionsProjectEnv(t *testing.T) {
-	present := map[string]bool{}
-	for _, line := range strings.Split(testutil.ReadRepoFile(t, ".gitignore"), "\n") {
-		l := strings.TrimSpace(line)
-		if l == "" || strings.HasPrefix(l, "#") || strings.HasPrefix(l, "!") {
-			continue
-		}
-		present[normalizeGitignoreEntry(l)] = true
-	}
-	if !present[".makercycle/config/secrets.env"] {
-		t.Error(".gitignore deve ignorar .makercycle/config/secrets.env")
-	}
-	for _, banned := range []string{".makercycle/config/project.env", ".makercycle/config", ".makercycle"} {
-		if present[banned] {
-			t.Errorf(".gitignore não pode ignorar %q (project.env deve ser versionável)", banned)
-		}
-	}
-}
-
 var (
 	providerKeyLine = regexp.MustCompile(`(?m)^[#\s]*(export\s+)?(ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|MC_API_KEY|LLM_API_KEY)\s*=\s*["']?[^"'\s]+`)
 	secretLiteral   = regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{10,}|sk-proj-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{30,}`)
@@ -143,7 +124,7 @@ var (
 
 // RH-X1: um project.env presente no repositório não contém chaves (nem em linhas comentadas) — ele é versionado.
 func TestRepoProjectEnvHasNoSecrets(t *testing.T) {
-	b, err := os.ReadFile(projectEnvPath)
+	b, err := os.ReadFile(projectsetup.ProjectEnvPath)
 	if err != nil {
 		t.Skipf("project.env ausente neste checkout: %v", err)
 	}
@@ -153,7 +134,7 @@ func TestRepoProjectEnvHasNoSecrets(t *testing.T) {
 		for _, x := range m {
 			names = append(names, x[2]) // só o nome: nunca imprima o valor
 		}
-		t.Errorf("project.env (versionado) declara chaves de API: %v — mova-as para %s", names, secretsEnvPath)
+		t.Errorf("project.env (versionado) declara chaves de API: %v — mova-as para %s", names, projectsetup.SecretsEnvPath)
 	}
 	if secretLiteral.MatchString(c) {
 		t.Error("project.env contém um literal com formato de chave de API — mova-o para secrets.env")

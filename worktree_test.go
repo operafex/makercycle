@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -194,7 +195,7 @@ func TestPlanWorktreePathsWithoutSideEffects(t *testing.T) {
 	if want := filepath.Join(home, ".makercycle", "worktrees", sanitizeRepoName(filepath.Base(repo))+"-42"); s.Path != want {
 		t.Errorf("Path padrão = %q; want %q", s.Path, want)
 	}
-	if isDir(filepath.Join(home, ".makercycle")) || wtCount(t, repo) != 1 {
+	if projectsetup.IsDir(filepath.Join(home, ".makercycle")) || wtCount(t, repo) != 1 {
 		t.Error("planWorktree não pode criar pastas nem worktrees")
 	}
 	s, err = planWorktree(worktreeConfig{Enabled: true, Dir: "~/wts"}, repo, home, "docs", "42")
@@ -261,7 +262,7 @@ func TestWorktreeEnterSeedsAndIsolates(t *testing.T) {
 	}
 	for _, p := range []string{".makercycle/config/secrets.env", ".makercycle/state/RESUME.env", ".makercycle/state/PROGRESS.json",
 		".makercycle/telemetry/TELEMETRY.md", "docs/logs/antigo.log"} {
-		if isFile(p) {
+		if projectsetup.IsFile(p) {
 			t.Errorf("%s não deve ser copiado para o worktree", p)
 		}
 	}
@@ -334,7 +335,7 @@ func TestWorktreeEnterFailureCleansUp(t *testing.T) {
 		t.Fatal("referência ausente deve falhar")
 	}
 	cwd, _ := os.Getwd()
-	if wtCount(t, repo) != 1 || isDir(s.Path) || !wtSameDir(t, cwd, repo) {
+	if wtCount(t, repo) != 1 || projectsetup.IsDir(s.Path) || !wtSameDir(t, cwd, repo) {
 		t.Errorf("worktree órfão ou cwd trocado: cwd=%s\n%s", cwd, wtGit(t, repo, "worktree", "list"))
 	}
 }
@@ -383,7 +384,7 @@ func TestWorktreeCloseFailedRemovesAndPreservesArtifacts(t *testing.T) {
 	if !wtSameDir(t, cwd, repo) || os.Getenv("PWD") != repo {
 		t.Errorf("Close deve voltar para a main: cwd=%q PWD=%q", cwd, os.Getenv("PWD"))
 	}
-	if wtCount(t, repo) != 1 || isDir(s.Path) {
+	if wtCount(t, repo) != 1 || projectsetup.IsDir(s.Path) {
 		t.Errorf("worktree deveria ter sido removido:\n%s", wtGit(t, repo, "worktree", "list"))
 	}
 	if got := wtGit(t, repo, "status", "--porcelain"); got != before {
@@ -443,7 +444,7 @@ func TestWorktreeCloseApprovedApplies(t *testing.T) {
 			t.Errorf("%s = %q; want %q\n%s", path, got, want, out.String())
 		}
 	}
-	if isFile(filepath.Join(repo, "old.txt")) {
+	if projectsetup.IsFile(filepath.Join(repo, "old.txt")) {
 		t.Error("a remoção de old.txt deveria ter sido aplicada")
 	}
 	if got := wtGit(t, repo, "rev-parse", "HEAD"); got != head {
@@ -452,7 +453,7 @@ func TestWorktreeCloseApprovedApplies(t *testing.T) {
 	if wtGit(t, repo, "diff", "--cached", "--name-only") != "" {
 		t.Error("a entrega não pode mexer no índice da main")
 	}
-	if wtCount(t, repo) != 1 || isFile(filepath.Join(repo, worktreePatchPath)) {
+	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) {
 		t.Error("após aplicar, o worktree é removido e nenhum patch fica pendente")
 	}
 }
@@ -486,10 +487,10 @@ func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 	if got := testutil.ReadString(t, filepath.Join(repo, "app.txt")); got != "edição humana\n" {
 		t.Errorf("app.txt = %q; a edição local não pode ser perdida", got)
 	}
-	if isFile(filepath.Join(repo, "pkg", "novo.txt")) || !isFile(filepath.Join(repo, "old.txt")) {
+	if projectsetup.IsFile(filepath.Join(repo, "pkg", "novo.txt")) || !projectsetup.IsFile(filepath.Join(repo, "old.txt")) {
 		t.Error("a aplicação deve ser atômica")
 	}
-	if wtCount(t, repo) != 2 || !isFile(filepath.Join(repo, worktreePatchPath)) || !strings.Contains(out.String(), "[AVISO]") {
+	if wtCount(t, repo) != 2 || !projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) || !strings.Contains(out.String(), "[AVISO]") {
 		t.Errorf("conflito deve manter worktree e patch, com [AVISO]:\n%s", out.String())
 	}
 }
@@ -504,7 +505,7 @@ func TestWorktreeCloseApprovedWithoutChangesRemoves(t *testing.T) {
 	testutil.WriteFiles(t, ".", map[string]string{".makercycle/state/DECISION.md": "ok\n", wtDemand: "- **Status:** `APPROVED`\n", ".makercycle/telemetry/x.csv": "x\n"})
 	s.SetOutcome(worktreeApproved)
 	s.Close(io.Discard)
-	if wtCount(t, repo) != 1 || isFile(filepath.Join(repo, worktreePatchPath)) {
+	if wtCount(t, repo) != 1 || projectsetup.IsFile(filepath.Join(repo, worktreePatchPath)) {
 		t.Error("sem mudanças de código o worktree é removido e não há patch")
 	}
 }
@@ -555,14 +556,14 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 		if rows := testutil.ReadCSV(t, filepath.Join(repo, ".makercycle", "telemetry", name)); len(rows) != 2 || rows[1][0] != "42" {
 			t.Errorf("%s na main = %v", name, rows)
 		}
-		if isFile(filepath.Join(".makercycle", "telemetry", name)) {
+		if projectsetup.IsFile(filepath.Join(".makercycle", "telemetry", name)) {
 			t.Errorf("%s não deve ser gravado no worktree", name)
 		}
 	}
 	if !strings.Contains(testutil.ReadString(t, filepath.Join(repo, ".makercycle", "telemetry", "TELEMETRY.md")), "42") {
 		t.Error("TELEMETRY.md da main não foi regenerado")
 	}
-	if !filepath.IsAbs(runlog.Current.Path) || !isFile(runlog.Current.Path) || !isPathInside(runlog.Current.Path, repo) {
+	if !filepath.IsAbs(runlog.Current.Path) || !projectsetup.IsFile(runlog.Current.Path) || !isPathInside(runlog.Current.Path, repo) {
 		t.Errorf("runLog.Path = %q; deve apontar para o log na main de qualquer diretório", runlog.Current.Path)
 	}
 }
@@ -649,7 +650,7 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	if testutil.ReadString(t, filepath.Join(repo, "app.txt")) != "v2\n" || wtCount(t, repo) != 1 {
 		t.Error("a aprovação após a retomada deve entregar o código e remover o worktree")
 	}
-	if isFile(filepath.Join(repo, resumeEnvPath)) {
+	if projectsetup.IsFile(filepath.Join(repo, resumeEnvPath)) {
 		t.Error("RESUME.env que apontava para o worktree removido deve ser apagado")
 	}
 }
@@ -659,7 +660,7 @@ func TestWorktreeCloseKeepsForeignResume(t *testing.T) {
 	repo := wtRepo(t)
 	s := wtEntered(t, repo, worktreeConfig{})
 	s.Close(io.Discard)
-	if !isFile(filepath.Join(repo, resumeEnvPath)) {
+	if !projectsetup.IsFile(filepath.Join(repo, resumeEnvPath)) {
 		t.Error("RESUME.env de outra execução foi apagado")
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"errors"
@@ -12,17 +12,17 @@ import (
 )
 
 // secretsEnvPath é o secrets.env do projeto (git-ignored; só chaves de API).
-const secretsEnvPath = ".makercycle/config/secrets.env"
+const SecretsEnvPath = ".makercycle/config/secrets.env"
 
 // initActionMissing é a ação do -init quando não há secrets.env no projeto nem na home.
 const initActionMissing = "ausente na home"
 
 // envLayerPaths são as camadas de configuração, da mais fraca à mais forte
 // (a variável exportada no SO vence todas).
-var envLayerPaths = []string{projectEnvPath, modelsEnvPath, secretsEnvPath}
+var EnvLayerPaths = []string{ProjectEnvPath, ModelsEnvPath, SecretsEnvPath}
 
 // globalSecretsEnvPath devolve <home>/.makercycle/config/secrets.env.
-func globalSecretsEnvPath(home string) (string, error) {
+func GlobalSecretsEnvPath(home string) (string, error) {
 	if strings.TrimSpace(home) == "" {
 		return "", errors.New("diretório home indisponível")
 	}
@@ -31,30 +31,30 @@ func globalSecretsEnvPath(home string) (string, error) {
 
 // provisionSecretsEnv garante o secrets.env do projeto: mantém o existente (nunca sobrescreve);
 // senão copia o global (arquivo regular, permissão 0600). Sem global, nada é criado.
-func provisionSecretsEnv(projectPath, globalPath string) (initFileResult, error) {
-	if isFile(projectPath) {
-		return initFileResult{Path: projectPath, Action: initActionKept}, nil
+func provisionSecretsEnv(projectPath, globalPath string) (InitFileResult, error) {
+	if IsFile(projectPath) {
+		return InitFileResult{Path: projectPath, Action: InitActionKept}, nil
 	}
-	if globalPath == "" || !isFile(globalPath) {
-		return initFileResult{Path: projectPath, Action: initActionMissing}, nil
+	if globalPath == "" || !IsFile(globalPath) {
+		return InitFileResult{Path: projectPath, Action: initActionMissing}, nil
 	}
 	data, err := os.ReadFile(globalPath)
 	if err != nil {
-		return initFileResult{}, err
+		return InitFileResult{}, err
 	}
 	if err := os.MkdirAll(filepath.Dir(projectPath), 0755); err != nil {
-		return initFileResult{}, err
+		return InitFileResult{}, err
 	}
 	if err := core.WriteFileAtomic(projectPath, data, 0600); err != nil {
-		return initFileResult{}, err
+		return InitFileResult{}, err
 	}
-	return initFileResult{Path: projectPath, Action: initActionFromGlobal}, nil
+	return InitFileResult{Path: projectPath, Action: initActionFromGlobal}, nil
 }
 
 // mergeEnvLayers lê as camadas em ordem (a posterior prevalece sobre a anterior) e devolve o mapa
 // resultante, sem as chaves já exportadas (não vazias) no SO. Valor vazio não altera camadas
 // inferiores; arquivo inexistente é ignorado; camada ilegível é pulada e reportada no erro.
-func mergeEnvLayers(paths []string, getenv func(string) string) (map[string]string, error) {
+func MergeEnvLayers(paths []string, getenv func(string) string) (map[string]string, error) {
 	merged := map[string]string{}
 	var errs []error
 	for _, path := range paths {
@@ -95,8 +95,8 @@ func mergeEnvLayers(paths []string, getenv func(string) string) (map[string]stri
 
 // loadEnvLayers aplica as camadas ao ambiente do processo (o SO exportado nunca é sobrescrito).
 // Camadas legíveis valem mesmo quando outra falha; o erro é devolvido para aviso.
-func loadEnvLayers(paths []string) error {
-	m, err := mergeEnvLayers(paths, os.Getenv)
+func LoadEnvLayers(paths []string) error {
+	m, err := MergeEnvLayers(paths, os.Getenv)
 	for k, v := range m {
 		_ = os.Setenv(k, v)
 	}
@@ -104,7 +104,7 @@ func loadEnvLayers(paths []string) error {
 }
 
 // projectEnvKeyWarning avisa (sem valores) que o project.env, agora versionado, contém chaves de API.
-func projectEnvKeyWarning(names []string) string {
+func ProjectEnvKeyWarning(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}

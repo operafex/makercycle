@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -139,7 +140,7 @@ func TestE2ESaveGlobalWithoutProjectFileFails(t *testing.T) {
 	if r.Code == 0 {
 		t.Fatalf("código = 0; want != 0\n%s", r.Out)
 	}
-	if isFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
+	if projectsetup.IsFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
 		t.Error("global não deveria ser criado")
 	}
 }
@@ -161,7 +162,7 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 		}
 	}
 	for _, sub := range []string{"demands", "logs", "references"} {
-		if !isFile(filepath.Join(proj, "docs", sub, ".gitkeep")) {
+		if !projectsetup.IsFile(filepath.Join(proj, "docs", sub, ".gitkeep")) {
 			t.Errorf("docs/%s/.gitkeep ausente", sub)
 		}
 	}
@@ -178,7 +179,7 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 	if strings.Contains(gi, ".makercycle/config/project.env") {
 		t.Errorf(".gitignore não deve mais ignorar project.env:\n%s", gi)
 	}
-	s, err := loadProjectStack(filepath.Join(proj, ".makercycle", "config", "project.env"))
+	s, err := projectsetup.LoadProjectStack(filepath.Join(proj, ".makercycle", "config", "project.env"))
 	if err != nil || s.Name != "Go" {
 		t.Errorf("stack confirmada = %+v (err %v); want Go\n%s", s, err, r.Out)
 	}
@@ -214,7 +215,7 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 	if got, want := testutil.ReadString(t, planner), testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md"); got != want {
 		t.Error("-init -force não restaurou o template do agente")
 	}
-	if isFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
+	if projectsetup.IsFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
 		t.Error("-init não deve gravar na home sem -save-global")
 	}
 }
@@ -262,7 +263,7 @@ func TestE2EInitWithoutGlobalSecretsEnv(t *testing.T) {
 
 	r := runE2E(t, bin, proj, home, "\n", "-init", "-docs-dir", "docs")
 
-	if isFile(filepath.Join(proj, ".makercycle", "config", "secrets.env")) {
+	if projectsetup.IsFile(filepath.Join(proj, ".makercycle", "config", "secrets.env")) {
 		t.Error("secrets.env não deve ser criado sem cópia global")
 	}
 	if !strings.Contains(r.Out, "nenhuma API key encontrada") {

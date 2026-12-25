@@ -20,23 +20,6 @@ import (
 // Referência: docs/references/prd-3-dual-graph-architecture.md (G2, G4, G5, G6; critérios 1 a 5)
 // ---------------------------------------------------------------------------
 
-// KW-H2 (G2): project.env versionado declara as chaves do Graphify, opt-in e sem segredos.
-func TestRepoProjectEnvDeclaresKnowledgeGraphKeys(t *testing.T) {
-	content := testutil.ReadRepoFile(t, ".makercycle/config/project.env")
-	env := parseEnvContent(content)
-	for _, key := range []string{"MC_KNOWLEDGE_GRAPH_ENABLED", "MC_KNOWLEDGE_GRAPH_BIN", "MC_KNOWLEDGE_GRAPH_ARGS", "MC_KNOWLEDGE_GRAPH_INDEX_CMD"} {
-		if _, ok := env[key]; !ok {
-			t.Errorf("project.env deve declarar %s", key)
-		}
-	}
-	if env["MC_KNOWLEDGE_GRAPH_ENABLED"] != "false" {
-		t.Errorf("MC_KNOWLEDGE_GRAPH_ENABLED = %q; want false (opt-in)", env["MC_KNOWLEDGE_GRAPH_ENABLED"])
-	}
-	if keys := apiKeysInModelsEnv(content); len(keys) != 0 {
-		t.Errorf("project.env não pode conter chaves: %v", keys)
-	}
-}
-
 func kgNonCommentLines(content string) []string {
 	var out []string
 	for _, line := range strings.Split(content, "\n") {

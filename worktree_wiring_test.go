@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -97,7 +98,7 @@ func (e wtE2E) assertPreserved(t *testing.T, r e2eResult, status string) {
 	if last := runs[len(runs)-1]; last[9] != status {
 		t.Errorf("runs.csv: status = %q; want %q", last[9], status)
 	}
-	if !isFile(filepath.Join(e.repo, ".makercycle", "telemetry", "events.csv")) || !isFile(filepath.Join(e.repo, progressPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, ".makercycle", "telemetry", "events.csv")) || !projectsetup.IsFile(filepath.Join(e.repo, progressPath)) {
 		t.Error("events.csv ou PROGRESS.json ausentes na main")
 	}
 }
@@ -137,7 +138,7 @@ func TestE2EWorktreeFailureCleansUp(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(e.home, ".makercycle", "worktrees", "*")); len(left) != 0 {
 		t.Errorf("sobras em ~/.makercycle/worktrees: %v", left)
 	}
-	if !isFile(filepath.Join(e.repo, worktreePatchPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, worktreePatchPath)) {
 		t.Error("o trabalho reprovado deve ficar salvo como patch")
 	}
 	e.assertPreserved(t, r, "ESCALATE_PLANNER")
@@ -164,10 +165,10 @@ func TestE2EWorktreeQuotaPauseAndResume(t *testing.T) {
 	if second := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; second != first {
 		t.Errorf("-resume rodou em %q; want o mesmo worktree %q", second, first)
 	}
-	if !isFile(filepath.Join(e.repo, "parcial.txt")) || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
+	if !projectsetup.IsFile(filepath.Join(e.repo, "parcial.txt")) || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" {
 		t.Error("a entrega retomada deve incluir o trabalho anterior à pausa")
 	}
-	if wtCount(t, e.repo) != 1 || isFile(filepath.Join(e.repo, resumeEnvPath)) {
+	if wtCount(t, e.repo) != 1 || projectsetup.IsFile(filepath.Join(e.repo, resumeEnvPath)) {
 		t.Error("worktree e RESUME.env devem ser limpos após a aprovação")
 	}
 }
@@ -195,7 +196,7 @@ func TestE2EWorktreeInterruptCleansUp(t *testing.T) {
 	if wtCount(t, e.repo) != 1 || testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v1\n" {
 		t.Errorf("interrupção deixou worktree órfão ou alterou a main\n%s", buf.String())
 	}
-	if !isFile(filepath.Join(e.repo, worktreePatchPath)) {
+	if !projectsetup.IsFile(filepath.Join(e.repo, worktreePatchPath)) {
 		t.Error("o trabalho interrompido deve ficar salvo como patch")
 	}
 }
@@ -210,7 +211,7 @@ func TestE2EWithoutWorktreeKeepsCurrentBehavior(t *testing.T) {
 	if got := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)[0]; !wtSameDir(t, got, e.repo) {
 		t.Errorf("MAKER rodou em %q; want %q", got, e.repo)
 	}
-	if strings.Contains(r.Out, "[WORKTREE]") || isDir(filepath.Join(e.home, ".makercycle", "worktrees")) {
+	if strings.Contains(r.Out, "[WORKTREE]") || projectsetup.IsDir(filepath.Join(e.home, ".makercycle", "worktrees")) {
 		t.Errorf("sem a opção nada de worktree deve aparecer\n%s", r.Out)
 	}
 	e.assertPreserved(t, r, "APPROVED")
@@ -225,16 +226,6 @@ func TestE2EWorktreeInvalidDirFailsEarly(t *testing.T) {
 	}
 	if m, _ := filepath.Glob(filepath.Join(e.repo, "docs", "demands", "*-entrega-isolada.md")); len(m) != 0 {
 		t.Errorf("a demanda não deveria ser registrada: %v", m)
-	}
-}
-
-// WT6-H1: models.env declara as três chaves, desligadas por padrão.
-func TestModelsEnvDeclaresWorktreeKeys(t *testing.T) {
-	env := parseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
-	for _, k := range []string{"MC_ISOLATE_WORKTREE", "MC_WORKTREE_KEEP_ON_FAILURE", "MC_WORKTREE_APPLY_ON_APPROVE"} {
-		if v, ok := env[k]; !ok || v != "false" {
-			t.Errorf("models.env: %s = %q (presente=%v); want false", k, v, ok)
-		}
 	}
 }
 

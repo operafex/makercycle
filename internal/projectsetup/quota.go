@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bytes"
@@ -32,7 +32,7 @@ func detectQuotaError(output string) (isQuota bool, resetDuration time.Duration,
 }
 
 // formatResetETA formata o tempo estimado para liberação de cota em linguagem humana.
-func formatResetETA(now time.Time, d time.Duration, hasReset bool) string {
+func FormatResetETA(now time.Time, d time.Duration, hasReset bool) string {
 	if !hasReset {
 		return "tempo de reset não informado pelo provedor"
 	}
@@ -41,7 +41,7 @@ func formatResetETA(now time.Time, d time.Duration, hasReset bool) string {
 }
 
 // agentRunner abstrai a execução de um comando de agente.
-type agentRunner func(agent core.AgentBinding, env []string, prompt string, tryJSON bool) (core.TokenStats, string, error)
+type AgentRunner func(agent core.AgentBinding, env []string, prompt string, tryJSON bool) (core.TokenStats, string, error)
 
 // AgentResult consolida a resposta de execução de um agente com suporte a fallback e cota.
 type AgentResult struct {
@@ -56,7 +56,7 @@ type AgentResult struct {
 }
 
 // omniRouteBinding cria uma cópia do binding do agente adaptada para o OmniRoute (binário claude e modelo do OmniRoute).
-func omniRouteBinding(agent core.AgentBinding, omni OmniRouteConfig) core.AgentBinding {
+func OmniRouteBinding(agent core.AgentBinding, omni OmniRouteConfig) core.AgentBinding {
 	c := agent
 	c.Bin = "claude"
 	c.Model = omni.Model
@@ -72,7 +72,7 @@ func telemetryModel(model string, viaOmni bool) string {
 }
 
 // omniRouteNotice gera o texto de aviso puro de transição para o OmniRoute.
-func omniRouteNotice(stageLabel string, omni OmniRouteConfig) string {
+func OmniRouteNotice(stageLabel string, omni OmniRouteConfig) string {
 	return fmt.Sprintf("[AVISO] Limite de cota/tokens atingido na %s. Entrando no OmniRoute (%s | modelo: %s)...", stageLabel, omni.URL, omni.Model)
 }
 
@@ -93,22 +93,22 @@ func (y yellowWriterWrapper) Write(p []byte) (int, error) {
 }
 
 // yellowWriter decora um io.Writer com sequências ANSI amarelas.
-func yellowWriter(w io.Writer) io.Writer {
+func YellowWriter(w io.Writer) io.Writer {
 	return yellowWriterWrapper{w: w}
 }
 
 // runAgentWithFallback executa o agente primário e realiza fallback transparente para OmniRoute se houver erro de cota.
-func runAgentWithFallback(
+func RunAgentWithFallback(
 	agent core.AgentBinding,
 	prompt string,
 	tryJSON bool,
 	authMode string,
 	omni OmniRouteConfig,
 	base []string,
-	run agentRunner,
+	run AgentRunner,
 	notify io.Writer,
 ) AgentResult {
-	primEnv := buildAgentEnv(base, authMode, omni, false)
+	primEnv := BuildAgentEnv(base, authMode, omni, false)
 	stats1, out1, err1 := run(agent, primEnv, prompt, tryJSON)
 
 	if err1 == nil {
@@ -152,14 +152,14 @@ func runAgentWithFallback(
 		}
 	}
 
-	notice := omniRouteNotice(stageLabel, omni)
+	notice := OmniRouteNotice(stageLabel, omni)
 	if notify != nil {
 		fmt.Fprintln(notify, notice)
 	}
 	runlog.LogEvent("%s", notice)
 
-	omniAgent := omniRouteBinding(agent, omni)
-	omniEnv := buildAgentEnv(base, authMode, omni, true)
+	omniAgent := OmniRouteBinding(agent, omni)
+	omniEnv := BuildAgentEnv(base, authMode, omni, true)
 	stats2, out2, err2 := run(omniAgent, omniEnv, prompt, tryJSON)
 
 	combinedStats := core.TokenStats{

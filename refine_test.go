@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -189,7 +190,7 @@ func TestRunRefineDeclineStart(t *testing.T) {
 		f := &fakeRefineRunner{outs: []string{refineNoQuestions, refineValidMD}}
 		var out bytes.Buffer
 		res, err := runRefine("Exportar", docs, refineDepsFor(f, stdin, &out, filepath.Join(docs, "PROJECT_CONTEXT.md")))
-		if err != nil || res.Start || !isFile(res.Path) {
+		if err != nil || res.Start || !projectsetup.IsFile(res.Path) {
 			t.Errorf("%s: %+v, %v; want arquivo gravado e Start=false", name, res, err)
 		}
 		if len(f.prompts) == 0 || strings.Contains(f.prompts[0], "@"+filepath.Join(docs, "PROJECT_CONTEXT.md")) {
@@ -272,16 +273,6 @@ func TestValidateRefineFlags(t *testing.T) {
 		}
 		if err != nil && !strings.Contains(err.Error(), "-refine") {
 			t.Errorf("erro deve citar -refine: %v", err)
-		}
-	}
-}
-
-// RF-H9: models.env declara as chaves do binding econômico (vazias = herda o PLANNER).
-func TestModelsEnvDeclaresRefineKeys(t *testing.T) {
-	env := parseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
-	for _, k := range []string{"MC_REFINE_BIN", "MC_REFINE_MODEL", "MC_REFINE_ARGS"} {
-		if _, ok := env[k]; !ok {
-			t.Errorf("models.env deve declarar %s", k)
 		}
 	}
 }

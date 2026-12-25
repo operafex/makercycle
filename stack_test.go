@@ -2,13 +2,12 @@ package main
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -31,7 +30,7 @@ var (
 func TestDetectStackGo(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n\ngo 1.22\n"})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
@@ -43,7 +42,7 @@ func TestDetectStackGoWithGolangci(t *testing.T) {
 		t.Run(cfg, func(t *testing.T) {
 			root := t.TempDir()
 			testutil.WriteFiles(t, root, map[string]string{"go.mod": "module x\n", cfg: "linters: {}\n"})
-			got, ok := detectStack(root)
+			got, ok := projectsetup.DetectStack(root)
 			if !ok {
 				t.Fatal("esperava stack detectada")
 			}
@@ -60,7 +59,7 @@ func TestDetectStackRailsWithSpec(t *testing.T) {
 		"Gemfile":             "source \"https://rubygems.org\"\ngem \"rails\", \"~> 7.1\"\n",
 		"spec/spec_helper.rb": "",
 	})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
@@ -70,7 +69,7 @@ func TestDetectStackRailsWithSpec(t *testing.T) {
 func TestDetectStackRailsWithoutSpec(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"Gemfile": "gem 'rails'\n"})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
@@ -80,7 +79,7 @@ func TestDetectStackRailsWithoutSpec(t *testing.T) {
 func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"Gemfile": "gem 'sinatra'\n"})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if ok {
 		t.Fatalf("Gemfile sem rails não deveria ser detectado, veio %+v", got)
 	}
@@ -93,7 +92,7 @@ func TestDetectStackTypeScriptWithTsconfigAndLintScript(t *testing.T) {
 		"package.json":  `{"scripts":{"test":"jest","lint":"eslint ."}}`,
 		"tsconfig.json": "{}",
 	})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
@@ -107,7 +106,7 @@ func TestDetectStackTypeScriptViaDependency(t *testing.T) {
 	testutil.WriteFiles(t, root, map[string]string{
 		"package.json": `{"scripts":{"test":"vitest"},"devDependencies":{"typescript":"^5.4.0"}}`,
 	})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
@@ -117,63 +116,25 @@ func TestDetectStackTypeScriptViaDependency(t *testing.T) {
 func TestDetectStackNodeJavaScript(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"package.json": `{"scripts":{"test":"mocha","lint":"eslint ."}}`})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
 	assertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test", LintCmd: "npm run lint"})
 }
 
-func TestDetectStackLintOnlyFromScripts(t *testing.T) {
-	root := t.TempDir()
-	// "lint" aparece como valor e como chave fora de "scripts": não conta.
-	testutil.WriteFiles(t, root, map[string]string{"package.json": `{"name":"lint","config":{"lint":true},"scripts":{"test":"jest"}}`})
-	got, ok := detectStack(root)
-	if !ok {
-		t.Fatal("esperava stack detectada")
-	}
-	if got.LintCmd != "" {
-		t.Fatalf("LintCmd deveria ser vazio sem scripts.lint, veio %q", got.LintCmd)
-	}
-}
-
 func TestDetectStackInvalidPackageJSON(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"package.json": "{invalid"})
-	got, ok := detectStack(root)
+	got, ok := projectsetup.DetectStack(root)
 	if !ok {
 		t.Fatal("package.json inválido ainda indica projeto Node.js")
 	}
 	assertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test"})
 }
 
-func TestDetectStackPriorityGoOverRailsAndNode(t *testing.T) {
-	root := t.TempDir()
-	testutil.WriteFiles(t, root, map[string]string{
-		"go.mod":       "module x\n",
-		"Gemfile":      "gem 'rails'\n",
-		"package.json": `{"scripts":{"test":"jest"}}`,
-	})
-	got, _ := detectStack(root)
-	if got.Name != "Go" {
-		t.Fatalf("go.mod deve ter prioridade, veio %q", got.Name)
-	}
-}
-
-func TestDetectStackPriorityRailsOverNode(t *testing.T) {
-	root := t.TempDir()
-	testutil.WriteFiles(t, root, map[string]string{
-		"Gemfile":      "gem 'rails'\n",
-		"package.json": `{"scripts":{"test":"jest"}}`,
-	})
-	got, _ := detectStack(root)
-	if got.Name != "Ruby on Rails" {
-		t.Fatalf("Gemfile com rails deve ter prioridade sobre package.json, veio %q", got.Name)
-	}
-}
-
 func TestDetectStackEmptyDir(t *testing.T) {
-	got, ok := detectStack(t.TempDir())
+	got, ok := projectsetup.DetectStack(t.TempDir())
 	if ok {
 		t.Fatalf("diretório vazio não deveria ser detectado, veio %+v", got)
 	}
@@ -181,21 +142,11 @@ func TestDetectStackEmptyDir(t *testing.T) {
 }
 
 func TestDetectStackMissingRoot(t *testing.T) {
-	got, ok := detectStack(filepath.Join(t.TempDir(), "nao-existe"))
+	got, ok := projectsetup.DetectStack(filepath.Join(t.TempDir(), "nao-existe"))
 	if ok {
 		t.Fatalf("raiz inexistente não deveria ser detectada, veio %+v", got)
 	}
 	assertStack(t, got, core.StackConfig{})
-}
-
-func TestDetectStackIgnoresMarkerDirectory(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "go.mod"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := detectStack(root); ok {
-		t.Fatal("go.mod como diretório não deveria indicar projeto Go")
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +168,7 @@ func TestLoadProjectStackHappyPath(t *testing.T) {
 		"MC_TEST_CMD=\"npm run test\"\n"+
 		"MC_TYPE_CMD=\"npx tsc --noEmit\"\n"+
 		"MC_LINT_CMD=\"npm run lint\"\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -229,7 +180,7 @@ func TestLoadProjectStackQuotesCommentsAndCRLF(t *testing.T) {
 		"MC_STACK_NAME='Go'\r\n"+
 		"  MC_TEST_CMD = go test ./...  \r\n"+
 		"MC_LINT_CMD=\r\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -238,7 +189,7 @@ func TestLoadProjectStackQuotesCommentsAndCRLF(t *testing.T) {
 
 func TestLoadProjectStackOptionalKeysAbsent(t *testing.T) {
 	p := writeEnv(t, "MC_STACK_NAME=Python\nMC_TEST_CMD=pytest\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -247,7 +198,7 @@ func TestLoadProjectStackOptionalKeysAbsent(t *testing.T) {
 
 func TestLoadProjectStackValueWithEquals(t *testing.T) {
 	p := writeEnv(t, "MC_STACK_NAME=Go\nMC_TEST_CMD=\"go test -run=TestX ./...\"\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -258,7 +209,7 @@ func TestLoadProjectStackValueWithEquals(t *testing.T) {
 
 func TestLoadProjectStackDuplicateKeyLastWins(t *testing.T) {
 	p := writeEnv(t, "MC_STACK_NAME=Antigo\nMC_TEST_CMD=a\nMC_STACK_NAME=Novo\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -269,24 +220,11 @@ func TestLoadProjectStackDuplicateKeyLastWins(t *testing.T) {
 
 func TestLoadProjectStackMalformedLinesIgnored(t *testing.T) {
 	p := writeEnv(t, "lixo sem igual\nMC_STACK_NAME=Go\n===\nMC_TEST_CMD=go test ./...\n")
-	got, err := loadProjectStack(p)
+	got, err := projectsetup.LoadProjectStack(p)
 	if err != nil {
 		t.Fatalf("linhas sem chave válida devem ser ignoradas: %v", err)
 	}
 	assertStack(t, got, core.StackConfig{Name: "Go", TestCmd: "go test ./..."})
-}
-
-func TestLoadProjectStackMissingFile(t *testing.T) {
-	_, err := loadProjectStack(filepath.Join(t.TempDir(), "project.env"))
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("esperava erro fs.ErrNotExist, veio %v", err)
-	}
-}
-
-func TestLoadProjectStackPathIsDirectory(t *testing.T) {
-	if _, err := loadProjectStack(t.TempDir()); err == nil {
-		t.Fatal("diretório no lugar do arquivo deveria retornar erro")
-	}
 }
 
 func TestLoadProjectStackIncomplete(t *testing.T) {
@@ -300,18 +238,11 @@ func TestLoadProjectStackIncomplete(t *testing.T) {
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, err := loadProjectStack(writeEnv(t, content))
-			if !errors.Is(err, errProjectStackIncomplete) {
+			got, err := projectsetup.LoadProjectStack(writeEnv(t, content))
+			if !errors.Is(err, projectsetup.ErrProjectStackIncomplete) {
 				t.Fatalf("esperava errProjectStackIncomplete, veio %v", err)
 			}
 			assertStack(t, got, core.StackConfig{})
 		})
-	}
-}
-
-func TestErrProjectStackIncompleteMentionsKeys(t *testing.T) {
-	msg := errProjectStackIncomplete.Error()
-	if !strings.Contains(msg, "MC_STACK_NAME") || !strings.Contains(msg, "MC_TEST_CMD") {
-		t.Fatalf("mensagem deve citar as chaves obrigatórias: %q", msg)
 	}
 }

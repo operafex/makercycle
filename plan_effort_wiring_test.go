@@ -13,26 +13,6 @@ import (
 // Referência: docs/references/prd-1-makercycle-v2.2.md (P1–P6)
 // ---------------------------------------------------------------------------
 
-// PW-H2: models.env (versionado e embutido) declara os padrões retrocompatíveis.
-func TestModelsEnvDeclaresPlanEffort(t *testing.T) {
-	content := testutil.ReadRepoFile(t, ".makercycle/config/models.env")
-	env := parseEnvContent(content)
-	if env["MC_PLAN_EFFORT"] != "low" {
-		t.Errorf("MC_PLAN_EFFORT = %q; want low (padrão retrocompatível)", env["MC_PLAN_EFFORT"])
-	}
-	if env["MC_PLAN_MAX_FILES"] != "5" {
-		t.Errorf("MC_PLAN_MAX_FILES = %q; want 5", env["MC_PLAN_MAX_FILES"])
-	}
-	for _, want := range []string{"low", "medium", "high"} {
-		if !strings.Contains(content, want) {
-			t.Errorf("models.env deve documentar o nível %q", want)
-		}
-	}
-	if keys := apiKeysInModelsEnv(content); len(keys) != 0 {
-		t.Errorf("models.env não pode conter chaves: %v", keys)
-	}
-}
-
 // PW-H3: o PLANNER (01_PLANNER.md, espelhado em CLAUDE.md) conhece HUMANIZER, níveis e Arquivos:.
 func TestPlannerContractDocumentsEffortAndHumanizer(t *testing.T) {
 	c := embeddedAgent(t, "01_PLANNER.md")

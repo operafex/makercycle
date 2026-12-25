@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
-func runDeterministicChecks(stack core.StackConfig) bool {
+func RunDeterministicChecks(stack core.StackConfig) bool {
 	var report strings.Builder
 	allPassed := true
 
@@ -34,7 +34,7 @@ func runDeterministicChecks(stack core.StackConfig) bool {
 		runlog.HoldIfInterrupted()
 		t0 := time.Now()
 		core.WithSpinner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK | %s", c.cmd), func() {
-			output, err = runShellCommand(c.cmd)
+			output, err = RunShellCommand(c.cmd)
 		})
 		fmt.Print(output)
 		status := "PASSED"

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -140,7 +141,7 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	var lines bytes.Buffer
 	p := newProgressReporter(progressConfig{Path: path, Lines: &lines, Now: clock, RunID: "r1",
 		Demand: "docs/demands/2026-12-12-x.md", LogFile: "docs/logs/x.log", MaxAttempts: 3})
-	if isFile(path) {
+	if projectsetup.IsFile(path) {
 		t.Fatal("o construtor não deve gravar o arquivo")
 	}
 
@@ -206,7 +207,7 @@ func TestProgressReporterWithoutLines(t *testing.T) {
 	clock, _ := testClock()
 	p := newProgressReporter(progressConfig{Path: path, Now: clock, MaxAttempts: 1})
 	p.StageStart("S3", 1)
-	if p.State().Stage != "S3" || !isFile(path) {
+	if p.State().Stage != "S3" || !projectsetup.IsFile(path) {
 		t.Fatal("PROGRESS.json deve ser gravado mesmo sem linhas")
 	}
 }

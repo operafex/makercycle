@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -454,7 +455,7 @@ func TestCycleSelectStackAbreMenuEGravaEscolha(t *testing.T) {
 	if !strings.Contains(r.Out, "Qual stack deve ser utilizada nesta execução?") || strings.Contains(r.Out, "[INFO] Stack do projeto") {
 		t.Errorf("-select-stack deve abrir o menu no lugar da linha [INFO]:\n%s", r.Out)
 	}
-	env := parseEnvContent(h.ReadFile(".makercycle/config/project.env"))
+	env := projectsetup.ParseEnvContent(h.ReadFile(".makercycle/config/project.env"))
 	if !strings.Contains(env["MC_STACK_NAME"], "TypeScript") {
 		t.Errorf("MC_STACK_NAME em project.env = %q; want a stack TypeScript escolhida", env["MC_STACK_NAME"])
 	}
@@ -475,7 +476,7 @@ func TestCycleSetupConfirmaStackDetectada(t *testing.T) {
 	if !strings.Contains(r.Out, "[STACK] Detectada: Go") || !strings.Contains(r.Out, "Confirmar esta stack como padrão do projeto?") {
 		t.Errorf("-setup deve pedir a confirmação da stack detectada:\n%s", r.Out)
 	}
-	if env := parseEnvContent(h.ReadFile(".makercycle/config/project.env")); env["MC_STACK_NAME"] != "Go" {
+	if env := projectsetup.ParseEnvContent(h.ReadFile(".makercycle/config/project.env")); env["MC_STACK_NAME"] != "Go" {
 		t.Errorf("MC_STACK_NAME em project.env = %q; want Go", env["MC_STACK_NAME"])
 	}
 	if got := h.Roles(); len(got) != 1 || got[0] != "scout" {

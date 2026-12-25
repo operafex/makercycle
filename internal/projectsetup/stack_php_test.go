@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"path/filepath"
@@ -7,12 +7,6 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
-
-// ---------------------------------------------------------------------------
-// Task 7: detecção da stack PHP sem suíte unitária (OpenCart) em stack.go
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: PH-*)
-// Referência: docs/references/prd-2-makercycle-v2.1.md (L9)
-// ---------------------------------------------------------------------------
 
 // PH-H1: comando determinístico de sintaxe sobre os PHP alterados (HEAD + não rastreados, sem removidos).
 func TestPHPSyntaxCheckCmd(t *testing.T) {
@@ -26,7 +20,7 @@ func TestPHPSyntaxCheckCmd(t *testing.T) {
 func TestDetectStackPHPWithoutUnitSuite(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteTestFile(t, filepath.Join(dir, "composer.json"), `{"name": "opencart/opencart"}`)
-	got, ok := detectStack(dir)
+	got, ok := DetectStack(dir)
 	want := core.StackConfig{Name: "PHP", TestCmd: phpSyntaxCheckCmd, TypeCmd: "", LintCmd: ""}
 	if !ok || got != want {
 		t.Errorf("detectStack = %+v, %v; want %+v", got, ok, want)
@@ -40,7 +34,7 @@ func TestDetectStackPHPWithPHPUnitAndPHPStan(t *testing.T) {
 		testutil.WriteTestFile(t, filepath.Join(dir, "composer.json"), `{}`)
 		testutil.WriteTestFile(t, filepath.Join(dir, files[0]), "<phpunit/>")
 		testutil.WriteTestFile(t, filepath.Join(dir, files[1]), "parameters:\n")
-		got, ok := detectStack(dir)
+		got, ok := DetectStack(dir)
 		want := core.StackConfig{Name: "PHP", TestCmd: "vendor/bin/phpunit", TypeCmd: "", LintCmd: "vendor/bin/phpstan analyse --no-progress"}
 		if !ok || got != want {
 			t.Errorf("%v: detectStack = %+v, %v; want %+v", files, got, ok, want)
@@ -53,17 +47,17 @@ func TestDetectStackPHPPriority(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteTestFile(t, filepath.Join(dir, "composer.json"), `{}`)
 	testutil.WriteTestFile(t, filepath.Join(dir, "package.json"), `{"scripts": {"lint": "eslint ."}}`)
-	if got, _ := detectStack(dir); got.Name != "PHP" {
+	if got, _ := DetectStack(dir); got.Name != "PHP" {
 		t.Errorf("composer.json + package.json: %q; want PHP", got.Name)
 	}
 	testutil.WriteTestFile(t, filepath.Join(dir, "go.mod"), "module x\n")
-	if got, _ := detectStack(dir); got.Name != "Go" {
+	if got, _ := DetectStack(dir); got.Name != "Go" {
 		t.Errorf("go.mod vence: %q", got.Name)
 	}
 	rails := t.TempDir()
 	testutil.WriteTestFile(t, filepath.Join(rails, "composer.json"), `{}`)
 	testutil.WriteTestFile(t, filepath.Join(rails, "Gemfile"), "gem 'rails'\n")
-	if got, _ := detectStack(rails); got.Name != "Ruby on Rails" {
+	if got, _ := DetectStack(rails); got.Name != "Ruby on Rails" {
 		t.Errorf("Rails vence PHP: %q", got.Name)
 	}
 }
@@ -72,7 +66,7 @@ func TestDetectStackPHPPriority(t *testing.T) {
 func TestDetectStackPHPIgnoresComposerDirectory(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteTestFile(t, filepath.Join(dir, "composer.json", "x"), "")
-	if _, ok := detectStack(dir); ok {
+	if _, ok := DetectStack(dir); ok {
 		t.Error("composer.json como diretório não indica projeto PHP")
 	}
 }

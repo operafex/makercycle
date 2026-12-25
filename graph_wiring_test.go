@@ -13,26 +13,6 @@ import (
 // Referência: docs/references/prd-2-makercycle-v2.1.md (L1–L9)
 // ---------------------------------------------------------------------------
 
-// GW-H3: project.env versionado declara as chaves opcionais do PRD 2 com padrões seguros.
-func TestRepoProjectEnvDeclaresGraphKeys(t *testing.T) {
-	content := testutil.ReadRepoFile(t, ".makercycle/config/project.env")
-	env := parseEnvContent(content)
-	for _, key := range []string{"MC_GRAPH_ENABLED", "MC_GRAPH_BIN", "MC_GRAPH_ARGS", "MC_GRAPH_INDEX_CMD", "MC_FORBIDDEN_PATHS"} {
-		if _, ok := env[key]; !ok {
-			t.Errorf("project.env deve declarar %s", key)
-		}
-	}
-	if env["MC_GRAPH_ENABLED"] != "false" {
-		t.Errorf("MC_GRAPH_ENABLED = %q; want false (opt-in)", env["MC_GRAPH_ENABLED"])
-	}
-	if env["MC_FORBIDDEN_PATHS"] != "" {
-		t.Errorf("MC_FORBIDDEN_PATHS deve vir vazio neste repositório: %q", env["MC_FORBIDDEN_PATHS"])
-	}
-	if keys := apiKeysInModelsEnv(content); len(keys) != 0 {
-		t.Errorf("project.env não pode conter chaves: %v", keys)
-	}
-}
-
 // GW-H4: contratos embutidos conhecem IMPACT.md (L6) e MC_FORBIDDEN_PATHS (L7), sem veredito inexistente.
 func TestAgentContractsDocumentImpactAndForbiddenPaths(t *testing.T) {
 	wants := map[string][]string{

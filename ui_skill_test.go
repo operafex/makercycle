@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/agentskills"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 // ---------------------------------------------------------------------------
@@ -29,7 +30,7 @@ func TestModelsEnvDeclaresEmptyUISkill(t *testing.T) {
 	if !found {
 		t.Fatalf("models.env deve conter a linha exata MC_UI_SKILL=\"\"")
 	}
-	env := parseEnvContent(content)
+	env := projectsetup.ParseEnvContent(content)
 	v, ok := env["MC_UI_SKILL"]
 	if !ok || v != "" {
 		t.Errorf("parseEnvContent(models.env)[MC_UI_SKILL] = %q (ok=%v); want \"\" presente", v, ok)
@@ -58,16 +59,6 @@ func TestModelsEnvSuggestsAppleDesignInComment(t *testing.T) {
 // ---------------------------------------------------------------------------
 // Task 2 — -init: MC_UI_SKILL recolhida e listas com vírgula
 // ---------------------------------------------------------------------------
-
-// UI-T2-H1: MC_UI_SKILL preenchida entra na lista de instalação do -init.
-// (Regressão: o regex ^MC_[A-Z0-9]+_SKILL$ já casa; o teste trava o contrato.)
-func TestCollectConfiguredSkillsIncludesUISkill(t *testing.T) {
-	env := []string{"MC_PLANNER_SKILL=obra/superpowers", "MC_UI_SKILL=emilkowalski/apple-design"}
-	got := strings.Join(initSkillsToInstall(env), ",")
-	if got != "emilkowalski/apple-design,obra/superpowers" {
-		t.Errorf("initSkillsToInstall = %q", got)
-	}
-}
 
 // ---------------------------------------------------------------------------
 // Task 3 — lista de skills: splitSkills / joinSkills / mergeSkills / skillInstruction

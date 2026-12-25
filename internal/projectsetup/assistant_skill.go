@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"bytes"
@@ -83,7 +83,7 @@ func validateAssistantSkill(content []byte) error {
 func assistantSkillDestinations(root string, all bool) []string {
 	var dests []string
 	for _, tool := range assistantSkillTools {
-		if all || isDir(filepath.Join(root, tool)) {
+		if all || IsDir(filepath.Join(root, tool)) {
 			dests = append(dests, filepath.Join(root, tool, "skills", "makercycle", "SKILL.md"))
 		}
 	}
@@ -107,11 +107,11 @@ func refuseSymlink(path string) error {
 
 // provisionAssistantSkill grava a skill oficial em cada destino: criada, mantida (idêntica) ou atualizada.
 // A skill pertence ao makercycle, então uma cópia diferente é sempre substituída (sem exigir -force).
-func provisionAssistantSkill(root string, content []byte, all bool) ([]initFileResult, error) {
+func ProvisionAssistantSkill(root string, content []byte, all bool) ([]InitFileResult, error) {
 	if err := validateAssistantSkill(content); err != nil {
 		return nil, err
 	}
-	var res []initFileResult
+	var res []InitFileResult
 	for _, dest := range assistantSkillDestinations(root, all) {
 		dir := filepath.Dir(dest)
 		for _, p := range []string{filepath.Dir(dir), dir, dest} {
@@ -122,10 +122,10 @@ func provisionAssistantSkill(root string, content []byte, all bool) ([]initFileR
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return res, err
 		}
-		action := initActionCreated
+		action := InitActionCreated
 		if cur, err := os.ReadFile(dest); err == nil {
 			if bytes.Equal(cur, content) {
-				res = append(res, initFileResult{Path: dest, Action: initActionKept})
+				res = append(res, InitFileResult{Path: dest, Action: InitActionKept})
 				continue
 			}
 			action = initActionUpdated
@@ -135,7 +135,7 @@ func provisionAssistantSkill(root string, content []byte, all bool) ([]initFileR
 		if err := core.WriteFileAtomic(dest, content, 0o644); err != nil {
 			return res, err
 		}
-		res = append(res, initFileResult{Path: dest, Action: action})
+		res = append(res, InitFileResult{Path: dest, Action: action})
 	}
 	return res, nil
 }

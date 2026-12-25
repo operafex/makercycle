@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/planning"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 // Grafo de impacto (PRD 2 v2.1, L1/L2/L4): ativação opt-in, contrato genérico de CLI externa,
@@ -257,7 +258,7 @@ func isPathCandidate(w string) bool {
 		return true
 	}
 	ext := filepath.Ext(w)
-	for _, e := range codeFileExtensions {
+	for _, e := range projectsetup.CodeFileExtensions {
 		if ext == e {
 			return true
 		}

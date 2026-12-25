@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
 // Índice do grafo ligado ao HEAD do git e geração do mapa de impacto (PRD 2 v2.1, L2/L3/L4).
@@ -147,10 +148,10 @@ func newImpactDeps(docsDir string) impactDeps {
 	return impactDeps{
 		LookPath:   exec.LookPath,
 		Run:        execGraphRunner,
-		Shell:      runShellCommand,
+		Shell:      projectsetup.RunShellCommand,
 		GitHead:    gitHeadCommit,
 		GitDirty:   func() (bool, error) { return gitWorkspaceDirty(docsDir) },
-		FileExists: isFile,
+		FileExists: projectsetup.IsFile,
 		Now:        time.Now,
 	}
 }

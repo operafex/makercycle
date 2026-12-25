@@ -1,4 +1,4 @@
-package main
+package projectsetup
 
 import (
 	"errors"
@@ -14,13 +14,13 @@ import (
 )
 
 // modelsEnvPath é o models.env do projeto (versionado, sem segredos).
-const modelsEnvPath = ".makercycle/config/models.env"
+const ModelsEnvPath = ".makercycle/config/models.env"
 
 // Rótulos das ações do -init (aparecem no terminal e no log; são contrato de teste).
 const (
-	initActionCreated      = "criado"
-	initActionKept         = "mantido"
-	initActionOverwritten  = "sobrescrito"
+	InitActionCreated      = "criado"
+	InitActionKept         = "mantido"
+	InitActionOverwritten  = "sobrescrito"
 	initActionUpdated      = "atualizado"
 	initActionFromGlobal   = "copiado da home"
 	initActionFromEmbedded = "template embutido"
@@ -32,17 +32,17 @@ const gitignoreHeader = "# MakerCycle (gerado por makercycle -init)"
 var gitignoreEntries = []string{".makercycle/state/", ".makercycle/telemetry/", ".makercycle/config/secrets.env"}
 
 // codeFileExtensions são as extensões que indicam a existência de código-fonte (SCAN do -init).
-var codeFileExtensions = []string{".go", ".rb", ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".rs", ".php", ".cs", ".swift", ".c", ".h", ".cpp", ".ex", ".exs", ".scala", ".dart"}
+var CodeFileExtensions = []string{".go", ".rb", ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".rs", ".php", ".cs", ".swift", ".c", ".h", ".cpp", ".ex", ".exs", ".scala", ".dart"}
 
 // codeScanSkipDirs são pastas (além das ocultas) ignoradas na detecção de código.
 var codeScanSkipDirs = map[string]bool{"node_modules": true, "vendor": true, "dist": true, "build": true, "target": true}
 
-type initFileResult struct {
+type InitFileResult struct {
 	Path   string // caminho no disco (filepath.Join do destino informado)
 	Action string // um dos initAction*
 }
 
-type initPaths struct {
+type InitPaths struct {
 	Root             string // raiz do projeto ("." no CLI)
 	DocsDir          string // relativo a Root
 	GlobalModelsEnv  string // "" = sem home
@@ -51,45 +51,45 @@ type initPaths struct {
 
 // extractEmbeddedAgents grava os *.md de nível superior de embeddedAgentsDir em destDir.
 // Arquivos existentes são mantidos, salvo com force.
-func extractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]initFileResult, error) {
-	entries, err := fs.ReadDir(agents, embeddedAgentsDir)
+func ExtractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]InitFileResult, error) {
+	entries, err := fs.ReadDir(agents, EmbeddedAgentsDir)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return nil, err
 	}
-	var res []initFileResult
+	var res []InitFileResult
 	for _, e := range entries {
 		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".md") {
 			continue
 		}
-		data, err := fs.ReadFile(agents, path.Join(embeddedAgentsDir, e.Name()))
+		data, err := fs.ReadFile(agents, path.Join(EmbeddedAgentsDir, e.Name()))
 		if err != nil {
 			return res, err
 		}
 		dest := filepath.Join(destDir, e.Name())
-		action := initActionCreated
+		action := InitActionCreated
 		if _, statErr := os.Stat(dest); statErr == nil {
 			if !force {
-				res = append(res, initFileResult{Path: dest, Action: initActionKept})
+				res = append(res, InitFileResult{Path: dest, Action: InitActionKept})
 				continue
 			}
-			action = initActionOverwritten
+			action = InitActionOverwritten
 		} else if !errors.Is(statErr, fs.ErrNotExist) {
 			return res, statErr
 		}
 		if err := core.WriteFileAtomic(dest, data, 0644); err != nil {
 			return res, err
 		}
-		res = append(res, initFileResult{Path: dest, Action: action})
+		res = append(res, InitFileResult{Path: dest, Action: action})
 	}
 	return res, nil
 }
 
 // ensureDocsGitkeeps cria <docs>/{demands,logs,references} com .gitkeep vazio (existentes são preservados).
-func ensureDocsGitkeeps(docsDir string) ([]initFileResult, error) {
-	var res []initFileResult
+func ensureDocsGitkeeps(docsDir string) ([]InitFileResult, error) {
+	var res []InitFileResult
 	for _, sub := range []string{"demands", "logs", "references"} {
 		dir := filepath.Join(docsDir, sub)
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -99,12 +99,12 @@ func ensureDocsGitkeeps(docsDir string) ([]initFileResult, error) {
 		_, statErr := os.Stat(keep)
 		switch {
 		case statErr == nil:
-			res = append(res, initFileResult{Path: keep, Action: initActionKept})
+			res = append(res, InitFileResult{Path: keep, Action: InitActionKept})
 		case errors.Is(statErr, fs.ErrNotExist):
 			if err := os.WriteFile(keep, nil, 0644); err != nil {
 				return res, err
 			}
-			res = append(res, initFileResult{Path: keep, Action: initActionCreated})
+			res = append(res, InitFileResult{Path: keep, Action: InitActionCreated})
 		default:
 			return res, statErr
 		}
@@ -113,7 +113,7 @@ func ensureDocsGitkeeps(docsDir string) ([]initFileResult, error) {
 }
 
 // globalModelsEnvPath devolve <home>/.makercycle/config/models.env.
-func globalModelsEnvPath(home string) (string, error) {
+func GlobalModelsEnvPath(home string) (string, error) {
 	if strings.TrimSpace(home) == "" {
 		return "", errors.New("diretório home indisponível")
 	}
@@ -122,29 +122,29 @@ func globalModelsEnvPath(home string) (string, error) {
 
 // provisionModelsEnv garante o models.env do projeto: mantém o existente; senão copia o global
 // (arquivo regular) ou, na ausência dele, grava o template embutido.
-func provisionModelsEnv(projectPath, globalPath string, template []byte) (initFileResult, error) {
-	if isFile(projectPath) {
-		return initFileResult{Path: projectPath, Action: initActionKept}, nil
+func provisionModelsEnv(projectPath, globalPath string, template []byte) (InitFileResult, error) {
+	if IsFile(projectPath) {
+		return InitFileResult{Path: projectPath, Action: InitActionKept}, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(projectPath), 0755); err != nil {
-		return initFileResult{}, err
+		return InitFileResult{}, err
 	}
 	data, action := template, initActionFromEmbedded
-	if globalPath != "" && isFile(globalPath) {
+	if globalPath != "" && IsFile(globalPath) {
 		b, err := os.ReadFile(globalPath)
 		if err != nil {
-			return initFileResult{}, err
+			return InitFileResult{}, err
 		}
 		data, action = b, initActionFromGlobal
 	}
 	if err := core.WriteFileAtomic(projectPath, data, 0644); err != nil {
-		return initFileResult{}, err
+		return InitFileResult{}, err
 	}
-	return initFileResult{Path: projectPath, Action: action}, nil
+	return InitFileResult{Path: projectPath, Action: action}, nil
 }
 
 // saveGlobalModelsEnv copia o models.env do projeto para o caminho global (sobrescreve; pasta 0700, arquivo 0600).
-func saveGlobalModelsEnv(projectPath, globalPath string) error {
+func SaveGlobalModelsEnv(projectPath, globalPath string) error {
 	if strings.TrimSpace(globalPath) == "" {
 		return errors.New("caminho global de models.env vazio")
 	}
@@ -216,7 +216,7 @@ func ensureGitignoreEntries(path string, entries []string) ([]string, error) {
 }
 
 // provisionInitAssets cria a estrutura .makercycle/ e provisiona agentes, .gitkeep, models.env e .gitignore.
-func provisionInitAssets(p initPaths, agents fs.FS, modelsTemplate []byte, force bool) ([]initFileResult, error) {
+func ProvisionInitAssets(p InitPaths, agents fs.FS, modelsTemplate []byte, force bool) ([]InitFileResult, error) {
 	mcDir := filepath.Join(p.Root, ".makercycle")
 	for _, sub := range []string{"agents", "config", "state", "telemetry"} {
 		dir := filepath.Join(mcDir, sub)
@@ -225,10 +225,10 @@ func provisionInitAssets(p initPaths, agents fs.FS, modelsTemplate []byte, force
 		}
 	}
 
-	var all []initFileResult
+	var all []InitFileResult
 
 	agentsDir := filepath.Join(mcDir, "agents")
-	res, err := extractEmbeddedAgents(agents, agentsDir, force)
+	res, err := ExtractEmbeddedAgents(agents, agentsDir, force)
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", agentsDir, err)
 	}
@@ -241,14 +241,14 @@ func provisionInitAssets(p initPaths, agents fs.FS, modelsTemplate []byte, force
 	}
 	all = append(all, res...)
 
-	modelsPath := filepath.Join(p.Root, modelsEnvPath)
+	modelsPath := filepath.Join(p.Root, ModelsEnvPath)
 	mr, err := provisionModelsEnv(modelsPath, p.GlobalModelsEnv, modelsTemplate)
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", modelsPath, err)
 	}
 	all = append(all, mr)
 
-	secretsPath := filepath.Join(p.Root, secretsEnvPath)
+	secretsPath := filepath.Join(p.Root, SecretsEnvPath)
 	sr, err := provisionSecretsEnv(secretsPath, p.GlobalSecretsEnv)
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", secretsPath, err)
@@ -262,21 +262,21 @@ func provisionInitAssets(p initPaths, agents fs.FS, modelsTemplate []byte, force
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", giPath, err)
 	}
-	action := initActionKept
+	action := InitActionKept
 	switch {
 	case len(added) > 0 && !existed:
-		action = initActionCreated
+		action = InitActionCreated
 	case len(added) > 0:
 		action = initActionUpdated
 	}
-	all = append(all, initFileResult{Path: giPath, Action: action})
+	all = append(all, InitFileResult{Path: giPath, Action: action})
 	return all, nil
 }
 
 // hasCodeFiles informa se root contém arquivos de código (ignora pastas ocultas e de dependências/build).
-func hasCodeFiles(root string) bool {
+func HasCodeFiles(root string) bool {
 	exts := map[string]bool{}
-	for _, e := range codeFileExtensions {
+	for _, e := range CodeFileExtensions {
 		exts[e] = true
 	}
 	found := false
@@ -303,12 +303,12 @@ func hasCodeFiles(root string) bool {
 }
 
 // initSkillsToInstall devolve as skills declaradas em MC_*_SKILL (sem fallback para as flags).
-func initSkillsToInstall(environ []string) []string {
+func InitSkillsToInstall(environ []string) []string {
 	return agentskills.CollectConfiguredSkills(environ)
 }
 
 // initRequiredBinaries lista os binários exigidos: os dos agentes (únicos), npx (só com skills) e git.
-func initRequiredBinaries(agents []core.AgentBinding, skills []string) []string {
+func InitRequiredBinaries(agents []core.AgentBinding, skills []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(n string) {
@@ -330,7 +330,7 @@ func initRequiredBinaries(agents []core.AgentBinding, skills []string) []string 
 
 // refreshBindingFromEnv aplica MC_<ALIAS>_{BIN,MODEL,ARGS,SKILL} não vazios sobre o binding,
 // exceto os campos cujas flags (<alias>-bin|-model|-args|-skill) foram passadas explicitamente.
-func refreshBindingFromEnv(a core.AgentBinding, getenv func(string) string, setFlags map[string]bool) core.AgentBinding {
+func RefreshBindingFromEnv(a core.AgentBinding, getenv func(string) string, setFlags map[string]bool) core.AgentBinding {
 	prefix := "MC_" + strings.ToUpper(a.Alias) + "_"
 	flagPrefix := strings.ToLower(a.Alias) + "-"
 	apply := func(suffix string, field *string) {

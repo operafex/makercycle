@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -24,14 +25,14 @@ func TestBuildScoutPromptForLegacyWhenNothingToAdd(t *testing.T) {
 // WR-H2: com banco definido, o SCOUT recebe MC_DATABASE.
 func TestBuildScoutPromptForInjectsDatabase(t *testing.T) {
 	base := buildScoutPrompt("", "docs", "Go")
-	if got, want := buildScoutPromptFor("", "docs", "Go", "SQLite", false), withDatabaseContext(base, "SQLite"); got != want {
+	if got, want := buildScoutPromptFor("", "docs", "Go", "SQLite", false), projectsetup.WithDatabaseContext(base, "SQLite"); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
 
 // WR-H3: em projeto novo, o SCOUT é instruído a gerar PROJECT_CONTEXT.md inicial com stack e banco, sem falhar por diretório vazio.
 func TestBuildScoutPromptForGreenfield(t *testing.T) {
-	base := withDatabaseContext(buildScoutPrompt("", "docs", "Rust"), "PostgreSQL")
+	base := projectsetup.WithDatabaseContext(buildScoutPrompt("", "docs", "Rust"), "PostgreSQL")
 	got := buildScoutPromptFor("", "docs", "Rust", "PostgreSQL", true)
 	if !strings.HasPrefix(got, base) {
 		t.Fatalf("o prompt de projeto novo deve estender o prompt com banco:\n%q", got)
@@ -62,9 +63,9 @@ func runSetupFlow(t *testing.T, input string) (setupOutcome, string, []string, e
 	t.Helper()
 	closeGlobalRunLog(t)
 	t.Setenv("MC_DATABASE", "")
-	orig := defaultPromptTimeout
-	defaultPromptTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { defaultPromptTimeout = orig })
+	orig := projectsetup.DefaultPromptTimeout
+	projectsetup.DefaultPromptTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { projectsetup.DefaultPromptTimeout = orig })
 	var detected []string
 	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
 		detected = append(detected, detectedName)
@@ -86,10 +87,10 @@ func TestRunProjectSetupGreenfieldPresetAndDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v\n%s", err, stdout)
 	}
-	if !strings.Contains(stdout, stackPresetMenuTitle) || !strings.Contains(stdout, databaseMenuTitle) {
+	if !strings.Contains(stdout, projectsetup.StackPresetMenuTitle) || !strings.Contains(stdout, projectsetup.DatabaseMenuTitle) {
 		t.Errorf("projeto novo deve exibir presets e banco:\n%s", stdout)
 	}
-	env := parseEnvContent(testutil.ReadString(t, projectEnvPath))
+	env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath))
 	for k, v := range map[string]string{
 		"MC_STACK_NAME": "Go", "MC_BUILD_CMD": "go build ./...", "MC_TEST_CMD": "go test -race ./...",
 		"MC_LINT_CMD": "go vet ./...", "MC_DATABASE": "SQLite",
@@ -113,7 +114,7 @@ func TestRunProjectSetupGreenfieldNonInteractive(t *testing.T) {
 	if !strings.Contains(stdout, "[AVISO]") {
 		t.Errorf("fallback do banco deve avisar:\n%s", stdout)
 	}
-	if env := parseEnvContent(testutil.ReadString(t, projectEnvPath)); env["MC_DATABASE"] != "SQLite" {
+	if env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath)); env["MC_DATABASE"] != "SQLite" {
 		t.Errorf("MC_DATABASE = %q, want SQLite (CLI/ferramenta local sem stack)", env["MC_DATABASE"])
 	}
 }
@@ -126,10 +127,10 @@ func TestRunProjectSetupExistingWithoutDatabaseAsks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	if !strings.Contains(stdout, databaseMenuTitle) {
+	if !strings.Contains(stdout, projectsetup.DatabaseMenuTitle) {
 		t.Errorf("sem MC_DATABASE o -setup deve perguntar o banco:\n%s", stdout)
 	}
-	if env := parseEnvContent(testutil.ReadString(t, projectEnvPath)); env["MC_DATABASE"] != "MongoDB" || env["MC_STACK_NAME"] != "Go" {
+	if env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath)); env["MC_DATABASE"] != "MongoDB" || env["MC_STACK_NAME"] != "Go" {
 		t.Errorf("project.env = %v", env)
 	}
 }
@@ -143,10 +144,10 @@ func TestRunProjectSetupExistingWithDatabaseSkips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	if strings.Contains(stdout, databaseMenuTitle) {
+	if strings.Contains(stdout, projectsetup.DatabaseMenuTitle) {
 		t.Errorf("com MC_DATABASE definido não deve perguntar:\n%s", stdout)
 	}
-	if env := parseEnvContent(testutil.ReadString(t, projectEnvPath)); env["MC_DATABASE"] != "PostgreSQL" {
+	if env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath)); env["MC_DATABASE"] != "PostgreSQL" {
 		t.Errorf("MC_DATABASE deve ser preservado: %v", env)
 	}
 }

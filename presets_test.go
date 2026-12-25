@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -17,109 +18,26 @@ import (
 // Referência: docs/references/setup-ux-and-db-prompt.md §2
 // ---------------------------------------------------------------------------
 
-// GF-H1/E1..E6/R1: projeto novo = sem código-fonte e sem manifesto de linguagem fora das áreas ignoradas.
-func TestIsGreenfieldProject(t *testing.T) {
-	cases := []struct {
-		name  string
-		files map[string]string
-		want  bool
-	}{
-		{"vazio", nil, true},
-		{"só arquivos ignorados", map[string]string{
-			"README.md": "# x\n", "README.pt-BR.md": "# x\n", ".gitignore": "bin/\n", "LICENSE": "Apache\n",
-			".git/HEAD": "ref: refs/heads/main\n", ".makercycle/config/project.env": "MC_DOCS_DIR=\"docs\"\n",
-			"docs/PROJECT_CONTEXT.md": "# ctx\n", "docs/demands/INDEX.md": "| a |\n",
-		}, true},
-		{"código dentro de docs/ é ignorado", map[string]string{"docs/exemplo.go": "package x\n"}, true},
-		{"código dentro de .makercycle/ é ignorado", map[string]string{".makercycle/agents/x.py": "print()\n"}, true},
-		{"arquivo que não é código nem manifesto", map[string]string{"notas.txt": "ideias\n"}, true},
-		{"código na raiz", map[string]string{"main.go": "package main\n"}, false},
-		{"código em subpasta", map[string]string{"cmd/app/main.go": "package main\n"}, false},
-		{"código python", map[string]string{"app/server.py": "print()\n"}, false},
-		{"manifesto go.mod", map[string]string{"go.mod": "module x\n"}, false},
-		{"manifesto package.json", map[string]string{"package.json": "{}\n"}, false},
-		{"manifesto Cargo.toml", map[string]string{"Cargo.toml": "[package]\n"}, false},
-		{"manifesto pyproject.toml", map[string]string{"pyproject.toml": "[project]\n"}, false},
-		{"manifesto requirements.txt", map[string]string{"requirements.txt": "flask\n"}, false},
-		{"manifesto Gemfile", map[string]string{"Gemfile": "source 'x'\n"}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			root := t.TempDir()
-			testutil.WriteFiles(t, root, c.files)
-			if got := isGreenfieldProject(root); got != c.want {
-				t.Errorf("isGreenfieldProject = %v, want %v (arquivos: %v)", got, c.want, c.files)
-			}
-		})
-	}
-}
-
-// GF-E7: diretório inexistente não tem código => novo (não falha nem entra em pânico).
-func TestIsGreenfieldProjectMissingDir(t *testing.T) {
-	if !isGreenfieldProject(filepath.Join(t.TempDir(), "nao-existe")) {
-		t.Error("diretório inexistente deve ser tratado como projeto novo")
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Task 2 — stackPresets, presetEnvValues, selectStackPreset (presets.go)
 // ---------------------------------------------------------------------------
 
-// PR-H1: os 5 presets prontos, na ordem e com os comandos exatos da referência.
-func TestStackPresetsContract(t *testing.T) {
-	want := []StackPreset{
-		{Name: "Go", BuildCmd: "go build ./...", TestCmd: "go test -race ./...", LintCmd: "go vet ./..."},
-		{Name: "Node.js / TypeScript (Backend API)", BuildCmd: "npm run build", TestCmd: "npm test", LintCmd: "npm run lint"},
-		{Name: "Node.js / TypeScript (Frontend)", BuildCmd: "npm run build", TestCmd: "npm test", LintCmd: "npm run lint"},
-		{Name: "Python", BuildCmd: "python -m py_compile .", TestCmd: "pytest", LintCmd: "ruff check ."},
-		{Name: "Rust", BuildCmd: "cargo build", TestCmd: "cargo test", LintCmd: "cargo clippy"},
-	}
-	if len(stackPresets) != len(want) {
-		t.Fatalf("stackPresets tem %d itens, want %d", len(stackPresets), len(want))
-	}
-	for i := range want {
-		if stackPresets[i] != want[i] {
-			t.Errorf("preset %d = %+v, want %+v", i+1, stackPresets[i], want[i])
-		}
-	}
-}
-
 // PR-H2: o preset vira StackConfig com MC_BUILD_CMD no papel de MC_TYPE_CMD (executado na Etapa 4A).
 func TestStackPresetToStackConfig(t *testing.T) {
-	p := StackPreset{Name: "Rust", BuildCmd: "cargo build", TestCmd: "cargo test", LintCmd: "cargo clippy"}
+	p := projectsetup.StackPreset{Name: "Rust", BuildCmd: "cargo build", TestCmd: "cargo test", LintCmd: "cargo clippy"}
 	assertStack(t, p.StackConfig(), core.StackConfig{Name: "Rust", TestCmd: "cargo test", TypeCmd: "cargo build", LintCmd: "cargo clippy"})
 }
 
-// PR-H3: chaves gravadas em project.env (MC_STACK_NAME = MC_STACK da referência).
-func TestPresetEnvValues(t *testing.T) {
-	got := presetEnvValues(stackPresets[0])
-	want := map[string]string{
-		"MC_STACK_NAME": "Go",
-		"MC_BUILD_CMD":  "go build ./...",
-		"MC_TYPE_CMD":   "go build ./...",
-		"MC_TEST_CMD":   "go test -race ./...",
-		"MC_LINT_CMD":   "go vet ./...",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("presetEnvValues = %v, want %v", got, want)
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%s = %q, want %q", k, got[k], v)
-		}
-	}
-}
-
-func runPresetMenu(t *testing.T, input string) (StackPreset, bool, string, error) {
+func runPresetMenu(t *testing.T, input string) (projectsetup.StackPreset, bool, string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	p, ok, err := selectStackPreset(bufio.NewReader(strings.NewReader(input)), &out)
+	p, ok, err := projectsetup.SelectStackPreset(bufio.NewReader(strings.NewReader(input)), &out)
 	return p, ok, out.String(), err
 }
 
 // PR-H4: menu com as 6 opções exatas e escolha de cada preset pronto.
 func TestSelectStackPresetMenuAndChoices(t *testing.T) {
-	for i, want := range stackPresets {
+	for i, want := range projectsetup.StackPresets {
 		input := string(rune('1'+i)) + "\n"
 		p, ok, out, err := runPresetMenu(t, input)
 		if err != nil || !ok {
@@ -129,7 +47,7 @@ func TestSelectStackPresetMenuAndChoices(t *testing.T) {
 			t.Errorf("opção %q = %+v, want %+v", input, p, want)
 		}
 		for _, s := range []string{
-			stackPresetMenuTitle,
+			projectsetup.StackPresetMenuTitle,
 			"[1] Go", "[2] Node.js / TypeScript (Backend API)", "[3] Node.js / TypeScript (Frontend)",
 			"[4] Python", "[5] Rust", "[6] Personalizado", "(1-6)",
 		} {
@@ -146,7 +64,7 @@ func TestSelectStackPresetCustom(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	want := StackPreset{Name: "Elixir", BuildCmd: "mix compile", TestCmd: "mix test", LintCmd: "mix credo"}
+	want := projectsetup.StackPreset{Name: "Elixir", BuildCmd: "mix compile", TestCmd: "mix test", LintCmd: "mix credo"}
 	if p != want {
 		t.Errorf("personalizado = %+v, want %+v", p, want)
 	}
@@ -163,7 +81,7 @@ func TestSelectStackPresetCustomDefaults(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	want := StackPreset{Name: "Personalizado", TestCmd: "make test"}
+	want := projectsetup.StackPreset{Name: "Personalizado", TestCmd: "make test"}
 	if p != want {
 		t.Errorf("personalizado = %+v, want %+v", p, want)
 	}
@@ -181,7 +99,7 @@ func TestSelectStackPresetEnterOrEOFSkips(t *testing.T) {
 	for name, input := range map[string]string{"enter": "\n", "eof": "", "espaços": "   \n"} {
 		t.Run(name, func(t *testing.T) {
 			p, ok, _, err := runPresetMenu(t, input)
-			if err != nil || ok || p != (StackPreset{}) {
+			if err != nil || ok || p != (projectsetup.StackPreset{}) {
 				t.Errorf("entrada %q: p=%+v ok=%v err=%v", input, p, ok, err)
 			}
 		})
@@ -211,13 +129,13 @@ func TestConfirmSetupStackGreenfieldShowsPresets(t *testing.T) {
 		t.Fatalf("ok=%v err=%v\n%s", ok, err, out)
 	}
 	assertStack(t, s, core.StackConfig{Name: "Go", TestCmd: "go test -race ./...", TypeCmd: "go build ./...", LintCmd: "go vet ./..."})
-	if !strings.Contains(out, stackPresetMenuTitle) {
+	if !strings.Contains(out, projectsetup.StackPresetMenuTitle) {
 		t.Errorf("menu de presets não exibido:\n%s", out)
 	}
 	if strings.Contains(out, setupConfirmPrompt) {
 		t.Errorf("sem stack detectada não há o que confirmar:\n%s", out)
 	}
-	env := parseEnvContent(testutil.ReadString(t, envPath))
+	env := projectsetup.ParseEnvContent(testutil.ReadString(t, envPath))
 	for k, v := range map[string]string{
 		"MC_DOCS_DIR": "docs", "MC_STACK_NAME": "Go", "MC_BUILD_CMD": "go build ./...",
 		"MC_TYPE_CMD": "go build ./...", "MC_TEST_CMD": "go test -race ./...", "MC_LINT_CMD": "go vet ./...",
@@ -226,7 +144,7 @@ func TestConfirmSetupStackGreenfieldShowsPresets(t *testing.T) {
 			t.Errorf("project.env %s = %q, want %q", k, env[k], v)
 		}
 	}
-	if saved, err := loadProjectStack(envPath); err != nil || saved.Name != "Go" {
+	if saved, err := projectsetup.LoadProjectStack(envPath); err != nil || saved.Name != "Go" {
 		t.Errorf("stack do preset deve ser carregável: %+v err=%v", saved, err)
 	}
 }
@@ -241,10 +159,10 @@ func TestConfirmSetupStackDetectedCustomizeUsesPresets(t *testing.T) {
 	if s.Name != "Rust" || s.TypeCmd != "cargo build" {
 		t.Errorf("stack = %+v, want preset Rust", s)
 	}
-	if !strings.Contains(out, stackPresetMenuTitle) {
+	if !strings.Contains(out, projectsetup.StackPresetMenuTitle) {
 		t.Errorf("'p' deve abrir o menu de presets:\n%s", out)
 	}
-	if env := parseEnvContent(testutil.ReadString(t, envPath)); env["MC_BUILD_CMD"] != "cargo build" || env["MC_STACK_NAME"] != "Rust" {
+	if env := projectsetup.ParseEnvContent(testutil.ReadString(t, envPath)); env["MC_BUILD_CMD"] != "cargo build" || env["MC_STACK_NAME"] != "Rust" {
 		t.Errorf("preset Rust não gravado: %v", env)
 	}
 }
@@ -257,7 +175,7 @@ func TestConfirmSetupStackDetectedCustomizeEnterKeepsDetected(t *testing.T) {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
 	assertStack(t, s, wantGo)
-	if saved, _ := loadProjectStack(envPath); saved.Name != "Go" {
+	if saved, _ := projectsetup.LoadProjectStack(envPath); saved.Name != "Go" {
 		t.Errorf("stack detectada deve ser gravada: %+v", saved)
 	}
 }

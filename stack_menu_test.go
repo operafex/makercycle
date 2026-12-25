@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -21,7 +22,7 @@ var wantNest = core.StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", 
 func runSelect(t *testing.T, envPath, input string) (core.StackConfig, string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	got, err := selectStack(bufio.NewReader(strings.NewReader(input)), &out, envPath)
+	got, err := projectsetup.SelectStack(bufio.NewReader(strings.NewReader(input)), &out, envPath)
 	return got, out.String(), err
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
@@ -89,21 +90,21 @@ type specLoopConfig struct {
 }
 
 type specLoopDeps struct {
-	RunPlanner  func(specAttempt int) AgentResult // monta o prompt, executa e registra telemetria S1
-	RunCritic   func(specAttempt int) AgentResult // executa e registra telemetria S2
-	ClearReview func()                            // remove SPEC_REVIEW.md antes de cada CRITIC (nil = no-op)
-	ReadReview  func() (string, error)            // lê SPEC_REVIEW.md
-	Out         io.Writer                         // terminal (nil = descarta)
+	RunPlanner  func(specAttempt int) projectsetup.AgentResult // monta o prompt, executa e registra telemetria S1
+	RunCritic   func(specAttempt int) projectsetup.AgentResult // executa e registra telemetria S2
+	ClearReview func()                                         // remove SPEC_REVIEW.md antes de cada CRITIC (nil = no-op)
+	ReadReview  func() (string, error)                         // lê SPEC_REVIEW.md
+	Out         io.Writer                                      // terminal (nil = descarta)
 }
 
 type specLoopOutcome struct {
 	Status   specLoopStatus
-	Attempts int             // última specAttempt executada (1..max)
-	Tokens   core.TokenStats // soma de TODAS as rodadas, inclusive a interrompida
-	Stage    int             // 1 ou 2: etapa onde parou (Quota/Failed)
-	Result   AgentResult     // AgentResult que causou Quota/Failed
-	Review   string          // último parecer lido
-	Err      error           // Failed: erro (envolve res.Err via %w, ou cita SPEC_REVIEW.md)
+	Attempts int                      // última specAttempt executada (1..max)
+	Tokens   core.TokenStats          // soma de TODAS as rodadas, inclusive a interrompida
+	Stage    int                      // 1 ou 2: etapa onde parou (Quota/Failed)
+	Result   projectsetup.AgentResult // AgentResult que causou Quota/Failed
+	Review   string                   // último parecer lido
+	Err      error                    // Failed: erro (envolve res.Err via %w, ou cita SPEC_REVIEW.md)
 }
 
 // runSpecLoop executa o loop PLAN (PLANNER) <-> CHALLENGE (CRITIC) até a aprovação ou o limite de tentativas.
@@ -115,7 +116,7 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 	var out specLoopOutcome
 
 	// stop encerra o loop numa interrupção (cota ou falha de processo) da etapa informada.
-	stop := func(stage int, res AgentResult) (specLoopOutcome, bool) {
+	stop := func(stage int, res projectsetup.AgentResult) (specLoopOutcome, bool) {
 		out.Tokens.Add(res.Stats)
 		switch {
 		case res.Quota:

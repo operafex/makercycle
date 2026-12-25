@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -103,13 +104,13 @@ func runGraphSetupT(t *testing.T, input, initialEnv string, host *fakeGraphHost)
 	t.Helper()
 	testutil.ChdirTemp(t)
 	if initialEnv != "" {
-		testutil.WriteFiles(t, ".", map[string]string{projectEnvPath: initialEnv})
+		testutil.WriteFiles(t, ".", map[string]string{projectsetup.ProjectEnvPath: initialEnv})
 	}
 	var buf strings.Builder
-	res, err := runGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectEnvPath, host.deps(), time.Second)
+	res, err := runGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectsetup.ProjectEnvPath, host.deps(), time.Second)
 	env := map[string]string{}
-	if data, readErr := os.ReadFile(projectEnvPath); readErr == nil {
-		env = parseEnvContent(string(data))
+	if data, readErr := os.ReadFile(projectsetup.ProjectEnvPath); readErr == nil {
+		env = projectsetup.ParseEnvContent(string(data))
 	}
 	return res, buf.String(), env, err
 }
