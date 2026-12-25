@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/projectsetup"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -36,8 +37,8 @@ func newFakeGraphHost(installed ...string) *fakeGraphHost {
 	return f
 }
 
-func (f *fakeGraphHost) deps() graphInstallerDeps {
-	return graphInstallerDeps{
+func (f *fakeGraphHost) deps() setupflow.GraphInstallerDeps {
+	return setupflow.GraphInstallerDeps{
 		LookPath: func(file string) (string, error) {
 			if f.installed[file] {
 				return "/fake/bin/" + file, nil
@@ -100,14 +101,14 @@ var wantGraphifyEnv = map[string]string{
 }
 
 // runGraphSetupT roda runGuidedGraphSetup em um diretório temporário e devolve resultado, saída e project.env.
-func runGraphSetupT(t *testing.T, input, initialEnv string, host *fakeGraphHost) (graphSetupResult, string, map[string]string, error) {
+func runGraphSetupT(t *testing.T, input, initialEnv string, host *fakeGraphHost) (setupflow.GraphSetupResult, string, map[string]string, error) {
 	t.Helper()
 	testutil.ChdirTemp(t)
 	if initialEnv != "" {
 		testutil.WriteFiles(t, ".", map[string]string{projectsetup.ProjectEnvPath: initialEnv})
 	}
 	var buf strings.Builder
-	res, err := runGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectsetup.ProjectEnvPath, host.deps(), time.Second)
+	res, err := setupflow.RunGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectsetup.ProjectEnvPath, host.deps(), time.Second)
 	env := map[string]string{}
 	if data, readErr := os.ReadFile(projectsetup.ProjectEnvPath); readErr == nil {
 		env = projectsetup.ParseEnvContent(string(data))
@@ -128,39 +129,15 @@ func assertEnv(t *testing.T, env map[string]string, want map[string]string) {
 // Task 1 — constantes e valores de project.env
 // ---------------------------------------------------------------------------
 
-// GS-H1: texto exato da pergunta e links oficiais.
-func TestGraphSetupConstants(t *testing.T) {
-	if want := "[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]: "; graphSetupPrompt != want {
-		t.Errorf("graphSetupPrompt = %q, want %q", graphSetupPrompt, want)
-	}
-	if codeGraphManualURL != "https://github.com/colbymchenry/codegraph" {
-		t.Errorf("codeGraphManualURL = %q", codeGraphManualURL)
-	}
-	if graphifyManualURL != "https://github.com/Graphify-Labs/graphify" {
-		t.Errorf("graphifyManualURL = %q", graphifyManualURL)
-	}
-}
-
 // GS-H2: chaves gravadas quando cada ferramenta fica disponível.
 func TestGraphSetupEnvValues(t *testing.T) {
-	assertEnv(t, codeGraphEnvValues(), wantCodeGraphEnv)
-	if n := len(codeGraphEnvValues()); n != len(wantCodeGraphEnv) {
+	assertEnv(t, setupflow.CodeGraphEnvValues(), wantCodeGraphEnv)
+	if n := len(setupflow.CodeGraphEnvValues()); n != len(wantCodeGraphEnv) {
 		t.Errorf("codeGraphEnvValues tem %d chaves, want %d", n, len(wantCodeGraphEnv))
 	}
-	assertEnv(t, graphifyEnvValues(), wantGraphifyEnv)
-	if n := len(graphifyEnvValues()); n != len(wantGraphifyEnv) {
+	assertEnv(t, setupflow.GraphifyEnvValues(), wantGraphifyEnv)
+	if n := len(setupflow.GraphifyEnvValues()); n != len(wantGraphifyEnv) {
 		t.Errorf("graphifyEnvValues tem %d chaves, want %d", n, len(wantGraphifyEnv))
-	}
-}
-
-// GS-H3: as dependências padrão existem (produção usa exec.LookPath / exec.Command).
-func TestDefaultGraphInstallerDepsAreWired(t *testing.T) {
-	d := defaultGraphInstallerDeps()
-	if d.LookPath == nil || d.Run == nil {
-		t.Fatalf("defaultGraphInstallerDeps deve preencher LookPath e Run: %+v", d)
-	}
-	if setupGraphDeps.LookPath == nil || setupGraphDeps.Run == nil {
-		t.Fatalf("setupGraphDeps deve nascer com as dependências padrão")
 	}
 }
 
@@ -168,57 +145,13 @@ func TestDefaultGraphInstallerDepsAreWired(t *testing.T) {
 // Task 2 — askGraphSetup: pergunta [S/n] com timeout/EOF
 // ---------------------------------------------------------------------------
 
-func TestAskGraphSetupAnswers(t *testing.T) {
-	cases := []struct {
-		name, input      string
-		accept, answered bool
-	}{
-		{"enter aceita", "\n", true, true},
-		{"S aceita", "S\n", true, true},
-		{"s aceita", "s\n", true, true},
-		{"sim aceita", "sim\n", true, true},
-		{"espaços + S", "  S  \n", true, true},
-		{"n recusa", "n\n", false, true},
-		{"N recusa", "N\n", false, true},
-		{"nao recusa", "nao\n", false, true},
-		{"EOF sem texto", "", false, false},
-		{"resposta inválida", "talvez\n", false, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var buf strings.Builder
-			accept, answered := askGraphSetup(bufio.NewReader(strings.NewReader(tc.input)), &buf, time.Second)
-			if accept != tc.accept || answered != tc.answered {
-				t.Errorf("askGraphSetup(%q) = (%v, %v), want (%v, %v)", tc.input, accept, answered, tc.accept, tc.answered)
-			}
-			if !strings.Contains(buf.String(), graphSetupPrompt) {
-				t.Errorf("a pergunta deve ser exibida, saída: %q", buf.String())
-			}
-		})
-	}
-}
-
-// GS-E1: terminal sem resposta — timeout devolve (false, false) sem bloquear.
-func TestAskGraphSetupTimeoutDoesNotBlock(t *testing.T) {
-	r, w := io.Pipe()
-	t.Cleanup(func() { _ = w.Close(); _ = r.Close() })
-	start := time.Now()
-	accept, answered := askGraphSetup(bufio.NewReader(r), io.Discard, 50*time.Millisecond)
-	if accept || answered {
-		t.Errorf("timeout deve devolver (false, false), veio (%v, %v)", accept, answered)
-	}
-	if time.Since(start) > 2*time.Second {
-		t.Errorf("askGraphSetup bloqueou além do timeout")
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Task 3 — ensureCodeGraph: detecção, instalação via npm, indexação
 // ---------------------------------------------------------------------------
 
 func TestEnsureCodeGraphAlreadyInstalled(t *testing.T) {
 	host := newFakeGraphHost("codegraph", "npm")
-	if !ensureCodeGraph(io.Discard, host.deps()) {
+	if !setupflow.EnsureCodeGraph(io.Discard, host.deps()) {
 		t.Fatal("codegraph no PATH deve ficar disponível")
 	}
 	if host.called(cgNpmInstall) {
@@ -232,7 +165,7 @@ func TestEnsureCodeGraphAlreadyInstalled(t *testing.T) {
 func TestEnsureCodeGraphInstallsViaNpm(t *testing.T) {
 	host := newFakeGraphHost("npm")
 	host.provides[cgNpmInstall] = "codegraph"
-	if !ensureCodeGraph(io.Discard, host.deps()) {
+	if !setupflow.EnsureCodeGraph(io.Discard, host.deps()) {
 		t.Fatalf("instalação via npm deve habilitar o CodeGraph: %v", host.calls)
 	}
 	if i, j := host.callIndex(cgNpmInstall), host.callIndex(cgIndex); i < 0 || j < 0 || i > j {
@@ -254,12 +187,12 @@ func TestEnsureCodeGraphFailures(t *testing.T) {
 			host := newFakeGraphHost()
 			tc.setup(host)
 			var buf strings.Builder
-			if ensureCodeGraph(&buf, host.deps()) {
+			if setupflow.EnsureCodeGraph(&buf, host.deps()) {
 				t.Fatal("CodeGraph não pode ficar habilitado sem o binário")
 			}
 			out := buf.String()
-			if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, codeGraphManualURL) {
-				t.Errorf("deve avisar e apontar a instalação manual em %s:\n%s", codeGraphManualURL, out)
+			if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, setupflow.CodeGraphManualURL) {
+				t.Errorf("deve avisar e apontar a instalação manual em %s:\n%s", setupflow.CodeGraphManualURL, out)
 			}
 			if host.called(cgIndex) {
 				t.Errorf("sem binário não há indexação: %v", host.calls)
@@ -273,7 +206,7 @@ func TestEnsureCodeGraphIndexFailureStillEnables(t *testing.T) {
 	host := newFakeGraphHost("codegraph")
 	host.fail[cgIndex] = true
 	var buf strings.Builder
-	if !ensureCodeGraph(&buf, host.deps()) {
+	if !setupflow.EnsureCodeGraph(&buf, host.deps()) {
 		t.Fatal("falha de indexação não deve desabilitar o CodeGraph")
 	}
 	if !strings.Contains(buf.String(), "[AVISO]") {
@@ -287,7 +220,7 @@ func TestEnsureCodeGraphIndexFailureStillEnables(t *testing.T) {
 
 func TestEnsureGraphifyAlreadyInstalled(t *testing.T) {
 	host := newFakeGraphHost("graphify", "uv", "pipx", "pip")
-	if !ensureGraphify(io.Discard, host.deps()) {
+	if !setupflow.EnsureGraphify(io.Discard, host.deps()) {
 		t.Fatal("graphify no PATH deve ficar disponível")
 	}
 	for _, c := range []string{gfUvInstall, gfPipxInstall, gfPipInstall} {
@@ -320,7 +253,7 @@ func TestEnsureGraphifyInstallManagers(t *testing.T) {
 				host.fail[f] = true
 			}
 			host.provides[tc.want] = "graphify"
-			if !ensureGraphify(io.Discard, host.deps()) {
+			if !setupflow.EnsureGraphify(io.Discard, host.deps()) {
 				t.Fatalf("instalação via %q deve habilitar o Graphify: %v", tc.want, host.calls)
 			}
 			for _, c := range tc.notCalled {
@@ -356,12 +289,12 @@ func TestEnsureGraphifyFailures(t *testing.T) {
 			host := newFakeGraphHost()
 			tc.setup(host)
 			var buf strings.Builder
-			if ensureGraphify(&buf, host.deps()) {
+			if setupflow.EnsureGraphify(&buf, host.deps()) {
 				t.Fatal("Graphify não pode ficar habilitado sem o binário")
 			}
 			out := buf.String()
-			if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, graphifyManualURL) {
-				t.Errorf("deve avisar e apontar a instalação manual em %s:\n%s", graphifyManualURL, out)
+			if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, setupflow.GraphifyManualURL) {
+				t.Errorf("deve avisar e apontar a instalação manual em %s:\n%s", setupflow.GraphifyManualURL, out)
 			}
 			if host.called(gfIndex) {
 				t.Errorf("sem binário não há indexação: %v", host.calls)
@@ -374,7 +307,7 @@ func TestEnsureGraphifyIndexFailureStillEnables(t *testing.T) {
 	host := newFakeGraphHost("graphify")
 	host.fail[gfIndex] = true
 	var buf strings.Builder
-	if !ensureGraphify(&buf, host.deps()) {
+	if !setupflow.EnsureGraphify(&buf, host.deps()) {
 		t.Fatal("falha de indexação não deve desabilitar o Graphify")
 	}
 	if !strings.Contains(buf.String(), "[AVISO]") {

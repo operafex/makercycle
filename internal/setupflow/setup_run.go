@@ -1,4 +1,4 @@
-package main
+package setupflow
 
 import (
 	"bufio"
@@ -16,7 +16,7 @@ import (
 )
 
 // setupOutcome resume uma execução do -setup.
-type setupOutcome struct {
+type SetupOutcome struct {
 	RunID   string // RunID gravado em events.csv/runs.csv
 	Status  string // setupRunStatusOK ou setupRunStatusError
 	Stack   string // stack registrada na telemetria
@@ -25,13 +25,13 @@ type setupOutcome struct {
 
 // runProjectSetupWith executa o -setup (Etapa 0 / SCAN) registrando telemetria em sucesso e erro.
 // Devolve error em vez de chamar fatal para que a execução seja gravada antes de qualquer os.Exit.
-func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics bool,
-	runScout manualreview.ScoutRunner, now func() time.Time) (out setupOutcome, err error) {
+func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics bool,
+	runScout manualreview.ScoutRunner, now func() time.Time) (out SetupOutcome, err error) {
 	if now == nil {
 		now = time.Now
 	}
 	tel := telemetry.NewSetup(scout.Model, now)
-	out = setupOutcome{RunID: tel.RunID, Stack: telemetry.SetupStackUnknown}
+	out = SetupOutcome{RunID: tel.RunID, Stack: telemetry.SetupStackUnknown}
 	defer func() { out.Status = tel.Finish(out.Stack, err) }()
 
 	runlog.PrintBanner("ETAPA 0: SCAN — SETUP DE PROJETO EXISTENTE",
@@ -82,7 +82,7 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		}
 	}
 
-	graphRes, graphErr := runGuidedGraphSetup(reader, os.Stdout, projectsetup.ProjectEnvPath, setupGraphDeps, projectsetup.DefaultPromptTimeout)
+	graphRes, graphErr := RunGuidedGraphSetup(reader, os.Stdout, projectsetup.ProjectEnvPath, SetupGraphDeps, projectsetup.DefaultPromptTimeout)
 	if graphErr != nil {
 		fmt.Printf("[AVISO] Não foi possível salvar a configuração dos grafos: %v\n", graphErr)
 		runlog.LogEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
@@ -110,13 +110,13 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	return out, nil
 }
 
-func runProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
+func RunProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
 	var err error
 	if manual {
-		runner := manualreview.WrapScout(manualreview.Reviewer{Enabled: true, In: reader, Out: os.Stdout}, runScoutAgentWithFeedback)
-		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now)
+		runner := manualreview.WrapScout(manualreview.Reviewer{Enabled: true, In: reader, Out: os.Stdout}, RunScoutAgentWithFeedback)
+		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now)
 	} else {
-		_, err = runProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runScoutAgent, time.Now)
+		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, RunScoutAgent, time.Now)
 	}
 	if err != nil {
 		if errors.Is(err, manualreview.ErrAborted) {

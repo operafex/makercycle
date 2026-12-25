@@ -15,6 +15,7 @@ import (
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -24,7 +25,7 @@ import (
 // ---------------------------------------------------------------------------
 
 // Garante em tempo de compilação que runScoutAgent devolve os tokens do SCOUT.
-var _ manualreview.ScoutRunner = runScoutAgent
+var _ manualreview.ScoutRunner = setupflow.RunScoutAgent
 
 var setupScout = core.AgentBinding{Label: "ETAPA 0: SCAN", Alias: "SCOUT", Bin: "claude", Model: "opus"}
 
@@ -85,10 +86,10 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 	}
 	reader := bufio.NewReader(strings.NewReader("\n\n")) // Enter = docs padrão; Enter = confirma a stack Go
 
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	stdout := captureStdout(t, func() {
-		out, err = runProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -145,10 +146,10 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 		advance(7 * time.Second)
 		return core.TokenStats{Input: 10, Output: 5, Total: 15}, errors.New("Falha na Etapa 0 (SCOUT): boom")
 	}
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("o erro do SCOUT deve ser propagado, veio %v", err)
@@ -182,10 +183,10 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 		return core.TokenStats{}, nil
 	}
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao criar estrutura de pastas em bloqueio") {
 		t.Fatalf("esperava erro de estrutura de pastas, veio %v", err)
@@ -219,10 +220,10 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 		return core.TokenStats{}, nil
 	}
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao gravar") || !strings.Contains(err.Error(), "opção inválida") {
 		t.Fatalf("esperava erro da confirmação de stack, veio %v", err)
@@ -245,10 +246,10 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 		return core.TokenStats{Total: 3}, nil
 	}
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -274,9 +275,9 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 		return core.TokenStats{Total: 1}, err
 	}
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	captureStdout(t, func() {
-		out, _ = runProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, _ = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
 	if out.Stack != "Go Custom" || testutil.ReadCSV(t, runsPathT())[1][2] != "Go Custom" {
 		t.Errorf("a stack salva em project.env deve prevalecer: %+v", out)

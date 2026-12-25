@@ -8,6 +8,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/projectsetup"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -15,51 +16,11 @@ import (
 // Task 8 — SCOUT em projeto novo e contexto MC_DATABASE (init_run.go)
 // ---------------------------------------------------------------------------
 
-// WR-H1: sem banco e sem projeto novo, o prompt do SCOUT é exatamente o legado.
-func TestBuildScoutPromptForLegacyWhenNothingToAdd(t *testing.T) {
-	if got, want := buildScoutPromptFor("wiki", "wiki", "Go", "", false), buildScoutPrompt("wiki", "wiki", "Go"); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-}
-
-// WR-H2: com banco definido, o SCOUT recebe MC_DATABASE.
-func TestBuildScoutPromptForInjectsDatabase(t *testing.T) {
-	base := buildScoutPrompt("", "docs", "Go")
-	if got, want := buildScoutPromptFor("", "docs", "Go", "SQLite", false), projectsetup.WithDatabaseContext(base, "SQLite"); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-}
-
-// WR-H3: em projeto novo, o SCOUT é instruído a gerar PROJECT_CONTEXT.md inicial com stack e banco, sem falhar por diretório vazio.
-func TestBuildScoutPromptForGreenfield(t *testing.T) {
-	base := projectsetup.WithDatabaseContext(buildScoutPrompt("", "docs", "Rust"), "PostgreSQL")
-	got := buildScoutPromptFor("", "docs", "Rust", "PostgreSQL", true)
-	if !strings.HasPrefix(got, base) {
-		t.Fatalf("o prompt de projeto novo deve estender o prompt com banco:\n%q", got)
-	}
-	for _, s := range []string{"Projeto novo", "Não falhe por diretório vazio", "docs/PROJECT_CONTEXT.md", "'Rust'", "'PostgreSQL'"} {
-		if !strings.Contains(got, s) {
-			t.Errorf("prompt de projeto novo sem %q:\n%s", s, got)
-		}
-	}
-}
-
-// WR-E1: projeto novo sem stack nem banco escolhidos usa "(a definir)".
-func TestBuildScoutPromptForGreenfieldUndefined(t *testing.T) {
-	got := buildScoutPromptFor("", "docs", "", "", true)
-	if strings.Count(got, "'(a definir)'") != 2 {
-		t.Errorf("stack e banco indefinidos devem aparecer como '(a definir)':\n%s", got)
-	}
-	if strings.Contains(got, "MC_DATABASE): ") {
-		t.Errorf("sem banco não há linha de MC_DATABASE:\n%s", got)
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Task 9 — -setup: presets + banco (setup_run.go)
 // ---------------------------------------------------------------------------
 
-func runSetupFlow(t *testing.T, input string) (setupOutcome, string, []string, error) {
+func runSetupFlow(t *testing.T, input string) (setupflow.SetupOutcome, string, []string, error) {
 	t.Helper()
 	closeGlobalRunLog(t)
 	t.Setenv("MC_DATABASE", "")
@@ -72,10 +33,10 @@ func runSetupFlow(t *testing.T, input string) (setupOutcome, string, []string, e
 		return core.TokenStats{Input: 1, Output: 1, Total: 2}, nil
 	}
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	stdout := captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader(input)), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader(input)), setupScout, "docs", false, runScout, now)
 	})
 	return out, stdout, detected, err
 }

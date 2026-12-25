@@ -11,6 +11,7 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/projectsetup"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -112,8 +113,8 @@ func TestRunGuidedGraphSetupCodeGraphFailsGraphifyStillEnabled(t *testing.T) {
 	if res.CodeGraph || !res.Graphify {
 		t.Errorf("esperava só o Graphify habilitado: %+v", res)
 	}
-	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, codeGraphManualURL) {
-		t.Errorf("falha do CodeGraph deve apontar %s:\n%s", codeGraphManualURL, out)
+	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, setupflow.CodeGraphManualURL) {
+		t.Errorf("falha do CodeGraph deve apontar %s:\n%s", setupflow.CodeGraphManualURL, out)
 	}
 	assertEnv(t, env, map[string]string{"MC_GRAPH_ENABLED": "false"})
 	assertEnv(t, env, wantGraphifyEnv)
@@ -132,8 +133,8 @@ func TestRunGuidedGraphSetupGraphifyFailsCodeGraphStillEnabled(t *testing.T) {
 	if !res.CodeGraph || res.Graphify {
 		t.Errorf("esperava só o CodeGraph habilitado: %+v", res)
 	}
-	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, graphifyManualURL) {
-		t.Errorf("falha do Graphify deve apontar %s:\n%s", graphifyManualURL, out)
+	if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, setupflow.GraphifyManualURL) {
+		t.Errorf("falha do Graphify deve apontar %s:\n%s", setupflow.GraphifyManualURL, out)
 	}
 	assertEnv(t, env, wantCodeGraphEnv)
 	assertEnv(t, env, map[string]string{"MC_KNOWLEDGE_GRAPH_ENABLED": "false"})
@@ -155,7 +156,7 @@ func TestRunGuidedGraphSetupWriteError(t *testing.T) {
 	if err := os.MkdirAll("envdir", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := runGuidedGraphSetup(bufio.NewReader(strings.NewReader("n\n")), io.Discard, "envdir", newFakeGraphHost().deps(), time.Second)
+	_, err := setupflow.RunGuidedGraphSetup(bufio.NewReader(strings.NewReader("n\n")), io.Discard, "envdir", newFakeGraphHost().deps(), time.Second)
 	if err == nil {
 		t.Fatal("gravar em um diretório deve devolver erro")
 	}
@@ -167,9 +168,9 @@ func TestRunGuidedGraphSetupWriteError(t *testing.T) {
 
 func stubSetupGraphDeps(t *testing.T, host *fakeGraphHost) {
 	t.Helper()
-	orig := setupGraphDeps
-	setupGraphDeps = host.deps()
-	t.Cleanup(func() { setupGraphDeps = orig })
+	orig := setupflow.SetupGraphDeps
+	setupflow.SetupGraphDeps = host.deps()
+	t.Cleanup(func() { setupflow.SetupGraphDeps = orig })
 }
 
 // GS-W1: a pergunta de grafos vem depois do banco e antes do SCOUT; o aceite grava as chaves.
@@ -187,7 +188,7 @@ func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
 	if err != nil || out.Status != "SETUP_OK" {
 		t.Fatalf("-setup falhou: %+v err=%v\n%s", out, err, stdout)
 	}
-	db, graphs := strings.Index(stdout, projectsetup.DatabaseMenuTitle), strings.Index(stdout, graphSetupPrompt)
+	db, graphs := strings.Index(stdout, projectsetup.DatabaseMenuTitle), strings.Index(stdout, setupflow.GraphSetupPrompt)
 	if db < 0 || graphs < 0 || graphs < db {
 		t.Errorf("a pergunta de grafos deve vir após a de banco:\n%s", stdout)
 	}
@@ -210,7 +211,7 @@ func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
 	if err != nil || out.Status != "SETUP_OK" {
 		t.Fatalf("-setup falhou: %+v err=%v\n%s", out, err, stdout)
 	}
-	if !strings.Contains(stdout, graphSetupPrompt) {
+	if !strings.Contains(stdout, setupflow.GraphSetupPrompt) {
 		t.Errorf("a pergunta de grafos deve ser exibida:\n%s", stdout)
 	}
 	env := projectsetup.ParseEnvContent(testutil.ReadString(t, projectsetup.ProjectEnvPath))
@@ -225,7 +226,7 @@ func TestRunProjectSetupGraphsNonInteractive(t *testing.T) {
 }
 
 // runSetupFlowWithScout é runSetupFlow com um SCOUT injetado pelo teste.
-func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.ScoutRunner) (setupOutcome, string, error) {
+func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.ScoutRunner) (setupflow.SetupOutcome, string, error) {
 	t.Helper()
 	closeGlobalRunLog(t)
 	t.Setenv("MC_DATABASE", "")
@@ -233,10 +234,10 @@ func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.Sco
 	projectsetup.DefaultPromptTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { projectsetup.DefaultPromptTimeout = orig })
 	now, _ := fakeClock(setupT0)
-	var out setupOutcome
+	var out setupflow.SetupOutcome
 	var err error
 	stdout := captureStdout(t, func() {
-		out, err = runProjectSetupWith(bufio.NewReader(strings.NewReader(input)), setupScout, "docs", false, runScout, now)
+		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader(input)), setupScout, "docs", false, runScout, now)
 	})
 	return out, stdout, err
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/telemetry"
 )
 
@@ -194,7 +195,7 @@ func main() {
 		if initDocs == "" {
 			initDocs = "docs"
 		}
-		runInit(initOptions{
+		setupflow.RunInit(setupflow.InitOptions{
 			DocsDir:     initDocs,
 			Agents:      []core.AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
 			Force:       *force,
@@ -203,6 +204,10 @@ func main() {
 			JSONMetrics: *jsonMetrics,
 			SetFlags:    setFlags,
 			Reader:      reader,
+
+			AgentsFS:       embeddedAgentsFS,
+			ModelsEnv:      embeddedModelsEnv,
+			AssistantSkill: embeddedAssistantSkill,
 		})
 		return
 	}
@@ -228,7 +233,7 @@ func main() {
 		if manual {
 			projectsetup.DefaultPromptTimeout = manualreview.DatabasePromptTimeout
 		}
-		runProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
+		setupflow.RunProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
 		runlog.Finish(0)
 		return
 	}

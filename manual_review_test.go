@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/manualreview"
+	"github.com/operafex/makercycle/internal/setupflow"
 	"github.com/operafex/makercycle/internal/telemetry"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -227,7 +228,7 @@ func TestManualReviewerErrors(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // garante em tempo de compilação a assinatura do runner com feedback.
-var _ manualreview.ScoutFeedbackRunner = runScoutAgentWithFeedback
+var _ manualreview.ScoutFeedbackRunner = setupflow.RunScoutAgentWithFeedback
 
 // MR-T5-H5: -setup abortado com [q] grava FinalStatus ABORTED em runs.csv.
 func TestSetupTelemetryFinishAbortedStatus(t *testing.T) {

@@ -1,4 +1,4 @@
-package main
+package setupflow
 
 import (
 	"bufio"
@@ -14,22 +14,22 @@ import (
 )
 
 const (
-	graphSetupPrompt   = "[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]: "
-	codeGraphManualURL = "https://github.com/colbymchenry/codegraph"
-	graphifyManualURL  = "https://github.com/Graphify-Labs/graphify"
+	GraphSetupPrompt   = "[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]: "
+	CodeGraphManualURL = "https://github.com/colbymchenry/codegraph"
+	GraphifyManualURL  = "https://github.com/Graphify-Labs/graphify"
 )
 
 // graphInstallTimeout limita cada comando de instalação/indexação (var para testes).
 var graphInstallTimeout = 10 * time.Minute
 
 // graphInstallerDeps isola PATH e execução de processos (testes determinísticos, sem rede).
-type graphInstallerDeps struct {
+type GraphInstallerDeps struct {
 	LookPath func(file string) (string, error)
 	Run      func(out io.Writer, name string, args ...string) error
 }
 
 // graphSetupResult resume o passo guiado.
-type graphSetupResult struct {
+type GraphSetupResult struct {
 	Answered  bool // houve resposta válida (false em EOF/timeout/inválida)
 	Accepted  bool // usuário aceitou
 	CodeGraph bool // CodeGraph habilitado ao final
@@ -37,7 +37,7 @@ type graphSetupResult struct {
 }
 
 // setupGraphDeps são as dependências usadas pelo -setup (substituídas nos testes).
-var setupGraphDeps = defaultGraphInstallerDeps()
+var SetupGraphDeps = defaultGraphInstallerDeps()
 
 // graphPythonInstallers lista, em ordem de preferência, como instalar o Graphify.
 var graphPythonInstallers = []struct {
@@ -49,8 +49,8 @@ var graphPythonInstallers = []struct {
 	{"pip", []string{"install", "--user", "graphify"}},
 }
 
-func defaultGraphInstallerDeps() graphInstallerDeps {
-	return graphInstallerDeps{
+func defaultGraphInstallerDeps() GraphInstallerDeps {
+	return GraphInstallerDeps{
 		LookPath: exec.LookPath,
 		Run: func(out io.Writer, name string, args ...string) error {
 			if out == nil {
@@ -67,7 +67,7 @@ func defaultGraphInstallerDeps() graphInstallerDeps {
 }
 
 // codeGraphEnvValues devolve as chaves MC_GRAPH_* gravadas quando o CodeGraph fica disponível.
-func codeGraphEnvValues() map[string]string {
+func CodeGraphEnvValues() map[string]string {
 	return map[string]string{
 		"MC_GRAPH_ENABLED":   "true",
 		"MC_GRAPH_BIN":       "codegraph",
@@ -77,7 +77,7 @@ func codeGraphEnvValues() map[string]string {
 }
 
 // graphifyEnvValues devolve as chaves MC_KNOWLEDGE_GRAPH_* gravadas quando o Graphify fica disponível.
-func graphifyEnvValues() map[string]string {
+func GraphifyEnvValues() map[string]string {
 	return map[string]string{
 		"MC_KNOWLEDGE_GRAPH_ENABLED":   "true",
 		"MC_KNOWLEDGE_GRAPH_BIN":       "makercycle",
@@ -88,7 +88,7 @@ func graphifyEnvValues() map[string]string {
 
 // askGraphSetup faz a pergunta [S/n] (Enter = sim). Sem resposta válida devolve answered=false.
 func askGraphSetup(reader *bufio.Reader, out io.Writer, timeout time.Duration) (accept, answered bool) {
-	line, ok := projectsetup.PromptWithTimeoutFrom(reader, out, graphSetupPrompt, timeout)
+	line, ok := projectsetup.PromptWithTimeoutFrom(reader, out, GraphSetupPrompt, timeout)
 	if !ok {
 		return false, false
 	}
@@ -106,7 +106,7 @@ func askGraphSetup(reader *bufio.Reader, out io.Writer, timeout time.Duration) (
 
 // ensureCodeGraph garante o binário codegraph (instalando via npm se preciso) e roda a indexação inicial.
 // Devolve true quando o binário está disponível; falha na indexação só avisa.
-func ensureCodeGraph(out io.Writer, deps graphInstallerDeps) bool {
+func EnsureCodeGraph(out io.Writer, deps GraphInstallerDeps) bool {
 	if _, err := deps.LookPath("codegraph"); err != nil {
 		installed := false
 		if _, npmErr := deps.LookPath("npm"); npmErr == nil {
@@ -118,7 +118,7 @@ func ensureCodeGraph(out io.Writer, deps graphInstallerDeps) bool {
 			}
 		}
 		if !installed {
-			fmt.Fprintf(out, "[AVISO] Não consegui instalar o CodeGraph. Instale manualmente: %s\n", codeGraphManualURL)
+			fmt.Fprintf(out, "[AVISO] Não consegui instalar o CodeGraph. Instale manualmente: %s\n", CodeGraphManualURL)
 			return false
 		}
 	}
@@ -132,7 +132,7 @@ func ensureCodeGraph(out io.Writer, deps graphInstallerDeps) bool {
 
 // ensureGraphify garante o binário graphify (uv > pipx > pip --user) e roda a indexação inicial.
 // Devolve true quando o binário está disponível; falha na indexação só avisa.
-func ensureGraphify(out io.Writer, deps graphInstallerDeps) bool {
+func EnsureGraphify(out io.Writer, deps GraphInstallerDeps) bool {
 	if _, err := deps.LookPath("graphify"); err != nil {
 		installed := false
 		for _, m := range graphPythonInstallers {
@@ -150,7 +150,7 @@ func ensureGraphify(out io.Writer, deps graphInstallerDeps) bool {
 			}
 		}
 		if !installed {
-			fmt.Fprintf(out, "[AVISO] Não consegui instalar o Graphify. Instale manualmente: %s\n", graphifyManualURL)
+			fmt.Fprintf(out, "[AVISO] Não consegui instalar o Graphify. Instale manualmente: %s\n", GraphifyManualURL)
 			return false
 		}
 	}
@@ -164,9 +164,9 @@ func ensureGraphify(out io.Writer, deps graphInstallerDeps) bool {
 
 // runGuidedGraphSetup executa o passo guiado: pergunta, provisiona cada ferramenta de forma independente
 // e grava o resultado em project.env numa única escrita. Sem resposta, não grava nem executa nada.
-func runGuidedGraphSetup(reader *bufio.Reader, out io.Writer, envPath string, deps graphInstallerDeps,
-	timeout time.Duration) (graphSetupResult, error) {
-	var res graphSetupResult
+func RunGuidedGraphSetup(reader *bufio.Reader, out io.Writer, envPath string, deps GraphInstallerDeps,
+	timeout time.Duration) (GraphSetupResult, error) {
+	var res GraphSetupResult
 	if out == nil {
 		out = io.Discard
 	}
@@ -196,13 +196,13 @@ func runGuidedGraphSetup(reader *bufio.Reader, out io.Writer, envPath string, de
 	}
 
 	if accept {
-		res.CodeGraph = ensureCodeGraph(out, deps)
-		res.Graphify = ensureGraphify(out, deps)
+		res.CodeGraph = EnsureCodeGraph(out, deps)
+		res.Graphify = EnsureGraphify(out, deps)
 	} else {
 		fmt.Fprintln(out, "[GRAFOS] Grafos desabilitados. Rode makercycle -setup novamente para habilitá-los.")
 	}
-	apply(res.CodeGraph, "MC_GRAPH_ENABLED", codeGraphEnvValues())
-	apply(res.Graphify, "MC_KNOWLEDGE_GRAPH_ENABLED", graphifyEnvValues())
+	apply(res.CodeGraph, "MC_GRAPH_ENABLED", CodeGraphEnvValues())
+	apply(res.Graphify, "MC_KNOWLEDGE_GRAPH_ENABLED", GraphifyEnvValues())
 
 	if len(updates) > 0 {
 		if err := projectsetup.WriteProjectEnv(envPath, updates); err != nil {

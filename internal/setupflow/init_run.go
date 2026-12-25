@@ -1,8 +1,9 @@
-package main
+package setupflow
 
 import (
 	"bufio"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 	"github.com/operafex/makercycle/internal/runlog"
 )
 
-type initOptions struct {
+type InitOptions struct {
 	DocsDir     string
 	Agents      []core.AgentBinding // scout, planner, critic, maker, auditor, gatekeeper
 	Force       bool
@@ -26,6 +27,11 @@ type initOptions struct {
 	JSONMetrics bool
 	SetFlags    map[string]bool
 	Reader      *bufio.Reader
+
+	// Assets embutidos no binário (go:embed só alcança arquivos sob o pacote que o declara).
+	AgentsFS       fs.FS  // contratos dos agentes (.makercycle/agents)
+	ModelsEnv      []byte // template de models.env
+	AssistantSkill []byte // skill makercycle para assistentes de código
 }
 
 // buildScoutPrompt monta o prompt da Etapa 0 (SCOUT), compartilhado por -setup e -init.
@@ -68,12 +74,12 @@ func buildScoutPromptFor(existingDocs, docsDir, detectedName, database string, g
 }
 
 // runScoutAgent executa o SCOUT e valida que <docs>/PROJECT_CONTEXT.md foi gerado.
-func runScoutAgent(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
-	return runScoutAgentWithFeedback(scout, docsDir, existingDocs, detectedName, jsonMetrics, "")
+func RunScoutAgent(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
+	return RunScoutAgentWithFeedback(scout, docsDir, existingDocs, detectedName, jsonMetrics, "")
 }
 
 // runScoutAgentWithFeedback é o runScoutAgent com o feedback do revisor humano (modo -manual) anexado ao prompt.
-func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
+func RunScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
 	start := time.Now()
 	prompt := manualreview.AppendFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv), projectsetup.IsGreenfieldProject(".")), feedback)
 	stats, err := projectsetup.RunAgent(scout, prompt, jsonMetrics)
@@ -140,7 +146,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 
 // runInit inicializa o projeto: templates embutidos, models.env (herda da home), .gitignore,
 // stack, skills e SCAN (SCOUT, quando há código).
-func runInit(opts initOptions) {
+func RunInit(opts InitOptions) {
 	runlog.PrintBanner("MAKERCYCLE -init", "Templates, models.env, .gitignore, stack, skills e SCAN")
 	code := 0
 
@@ -157,7 +163,7 @@ func runInit(opts initOptions) {
 	}
 
 	results, err := projectsetup.ProvisionInitAssets(projectsetup.InitPaths{Root: ".", DocsDir: opts.DocsDir, GlobalModelsEnv: gp, GlobalSecretsEnv: sp},
-		embeddedAgentsFS, embeddedModelsEnv, opts.Force)
+		opts.AgentsFS, opts.ModelsEnv, opts.Force)
 	if err != nil {
 		runlog.Fatal("Erro ao provisionar o projeto: %v", err)
 	}
@@ -169,7 +175,7 @@ func runInit(opts initOptions) {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
 		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
 	}
-	skillResults, skillErr := projectsetup.ProvisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)
+	skillResults, skillErr := projectsetup.ProvisionAssistantSkill(".", opts.AssistantSkill, opts.InitSkills)
 	for _, r := range skillResults {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
 		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
@@ -251,7 +257,7 @@ func runInit(opts initOptions) {
 	} else {
 		scout := agents[0]
 		runlog.PrintBanner("ETAPA 0: SCAN — SCOUT", fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
-		if _, err := runScoutAgent(scout, opts.DocsDir, "", stackName, opts.JSONMetrics); err != nil {
+		if _, err := RunScoutAgent(scout, opts.DocsDir, "", stackName, opts.JSONMetrics); err != nil {
 			fmt.Printf("[FALHA] %v\n", err)
 			runlog.LogEvent("FALHA SCAN: %v", err)
 			code = 1
