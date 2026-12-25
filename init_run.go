@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/runlog"
@@ -107,12 +108,12 @@ func initAuthError() error {
 // installInitSkills instala as skills ausentes (ou todas, com force) e devolve 1 se alguma falhar.
 func installInitSkills(skills []string, npxOK, force bool) int {
 	code := 0
-	roots, lock := currentSkillRoots()
+	roots, lock := agentskills.CurrentSkillRoots()
 	install := func(skill string) (out string, err error) {
 		if !npxOK {
 			return "", fmt.Errorf("npx ausente no PATH")
 		}
-		args := skillInstallArgs(skill)
+		args := agentskills.SkillInstallArgs(skill)
 		fmt.Printf("  -> npx %s\n", strings.Join(args, " "))
 		runlog.LogEvent("Executando: npx %s", strings.Join(args, " "))
 		core.WithSpinner("npx "+strings.Join(args, " "), func() { out, err = execCapture("npx", args) })
@@ -120,7 +121,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 		runlog.LogBlock("npx "+strings.Join(args, " "), out)
 		return out, err
 	}
-	for _, r := range ensureSkills(skills, roots, lock, force, install) {
+	for _, r := range agentskills.EnsureSkills(skills, roots, lock, force, install) {
 		switch r.Action {
 		case "presente":
 			fmt.Printf("  [OK]     %s já instalada\n", r.Skill)

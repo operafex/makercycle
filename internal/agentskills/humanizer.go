@@ -1,18 +1,14 @@
-package main
+package agentskills
 
 import (
 	"os"
 	"strings"
 )
 
-// Humanizer condicional: marcador HUMANIZER na 2ª linha do PLAN.md e instrução no GATEKEEPER.
-// Sem runtime próprio: o GATE aplica as diretrizes do SKILL.md versionado.
-// Referência: docs/references/prd-1-makercycle-v2.2.md (P6)
-
 const (
 	humanizerRequiredMarker = "HUMANIZER: REQUIRED"
 	humanizerNoneMarker     = "HUMANIZER: NONE"
-	humanizerSkillPath      = ".makercycle/skills/humanizer/SKILL.md"
+	HumanizerSkillPath      = ".makercycle/skills/humanizer/SKILL.md"
 	// blader/humanizer v4.0.0, commit b48c832f0f809c1b5658edbb838c2521b72f2413 (MIT)
 	humanizerSkillSHA256 = "804a119e924ac30295b298213e0b71b3e38b2667b8ef4fb7b69e9246369b9045"
 )
@@ -49,24 +45,24 @@ func isHumanizerRequiredAt(path string) bool {
 }
 
 // isHumanizerRequired consulta o PLAN.md do estado atual.
-func isHumanizerRequired() bool {
-	return isHumanizerRequiredAt(planFilePath)
+func IsHumanizerRequired() bool {
+	return isHumanizerRequiredAt(PlanFilePath)
 }
 
 // humanizerSkillAvailable informa se o SKILL.md versionado existe como arquivo regular.
-func humanizerSkillAvailable(path string) bool {
+func HumanizerSkillAvailable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 
 // humanizerGateInstruction é o sufixo do prompt do GATEKEEPER ("" quando o Humanizer não é exigido).
-func humanizerGateInstruction(required, skillAvailable bool) string {
+func HumanizerGateInstruction(required, skillAvailable bool) string {
 	if !required {
 		return ""
 	}
 	guia := "as diretrizes do Humanizer"
 	if skillAvailable {
-		guia = "as diretrizes de @" + humanizerSkillPath
+		guia = "as diretrizes de @" + HumanizerSkillPath
 	}
 	return " " + humanizerRequiredMarker + " — faça a revisão editorial do diff textual voltado ao usuário final (copy de interface, mensagens, READMEs e documentação) aplicando " + guia +
 		": melhore clareza, ritmo e naturalidade em PT-BR sem alterar fatos, números, links, requisitos ou comportamento de código. Registre o resultado na seção ## Revisão Editorial (Humanizer) de .makercycle/state/DECISION.md."

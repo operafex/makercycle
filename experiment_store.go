@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/telemetry"
 )
@@ -54,7 +55,7 @@ func experimentArtifacts(logPath string) map[string]string {
 		"IMPACT.md":           impactReportPath,
 		"KNOWLEDGE_IMPACT.md": knowledgeImpactPath,
 		"RECENT_FAILURES.md":  recentFailuresPath,
-		"PLAN.md":             planFilePath,
+		"PLAN.md":             agentskills.PlanFilePath,
 		"TEST_CASES.md":       ".makercycle/state/TEST_CASES.md",
 		"SPEC_REVIEW.md":      specReviewPath,
 		"DECISION.md":         ".makercycle/state/DECISION.md",

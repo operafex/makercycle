@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 )
 
@@ -303,7 +304,7 @@ func hasCodeFiles(root string) bool {
 
 // initSkillsToInstall devolve as skills declaradas em MC_*_SKILL (sem fallback para as flags).
 func initSkillsToInstall(environ []string) []string {
-	return collectConfiguredSkills(environ)
+	return agentskills.CollectConfiguredSkills(environ)
 }
 
 // initRequiredBinaries lista os binários exigidos: os dos agentes (únicos), npx (só com skills) e git.

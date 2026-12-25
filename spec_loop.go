@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/runlog"
 )
@@ -55,7 +56,7 @@ func buildPlannerPrompt(skill, docsDir, stackName, task, demandFile string, refs
 		"Siga estritamente as instruções de @.makercycle/agents/01_PLANNER.md%s. "+
 			"Diretório de documentação: %s/. Stack: %s. Demanda: %s. Arquivo da demanda: %s. "+
 			"Grave .makercycle/state/PLAN.md, .makercycle/state/TEST_CASES.md e os testes em estado RED.",
-		skillInstruction(skill), docsDir, stackName, task, demandFile,
+		agentskills.SkillInstruction(skill), docsDir, stackName, task, demandFile,
 	) + referencesPrompt(refs)
 	if specAttempt > 1 {
 		prompt += specRevisionInstruction
@@ -69,7 +70,7 @@ func buildCriticPrompt(skill, docsDir string) string {
 		"Siga estritamente as instruções de @.makercycle/agents/02_CRITIC.md%s. "+
 			"Diretório de documentação: %s/. Audite @.makercycle/state/PLAN.md, @.makercycle/state/TEST_CASES.md e os arquivos de teste recém-criados. "+
 			"Grave seu veredito em .makercycle/state/SPEC_REVIEW.md.",
-		skillInstruction(skill), docsDir,
+		agentskills.SkillInstruction(skill), docsDir,
 	)
 }
 

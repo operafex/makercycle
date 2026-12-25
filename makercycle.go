@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/planning"
@@ -94,7 +95,7 @@ func main() {
 	arbArgs := flag.String("gatekeeper-args", core.GetEnv("MC_GATEKEEPER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 5 (GATEKEEPER)")
 	arbSkill := flag.String("gatekeeper-skill", core.GetEnv("MC_GATEKEEPER_SKILL", ""), "Skill(s) da Etapa 5 (GATEKEEPER), separadas por vírgula")
 
-	uiSkill := flag.String("ui-skill", uiSkillFromEnv(os.Getenv), "Skill de UI anexada ao MAKER/GATEKEEPER quando o PLAN.md marca UI_SKILL: REQUIRED (MC_UI_SKILL)")
+	uiSkill := flag.String("ui-skill", agentskills.UISkillFromEnv(os.Getenv), "Skill de UI anexada ao MAKER/GATEKEEPER quando o PLAN.md marca UI_SKILL: REQUIRED (MC_UI_SKILL)")
 	noUI := flag.Bool("no-ui", false, "Desliga a injeção da skill de UI nesta execução, ignorando o UI_SKILL do PLAN.md")
 
 	graphFlag := flag.Bool("graph", false, "Gera .makercycle/state/IMPACT.md via MC_GRAPH_BIN antes do PLANNER (opt-in; também MC_GRAPH_ENABLED=true)")
@@ -466,7 +467,7 @@ func main() {
 		runlog.Fatal("%v", err)
 	}
 
-	preflightSkills(stageSkills(startStage, planner, critic, auditor))
+	agentskills.PreflightSkills(agentskills.StageSkills(startStage, planner, critic, auditor))
 
 	modeNote := ""
 	if manual {
@@ -650,7 +651,7 @@ func main() {
 			}
 			res.Changed, _ = gitChangedFiles()
 			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
-			if planContent, rErr := core.ReadFile(planFilePath); rErr == nil {
+			if planContent, rErr := core.ReadFile(agentskills.PlanFilePath); rErr == nil {
 				res.Tasks = planning.ParseTasks(planContent)
 			}
 			if impactAvailable(impactReportPath) {
@@ -775,7 +776,7 @@ func main() {
 		}
 		outcome := runSpecLoop(specLoopConfig{StartStage: startStage, MaxAttempts: *maxAttempts}, deps)
 		totalTokens.Add(outcome.Tokens)
-		planStats = planning.CollectTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, outcome.Attempts)
+		planStats = planning.CollectTelemetryAt(agentskills.PlanFilePath, planEffortLevel, planMaxFiles, outcome.Attempts)
 
 		switch outcome.Status {
 		case specLoopQuota:
@@ -803,12 +804,12 @@ func main() {
 	// =========================================================================
 	var checksPassed bool
 	if startStage > 2 {
-		planStats = planning.CollectTelemetryAt(planFilePath, planEffortLevel, planMaxFiles, 0)
+		planStats = planning.CollectTelemetryAt(agentskills.PlanFilePath, planEffortLevel, planMaxFiles, 0)
 	}
 	for attempt := firstAttempt; attempt <= *maxAttempts; attempt++ {
 		// ETAPA 3 — MAKE: MAKER (Contexto Limpo)
 		if shouldRunStage(3, startStage, attempt, firstAttempt) {
-			makerSkills := stageSkillWithUI(maker.Skill, *uiSkill, isUISkillRequired(), *noUI)
+			makerSkills := agentskills.StageSkillWithUI(maker.Skill, *uiSkill, agentskills.IsUIRequired(), *noUI)
 			makerBanner := fmt.Sprintf("Contexto Higienizado | Modelo: %s (%s)", maker.Model, maker.Bin)
 			if makerSkills != "" {
 				makerBanner = fmt.Sprintf("Skill: %s | %s", makerSkills, makerBanner)
@@ -818,7 +819,7 @@ func main() {
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := manualreview.AppendFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
+				execPrompt := manualreview.AppendFeedback(withDatabaseContext(agentskills.BuildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
@@ -884,7 +885,7 @@ func main() {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := manualreview.AppendFeedback(buildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
+				secPrompt := manualreview.AppendFeedback(agentskills.BuildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {
@@ -928,7 +929,7 @@ func main() {
 				}
 			}
 
-			gateSkills := stageSkillWithUI(gatekeeper.Skill, *uiSkill, isUISkillRequired(), *noUI)
+			gateSkills := agentskills.StageSkillWithUI(gatekeeper.Skill, *uiSkill, agentskills.IsUIRequired(), *noUI)
 			gateBanner := fmt.Sprintf("Modelo: %s (%s)", gatekeeper.Model, gatekeeper.Bin)
 			if gateSkills != "" {
 				gateBanner = fmt.Sprintf("Skill: %s | %s", gateSkills, gateBanner)
@@ -936,10 +937,10 @@ func main() {
 			}
 			runlog.PrintBanner(fmt.Sprintf("ETAPA 5: GATE — GATEKEEPER (Tentativa %d/%d)", attempt, *maxAttempts), gateBanner)
 
-			if isHumanizerRequired() {
+			if agentskills.IsHumanizerRequired() {
 				runlog.LogEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
-			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
+			arbPrompt := withDatabaseContext(agentskills.BuildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+agentskills.HumanizerGateInstruction(agentskills.IsHumanizerRequired(), agentskills.HumanizerSkillAvailable(agentskills.HumanizerSkillPath)), database)
 
 			aStart := time.Now()
 			progress.StageStart("S5", attempt)

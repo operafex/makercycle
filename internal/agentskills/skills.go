@@ -1,4 +1,4 @@
-package main
+package agentskills
 
 import (
 	"encoding/json"
@@ -16,7 +16,7 @@ import (
 var skillEnvRe = regexp.MustCompile(`^MC_[A-Z0-9]+_SKILL$`)
 
 // collectConfiguredSkills retorna as skills únicas (ordenadas) definidas em variáveis MC_*_SKILL.
-func collectConfiguredSkills(environ []string) []string {
+func CollectConfiguredSkills(environ []string) []string {
 	seen := map[string]bool{}
 	var skills []string
 	for _, kv := range environ {
@@ -130,7 +130,7 @@ type SkillResult struct {
 }
 
 // ensureSkills instala (via install) as skills ausentes, ou todas quando force=true.
-func ensureSkills(skills, roots []string, lockPath string, force bool, install func(string) (string, error)) []SkillResult {
+func EnsureSkills(skills, roots []string, lockPath string, force bool, install func(string) (string, error)) []SkillResult {
 	var res []SkillResult
 	for _, sk := range skills {
 		if !force && skillInstalled(sk, roots, lockPath) {
@@ -147,12 +147,12 @@ func ensureSkills(skills, roots []string, lockPath string, force bool, install f
 	return res
 }
 
-func skillInstallArgs(skill string) []string {
+func SkillInstallArgs(skill string) []string {
 	return []string{"skills", "add", skill, "-g", "-y"}
 }
 
 // stageSkills devolve as skills realmente necessárias a partir da etapa inicial.
-func stageSkills(startStage int, planner, critic, auditor core.AgentBinding) []string {
+func StageSkills(startStage int, planner, critic, auditor core.AgentBinding) []string {
 	var list []string
 	if startStage <= 1 {
 		list = append(list, planner.Skill)
@@ -173,7 +173,7 @@ func stageSkills(startStage int, planner, critic, auditor core.AgentBinding) []s
 	return out
 }
 
-func currentSkillRoots() ([]string, string) {
+func CurrentSkillRoots() ([]string, string) {
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
 	locks := "skills-lock.json"
@@ -184,8 +184,8 @@ func currentSkillRoots() ([]string, string) {
 }
 
 // preflightSkills avisa (sem bloquear) se alguma skill configurada não está instalada.
-func preflightSkills(skills []string) {
-	roots, lock := currentSkillRoots()
+func PreflightSkills(skills []string) {
+	roots, lock := CurrentSkillRoots()
 	missing := missingSkills(skills, roots, lock)
 	if len(missing) == 0 {
 		return
