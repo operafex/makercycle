@@ -236,7 +236,7 @@ func runSetupFlowWithScout(t *testing.T, input string, runScout manualreview.Sco
 	now, _ := fakeClock(setupT0)
 	var out setupflow.SetupOutcome
 	var err error
-	stdout := captureStdout(t, func() {
+	stdout := testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader(input)), setupScout, "docs", false, runScout, now)
 	})
 	return out, stdout, err

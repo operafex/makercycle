@@ -83,7 +83,7 @@ func TestPromptWithTimeoutReadsOsStdin(t *testing.T) {
 	swapStdin(t, "1\n")
 	var got string
 	var ok bool
-	captureStdout(t, func() { got, ok = projectsetup.PromptWithTimeout("Banco? ", time.Second) })
+	testutil.CaptureStdout(t, func() { got, ok = projectsetup.PromptWithTimeout("Banco? ", time.Second) })
 	if got != "1" || !ok {
 		t.Errorf("got=%q ok=%v, want \"1\" true", got, ok)
 	}
@@ -95,7 +95,7 @@ func TestPromptWithTimeoutOsStdinEOF(t *testing.T) {
 	start := time.Now()
 	var got string
 	var ok bool
-	captureStdout(t, func() { got, ok = projectsetup.PromptWithTimeout("Banco? ", 10*time.Second) })
+	testutil.CaptureStdout(t, func() { got, ok = projectsetup.PromptWithTimeout("Banco? ", 10*time.Second) })
 	if got != "" || ok || time.Since(start) > 2*time.Second {
 		t.Errorf("got=%q ok=%v em %v", got, ok, time.Since(start))
 	}

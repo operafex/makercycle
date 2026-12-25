@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -45,27 +44,6 @@ func closeGlobalRunLog(t *testing.T) {
 	})
 }
 
-// captureStdout executa fn redirecionando os.Stdout e devolve o que foi impresso.
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-	orig := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = w
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	defer func() { os.Stdout = orig }()
-	fn()
-	_ = w.Close()
-	os.Stdout = orig
-	return <-done
-}
-
 func writeGoMod(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile("go.mod", []byte("module x\n\ngo 1.22\n"), 0644); err != nil {
@@ -88,7 +66,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 
 	var out setupflow.SetupOutcome
 	var err error
-	stdout := captureStdout(t, func() {
+	stdout := testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
 	})
 	if err != nil {
@@ -148,7 +126,7 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	}
 	var out setupflow.SetupOutcome
 	var err error
-	captureStdout(t, func() {
+	testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "boom") {
@@ -185,7 +163,7 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	now, _ := fakeClock(setupT0)
 	var out setupflow.SetupOutcome
 	var err error
-	captureStdout(t, func() {
+	testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao criar estrutura de pastas em bloqueio") {
@@ -222,7 +200,7 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 	now, _ := fakeClock(setupT0)
 	var out setupflow.SetupOutcome
 	var err error
-	captureStdout(t, func() {
+	testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao gravar") || !strings.Contains(err.Error(), "opção inválida") {
@@ -248,7 +226,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	now, _ := fakeClock(setupT0)
 	var out setupflow.SetupOutcome
 	var err error
-	captureStdout(t, func() {
+	testutil.CaptureStdout(t, func() {
 		out, err = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
 	})
 	if err != nil {
@@ -276,7 +254,7 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupflow.SetupOutcome
-	captureStdout(t, func() {
+	testutil.CaptureStdout(t, func() {
 		out, _ = setupflow.RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
 	})
 	if out.Stack != "Go Custom" || testutil.ReadCSV(t, runsPathT())[1][2] != "Go Custom" {
