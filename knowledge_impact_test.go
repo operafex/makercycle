@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -41,8 +42,8 @@ type kgDepsProbe struct {
 	writeFailures int
 }
 
-func kgKnowledgeDeps(g *kgFakeGraph, probe *kgDepsProbe) knowledgeDeps {
-	return knowledgeDeps{
+func kgKnowledgeDeps(g *kgFakeGraph, probe *kgDepsProbe) knowledge.KnowledgeDeps {
+	return knowledge.KnowledgeDeps{
 		LookPath: func(string) (string, error) { return "/usr/local/bin/kg", nil },
 		Run:      g.run,
 		Shell: func(cmd string) (string, error) {
@@ -53,7 +54,7 @@ func kgKnowledgeDeps(g *kgFakeGraph, probe *kgDepsProbe) knowledgeDeps {
 			probe.writeFailures++
 			return 2, nil
 		},
-		Monitored: func() ([]string, error) { return knowledgeMonitoredFiles("docs") },
+		Monitored: func() ([]string, error) { return knowledge.KnowledgeMonitoredFiles("docs") },
 		Now:       stepClock(),
 	}
 }
@@ -66,24 +67,24 @@ func kgKnowledgeProject(t *testing.T, stale bool) (string, string) {
 	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "telemetry", "TELEMETRY.md"), "# Telemetria\n\n## KPIs\nTaxa de sucesso: 80%\n")
 	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "state", "RECENT_FAILURES.md"),
 		"# Falhas Recentes do MakerCycle\n\n## 2026-12-10 15:27 — x (RETRY_EXECUTION)\n\n- **Motivo:** Path Traversal no -ref.\n")
-	files, err := knowledgeMonitoredFiles("docs")
+	files, err := knowledge.KnowledgeMonitoredFiles("docs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stamp, err := computeKnowledgeStamp(files)
+	stamp, err := knowledge.ComputeKnowledgeStamp(files)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !stale {
-		if err := writeKnowledgeStamp(knowledgeIndexStampPath, stamp); err != nil {
+		if err := knowledge.WriteKnowledgeStamp(knowledge.KnowledgeIndexStampPath, stamp); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return dir, stamp
 }
 
-func kgEnabledConfig(indexCmd string) knowledgeConfig {
-	return knowledgeConfig{Enabled: true, Bin: "kg", Args: defaultKnowledgeArgs, IndexCmd: indexCmd, StampPath: knowledgeIndexStampPath}
+func kgEnabledConfig(indexCmd string) knowledge.KnowledgeConfig {
+	return knowledge.KnowledgeConfig{Enabled: true, Bin: "kg", Args: knowledge.DefaultKnowledgeArgs, IndexCmd: indexCmd, StampPath: knowledge.KnowledgeIndexStampPath}
 }
 
 func kgHappyGraph() *kgFakeGraph {
@@ -99,9 +100,9 @@ func TestGenerateKnowledgeImpactHappyPath(t *testing.T) {
 	_, stamp := kgKnowledgeProject(t, false)
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
 	task := "Revisar `Telemetria` e a `Decisão de Arquitetura` do projeto"
-	out := generateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), task, []string{"graph.go"}, "docs", kgKnowledgeDeps(g, probe))
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), task, []string{"graph.go"}, "docs", kgKnowledgeDeps(g, probe))
 
-	if out.Status != impactGenerated {
+	if out.Status != knowledge.ImpactGenerated {
 		t.Fatalf("status = %v; warnings = %q", out.Status, out.Warnings)
 	}
 	if probe.writeFailures != 1 || out.Failures != 2 {
@@ -139,8 +140,8 @@ func TestGenerateKnowledgeImpactDisabledIsNoop(t *testing.T) {
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
 	cfg := kgEnabledConfig("")
 	cfg.Enabled = false
-	out := generateKnowledgeImpact(context.Background(), cfg, "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
-	if out.Status != impactSkipped || len(out.Warnings) != 0 || len(g.calls) != 0 || probe.writeFailures != 0 {
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), cfg, "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
+	if out.Status != knowledge.ImpactSkipped || len(out.Warnings) != 0 || len(g.calls) != 0 || probe.writeFailures != 0 {
 		t.Errorf("desligado deve ser no-op: %+v calls=%d ponte=%d", out, len(g.calls), probe.writeFailures)
 	}
 }
@@ -150,17 +151,17 @@ func TestGenerateKnowledgeImpactDisabledIsNoop(t *testing.T) {
 func TestGenerateKnowledgeImpactReindexesAndStamps(t *testing.T) {
 	_, stamp := kgKnowledgeProject(t, true)
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
-	out := generateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
 	if strings.Join(probe.shell, "|") != "graphify update ." || !out.Reindexed {
 		t.Errorf("reindexação esperada uma vez: %q reindexed=%v", probe.shell, out.Reindexed)
 	}
-	if got := readKnowledgeStamp(knowledgeIndexStampPath); got != stamp {
+	if got := knowledge.ReadKnowledgeStamp(knowledge.KnowledgeIndexStampPath); got != stamp {
 		t.Errorf("carimbo gravado = %q; want %q", got, stamp)
 	}
-	if _, err := os.Stat(graphIndexStampPath); !os.IsNotExist(err) {
+	if _, err := os.Stat(knowledge.GraphIndexStampPath); !os.IsNotExist(err) {
 		t.Error("o grafo de conhecimento não pode gravar o carimbo do CodeGraph (GRAPH_INDEX_HEAD)")
 	}
-	if out.Status != impactGenerated {
+	if out.Status != knowledge.ImpactGenerated {
 		t.Errorf("status = %v (%q)", out.Status, out.Warnings)
 	}
 }
@@ -169,11 +170,11 @@ func TestGenerateKnowledgeImpactReindexesAndStamps(t *testing.T) {
 func TestGenerateKnowledgeImpactStaleWithoutIndexCmdWarns(t *testing.T) {
 	kgKnowledgeProject(t, true)
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
-	out := generateKnowledgeImpact(context.Background(), kgEnabledConfig(""), "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
-	if out.Status != impactGenerated || !strings.Contains(strings.Join(out.Warnings, "\n"), "MC_KNOWLEDGE_GRAPH_INDEX_CMD") {
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig(""), "`Telemetria`", nil, "docs", kgKnowledgeDeps(g, probe))
+	if out.Status != knowledge.ImpactGenerated || !strings.Contains(strings.Join(out.Warnings, "\n"), "MC_KNOWLEDGE_GRAPH_INDEX_CMD") {
 		t.Errorf("status=%v warnings=%q", out.Status, out.Warnings)
 	}
-	if readKnowledgeStamp(knowledgeIndexStampPath) != "" {
+	if knowledge.ReadKnowledgeStamp(knowledge.KnowledgeIndexStampPath) != "" {
 		t.Error("sem reindexação, o carimbo não pode ser gravado")
 	}
 }
@@ -184,11 +185,11 @@ func TestGenerateKnowledgeImpactReindexFailureDegrades(t *testing.T) {
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
 	deps := kgKnowledgeDeps(g, probe)
 	deps.Shell = func(string) (string, error) { return "", errors.New("graphify: comando não encontrado") }
-	out := generateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), "`Telemetria`", nil, "docs", deps)
-	if out.Status != impactGenerated || out.Reindexed || !strings.Contains(strings.Join(out.Warnings, "\n"), "reindexar") {
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig("graphify update ."), "`Telemetria`", nil, "docs", deps)
+	if out.Status != knowledge.ImpactGenerated || out.Reindexed || !strings.Contains(strings.Join(out.Warnings, "\n"), "reindexar") {
 		t.Errorf("status=%v reindexed=%v warnings=%q", out.Status, out.Reindexed, out.Warnings)
 	}
-	if readKnowledgeStamp(knowledgeIndexStampPath) != "" {
+	if knowledge.ReadKnowledgeStamp(knowledge.KnowledgeIndexStampPath) != "" {
 		t.Error("reindexação falha não grava carimbo")
 	}
 }
@@ -197,20 +198,20 @@ func TestGenerateKnowledgeImpactReindexFailureDegrades(t *testing.T) {
 func TestGenerateKnowledgeImpactDegradesGracefully(t *testing.T) {
 	cases := []struct {
 		name string
-		mut  func(*knowledgeConfig, *knowledgeDeps, *kgFakeGraph)
+		mut  func(*knowledge.KnowledgeConfig, *knowledge.KnowledgeDeps, *kgFakeGraph)
 		want string
 	}{
-		{"sem binário", func(c *knowledgeConfig, _ *knowledgeDeps, _ *kgFakeGraph) { c.Bin = "" }, "MC_KNOWLEDGE_GRAPH_BIN"},
-		{"fora do PATH", func(_ *knowledgeConfig, d *knowledgeDeps, _ *kgFakeGraph) {
+		{"sem binário", func(c *knowledge.KnowledgeConfig, _ *knowledge.KnowledgeDeps, _ *kgFakeGraph) { c.Bin = "" }, "MC_KNOWLEDGE_GRAPH_BIN"},
+		{"fora do PATH", func(_ *knowledge.KnowledgeConfig, d *knowledge.KnowledgeDeps, _ *kgFakeGraph) {
 			d.LookPath = func(string) (string, error) { return "", errors.New("not found") }
 		}, "não encontrado"},
-		{"consultas falham", func(_ *knowledgeConfig, _ *knowledgeDeps, g *kgFakeGraph) {
+		{"consultas falham", func(_ *knowledge.KnowledgeConfig, _ *knowledge.KnowledgeDeps, g *kgFakeGraph) {
 			g.fail = map[string]error{"Telemetria": errors.New("boom")}
 		}, "nenhuma consulta"},
-		{"saída não JSON", func(_ *knowledgeConfig, _ *knowledgeDeps, g *kgFakeGraph) {
+		{"saída não JSON", func(_ *knowledge.KnowledgeConfig, _ *knowledge.KnowledgeDeps, g *kgFakeGraph) {
 			g.out["Telemetria"] = "NODE Telemetria [src=docs/PROJECT_CONTEXT.md]"
 		}, "nenhuma consulta"},
-		{"nenhum documento", func(_ *knowledgeConfig, _ *knowledgeDeps, g *kgFakeGraph) {
+		{"nenhum documento", func(_ *knowledge.KnowledgeConfig, _ *knowledge.KnowledgeDeps, g *kgFakeGraph) {
 			g.out["Telemetria"] = `{"documents":[{"path":"graph.go"}]}`
 		}, "nenhum documento"},
 	}
@@ -220,9 +221,9 @@ func TestGenerateKnowledgeImpactDegradesGracefully(t *testing.T) {
 			g, probe := kgHappyGraph(), &kgDepsProbe{}
 			cfg, deps := kgEnabledConfig(""), kgKnowledgeDeps(g, probe)
 			c.mut(&cfg, &deps, g)
-			out := generateKnowledgeImpact(context.Background(), cfg, "`Telemetria`", nil, "docs", deps)
+			out := knowledge.GenerateKnowledgeImpact(context.Background(), cfg, "`Telemetria`", nil, "docs", deps)
 			joined := strings.Join(out.Warnings, "\n")
-			if out.Status != impactSkipped || !strings.Contains(joined, c.want) || !strings.Contains(joined, "KNOWLEDGE_IMPACT.md") {
+			if out.Status != knowledge.ImpactSkipped || !strings.Contains(joined, c.want) || !strings.Contains(joined, "KNOWLEDGE_IMPACT.md") {
 				t.Errorf("status=%v warnings=%q; want aviso com %q", out.Status, out.Warnings, c.want)
 			}
 		})
@@ -235,8 +236,8 @@ func TestGenerateKnowledgeImpactFailuresBridgeErrorWarns(t *testing.T) {
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
 	deps := kgKnowledgeDeps(g, probe)
 	deps.WriteFailures = func() (int, error) { return 0, errors.New("disco cheio") }
-	out := generateKnowledgeImpact(context.Background(), kgEnabledConfig(""), "`Telemetria`", nil, "docs", deps)
-	if out.Status != impactGenerated || !strings.Contains(strings.Join(out.Warnings, "\n"), "RECENT_FAILURES.md") {
+	out := knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig(""), "`Telemetria`", nil, "docs", deps)
+	if out.Status != knowledge.ImpactGenerated || !strings.Contains(strings.Join(out.Warnings, "\n"), "RECENT_FAILURES.md") {
 		t.Errorf("status=%v warnings=%q", out.Status, out.Warnings)
 	}
 }
@@ -246,7 +247,7 @@ func TestGenerateKnowledgeImpactNeverPassesDashTargets(t *testing.T) {
 	kgKnowledgeProject(t, false)
 	g, probe := kgHappyGraph(), &kgDepsProbe{}
 	task := "Investigar `--output=/tmp/x` e `-rf` e `Telemetria`"
-	generateKnowledgeImpact(context.Background(), kgEnabledConfig(""), task, []string{"-x", "--graph"}, "docs", kgKnowledgeDeps(g, probe))
+	knowledge.GenerateKnowledgeImpact(context.Background(), kgEnabledConfig(""), task, []string{"-x", "--graph"}, "docs", kgKnowledgeDeps(g, probe))
 	if len(g.calls) != 1 {
 		t.Fatalf("só o alvo seguro é consultado: %q", g.calls)
 	}
@@ -256,24 +257,5 @@ func TestGenerateKnowledgeImpactNeverPassesDashTargets(t *testing.T) {
 				t.Errorf("argumento %q vindo de alvo não pode começar com '-'", a)
 			}
 		}
-	}
-}
-
-// KM-H3: dependências reais apontam para a ponte, o carimbo e o runner com teto de 20 MiB.
-func TestNewKnowledgeDeps(t *testing.T) {
-	deps := newKnowledgeDeps("docs", "2026-12-11_145757-x.log")
-	if deps.LookPath == nil || deps.Run == nil || deps.Shell == nil || deps.WriteFailures == nil || deps.Monitored == nil || deps.Now == nil {
-		t.Fatalf("todas as dependências devem ser preenchidas: %+v", deps)
-	}
-	dir := testutil.ChdirTemp(t)
-	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-10_152702-a.log"), kgFailingLog("A"))
-	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "logs", "2026-12-11_145757-x.log"), kgFailingLog("corrente"))
-	n, err := deps.WriteFailures()
-	if err != nil || n != 1 {
-		t.Errorf("WriteFailures usa <docs>/logs e pula o log corrente: %d, %v", n, err)
-	}
-	files, err := deps.Monitored()
-	if err != nil || strings.Join(files, ",") != ".makercycle/state/RECENT_FAILURES.md" {
-		t.Errorf("Monitored = %q, %v", files, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/telemetry"
@@ -192,7 +193,7 @@ func TestPlanWorktreePathsWithoutSideEffects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(home, ".makercycle", "worktrees", sanitizeRepoName(filepath.Base(repo))+"-42"); s.Path != want {
+	if want := filepath.Join(home, ".makercycle", "worktrees", knowledge.SanitizeRepoName(filepath.Base(repo))+"-42"); s.Path != want {
 		t.Errorf("Path padrão = %q; want %q", s.Path, want)
 	}
 	if projectsetup.IsDir(filepath.Join(home, ".makercycle")) || wtCount(t, repo) != 1 {
@@ -563,7 +564,7 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	if !strings.Contains(testutil.ReadString(t, filepath.Join(repo, ".makercycle", "telemetry", "TELEMETRY.md")), "42") {
 		t.Error("TELEMETRY.md da main não foi regenerado")
 	}
-	if !filepath.IsAbs(runlog.Current.Path) || !projectsetup.IsFile(runlog.Current.Path) || !isPathInside(runlog.Current.Path, repo) {
+	if !filepath.IsAbs(runlog.Current.Path) || !projectsetup.IsFile(runlog.Current.Path) || !knowledge.IsPathInside(runlog.Current.Path, repo) {
 		t.Errorf("runLog.Path = %q; deve apontar para o log na main de qualquer diretório", runlog.Current.Path)
 	}
 }
@@ -627,7 +628,7 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	}
 
 	// Mapa regenerado pelo orquestrador na main antes de reentrar.
-	testutil.WriteTestFile(t, filepath.Join(repo, impactReportPath), "mapa novo\n")
+	testutil.WriteTestFile(t, filepath.Join(repo, knowledge.ImpactReportPath), "mapa novo\n")
 	loaded, err := loadResumeState(filepath.Join(repo, resumeEnvPath))
 	if err != nil {
 		t.Fatal(err)
@@ -642,7 +643,7 @@ func TestWorktreePauseAttachAndApprove(t *testing.T) {
 	if got := testutil.ReadString(t, "app.txt"); got != "v2\n" {
 		t.Errorf("app.txt = %q; a retomada deve reaproveitar o código", got)
 	}
-	if got := testutil.ReadString(t, impactReportPath); got != "mapa novo\n" {
+	if got := testutil.ReadString(t, knowledge.ImpactReportPath); got != "mapa novo\n" {
 		t.Errorf("IMPACT.md = %q; os mapas do orquestrador vêm da main", got)
 	}
 	r.SetOutcome(worktreeApproved)

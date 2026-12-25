@@ -1,6 +1,8 @@
 package main
 
-import "strings"
+import (
+	"strings"
+)
 
 // Version define a versão atual do makercycle seguindo SemVer.
 // É uma variável (e não constante) para ser injetada no build por `-ldflags "-X main.Version=..."`.

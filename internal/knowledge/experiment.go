@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"errors"
@@ -13,10 +13,7 @@ import (
 	"github.com/operafex/makercycle/internal/planning"
 )
 
-// Modo de experimento A/B (PRD 2 v2.1, L8): configuração e métricas. Os registros são gravados
-// FORA do repositório alvo, para que o experimento não contamine o `git diff` medido.
-
-var experimentScoresHeader = []string{"RunID", "Timestamp", "Repo", "Arm", "Demand", "HeadCommit", "PlanEffort",
+var ExperimentScoresHeader = []string{"RunID", "Timestamp", "Repo", "Arm", "Demand", "HeadCommit", "PlanEffort",
 	"GraphEnabled", "ImpactFiles", "ExpectedFiles", "ImpactRecall", "ImpactPrecision", "TokensIn", "TokensOut",
 	"TotalTokens", "DurationSeconds", "GraphSeconds", "SpecRounds", "FilesOutOfScope", "ForbiddenTouched", "FinalStatus",
 	// PRD 3 v1.1 (G6): colunas documentais no fim, para que o cabeçalho do PRD 2 continue sendo prefixo.
@@ -24,7 +21,7 @@ var experimentScoresHeader = []string{"RunID", "Timestamp", "Repo", "Arm", "Dema
 
 var experimentArmRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
-type experimentConfig struct {
+type ExperimentConfig struct {
 	Enabled  bool
 	Dir      string // absoluto, fora do repositório
 	Arm      string
@@ -32,7 +29,7 @@ type experimentConfig struct {
 	Expected []string
 }
 
-type experimentRun struct {
+type ExperimentRun struct {
 	RunID, Demand, Head, PlanEffort, GraphBin, GraphVersion, Version, DocsDir string
 	KnowledgeBin                                                              string
 	GraphEnabled, WorkspaceClean, KnowledgeEnabled                            bool
@@ -40,7 +37,7 @@ type experimentRun struct {
 	StartedAt                                                                 time.Time
 }
 
-type experimentResult struct {
+type ExperimentResult struct {
 	Status                          string
 	Tokens                          core.TokenStats
 	Plan                            planning.Telemetry
@@ -68,7 +65,7 @@ func validateExperimentArm(arm string) error {
 	return nil
 }
 
-func sanitizeRepoName(name string) string {
+func SanitizeRepoName(name string) string {
 	var b strings.Builder
 	for _, r := range name {
 		switch {
@@ -85,7 +82,7 @@ func sanitizeRepoName(name string) string {
 	return out
 }
 
-func defaultExperimentDir(home, repo string, now time.Time) string {
+func DefaultExperimentDir(home, repo string, now time.Time) string {
 	return filepath.Join(home, ".makercycle", "experiments", repo, now.Format("2006-01-02"))
 }
 
@@ -107,29 +104,29 @@ func parseExpectedFiles(raw string) []string {
 	return normalizeUniqueFiles(strings.Split(raw, ","))
 }
 
-func resolveExperimentConfig(abDir, abArm, abExpected, home, repoRoot string, now time.Time) (experimentConfig, error) {
+func ResolveExperimentConfig(abDir, abArm, abExpected, home, repoRoot string, now time.Time) (ExperimentConfig, error) {
 	abDir, abArm, abExpected = strings.TrimSpace(abDir), strings.TrimSpace(abArm), strings.TrimSpace(abExpected)
 	if abDir == "" && abArm == "" && abExpected == "" {
-		return experimentConfig{}, nil
+		return ExperimentConfig{}, nil
 	}
 	if abArm == "" {
-		return experimentConfig{}, errors.New("-ab-arm é obrigatório com -ab-dir/-ab-expected")
+		return ExperimentConfig{}, errors.New("-ab-arm é obrigatório com -ab-dir/-ab-expected")
 	}
 	if err := validateExperimentArm(abArm); err != nil {
-		return experimentConfig{}, err
+		return ExperimentConfig{}, err
 	}
-	repo := sanitizeRepoName(filepath.Base(repoRoot))
+	repo := SanitizeRepoName(filepath.Base(repoRoot))
 
 	var dir string
 	switch {
 	case abDir == "":
 		if home == "" {
-			return experimentConfig{}, errors.New("não foi possível determinar a pasta home para a pasta padrão do experimento; informe -ab-dir")
+			return ExperimentConfig{}, errors.New("não foi possível determinar a pasta home para a pasta padrão do experimento; informe -ab-dir")
 		}
-		dir = defaultExperimentDir(home, repo, now)
+		dir = DefaultExperimentDir(home, repo, now)
 	case abDir == "~" || strings.HasPrefix(abDir, "~/"):
 		if home == "" {
-			return experimentConfig{}, errors.New("não foi possível expandir ~ em -ab-dir: pasta home indisponível")
+			return ExperimentConfig{}, errors.New("não foi possível expandir ~ em -ab-dir: pasta home indisponível")
 		}
 		dir = filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(abDir, "~"), "/"))
 	default:
@@ -137,17 +134,17 @@ func resolveExperimentConfig(abDir, abArm, abExpected, home, repoRoot string, no
 	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
-		return experimentConfig{}, fmt.Errorf("resolvendo -ab-dir: %w", err)
+		return ExperimentConfig{}, fmt.Errorf("resolvendo -ab-dir: %w", err)
 	}
-	if isPathInside(dir, repoRoot) {
-		return experimentConfig{}, fmt.Errorf("a pasta do experimento (-ab-dir) deve ficar fora do repositório alvo: %s", dir)
+	if IsPathInside(dir, repoRoot) {
+		return ExperimentConfig{}, fmt.Errorf("a pasta do experimento (-ab-dir) deve ficar fora do repositório alvo: %s", dir)
 	}
-	return experimentConfig{Enabled: true, Dir: dir, Arm: abArm, Repo: repo, Expected: parseExpectedFiles(abExpected)}, nil
+	return ExperimentConfig{Enabled: true, Dir: dir, Arm: abArm, Repo: repo, Expected: parseExpectedFiles(abExpected)}, nil
 }
 
 // isPathInside informa se p é igual a root ou está dentro dele. Os dois caminhos são resolvidos pelos symlinks
 // antes da comparação (veja resolveExistingPath): vale onde o caminho realmente aponta, e não como foi escrito.
-func isPathInside(p, root string) bool {
+func IsPathInside(p, root string) bool {
 	rp, err := resolveExistingPath(p)
 	if err != nil {
 		return false
@@ -264,7 +261,7 @@ outer:
 	return n, true
 }
 
-func experimentScoreRow(cfg experimentConfig, run experimentRun, res experimentResult) []string {
+func ExperimentScoreRow(cfg ExperimentConfig, run ExperimentRun, res ExperimentResult) []string {
 	codeExpected, docExpected := splitExpectedFiles(cfg.Expected)
 	impactFiles, recall, precision := "", "", ""
 	if res.ImpactAvailable {

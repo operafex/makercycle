@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"os"
@@ -10,13 +10,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/testutil"
 )
-
-// ---------------------------------------------------------------------------
-// Task 3: carimbo do índice de conhecimento (SHA-256 dos .md monitorados) e cache por escopo
-// (knowledge_index.go; gitDirtyArgs em impact.go)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: KI-*)
-// Referência: docs/references/prd-3-dual-graph-architecture.md (G3, critério de aceite 4)
-// ---------------------------------------------------------------------------
 
 // kgKnowledgeTree monta, no diretório corrente, arquivos dentro e fora do escopo documental.
 func kgKnowledgeTree(t *testing.T, dir string) {
@@ -47,7 +40,7 @@ func TestKnowledgeMonitoredFiles(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "CLAUDE.md"), filepath.Join(dir, "docs", "references", "link.md")); err != nil {
 		t.Skipf("symlink indisponível: %v", err)
 	}
-	got, err := knowledgeMonitoredFiles("docs")
+	got, err := KnowledgeMonitoredFiles("docs")
 	if err != nil {
 		t.Fatalf("knowledgeMonitoredFiles: %v", err)
 	}
@@ -63,7 +56,7 @@ func TestKnowledgeMonitoredFiles(t *testing.T) {
 // KI-E1: projeto sem docs/ nem .makercycle/ não é erro.
 func TestKnowledgeMonitoredFilesEmptyProject(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, err := knowledgeMonitoredFiles("docs")
+	got, err := KnowledgeMonitoredFiles("docs")
 	if err != nil || len(got) != 0 {
 		t.Errorf("projeto vazio: %q, %v", got, err)
 	}
@@ -75,11 +68,11 @@ func TestComputeKnowledgeStamp(t *testing.T) {
 	kgKnowledgeTree(t, dir)
 	stamp := func() string {
 		t.Helper()
-		files, err := knowledgeMonitoredFiles("docs")
+		files, err := KnowledgeMonitoredFiles("docs")
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := computeKnowledgeStamp(files)
+		s, err := ComputeKnowledgeStamp(files)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,12 +99,12 @@ func TestComputeKnowledgeStamp(t *testing.T) {
 		t.Error("um novo log de falha (RECENT_FAILURES.md) deve invalidar o carimbo")
 	}
 
-	a, _ := computeKnowledgeStamp([]string{"README.md", "docs/demands/d.md"})
-	b, _ := computeKnowledgeStamp([]string{"docs/demands/d.md", "README.md"})
+	a, _ := ComputeKnowledgeStamp([]string{"README.md", "docs/demands/d.md"})
+	b, _ := ComputeKnowledgeStamp([]string{"docs/demands/d.md", "README.md"})
 	if a != b {
 		t.Error("o carimbo independe da ordem da lista")
 	}
-	if _, err := computeKnowledgeStamp([]string{"docs/nao-existe.md"}); err == nil {
+	if _, err := ComputeKnowledgeStamp([]string{"docs/nao-existe.md"}); err == nil {
 		t.Error("arquivo ilegível deve gerar erro")
 	}
 }
@@ -119,13 +112,13 @@ func TestComputeKnowledgeStamp(t *testing.T) {
 // KI-H4: leitura/gravação do carimbo e frescor.
 func TestKnowledgeStampRoundTripAndFreshness(t *testing.T) {
 	dir := testutil.ChdirTemp(t)
-	if got := readKnowledgeStamp(knowledgeIndexStampPath); got != "" {
+	if got := ReadKnowledgeStamp(KnowledgeIndexStampPath); got != "" {
 		t.Errorf("carimbo ausente = %q", got)
 	}
-	if err := writeKnowledgeStamp(knowledgeIndexStampPath, "sha256:abc"); err != nil {
+	if err := WriteKnowledgeStamp(KnowledgeIndexStampPath, "sha256:abc"); err != nil {
 		t.Fatal(err)
 	}
-	if got := readKnowledgeStamp(filepath.Join(dir, knowledgeIndexStampPath)); got != "sha256:abc" {
+	if got := ReadKnowledgeStamp(filepath.Join(dir, KnowledgeIndexStampPath)); got != "sha256:abc" {
 		t.Errorf("round-trip = %q", got)
 	}
 	for _, c := range []struct {
@@ -165,11 +158,11 @@ func TestCodeGraphDirtyIgnoresMarkdown(t *testing.T) {
 	testutil.WriteTestFile(t, filepath.Join(dir, "README.md"), "# R\nmudou\n")
 	testutil.WriteTestFile(t, filepath.Join(dir, "sub", "guia.md"), "# G\nmudou\n")
 	testutil.WriteTestFile(t, filepath.Join(dir, "NOVO.md"), "# novo\n")
-	if dirty, err := gitWorkspaceDirty("docs"); err != nil || dirty {
+	if dirty, err := GitWorkspaceDirty("docs"); err != nil || dirty {
 		t.Errorf("só .md alterados não sujam o índice de código: dirty=%v err=%v", dirty, err)
 	}
 	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
-	if dirty, err := gitWorkspaceDirty("docs"); err != nil || !dirty {
+	if dirty, err := GitWorkspaceDirty("docs"); err != nil || !dirty {
 		t.Errorf("código alterado continua sujando a árvore: dirty=%v err=%v", dirty, err)
 	}
 }

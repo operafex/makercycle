@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"bytes"
@@ -16,12 +16,9 @@ import (
 	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
-// Índice do grafo ligado ao HEAD do git e geração do mapa de impacto (PRD 2 v2.1, L2/L3/L4).
-// As dependências externas são injetadas (impactDeps); o `fatal` fica no main.
-
 type graphRunner func(ctx context.Context, bin string, args []string) ([]byte, error)
 
-type impactDeps struct {
+type ImpactDeps struct {
 	LookPath       func(string) (string, error)
 	Run            graphRunner
 	Shell          func(command string) (string, error)
@@ -35,37 +32,37 @@ type impactDeps struct {
 type impactStatus int
 
 const (
-	impactSkipped   impactStatus = iota // sem IMPACT.md (desligado ou degradado)
-	impactGenerated                     // IMPACT.md pronto para gravar
+	ImpactSkipped   impactStatus = iota // sem IMPACT.md (desligado ou degradado)
+	ImpactGenerated                     // IMPACT.md pronto para gravar
 )
 
-type impactReport struct {
+type ImpactReport struct {
 	Head, GraphBin, GraphVersion                              string
 	Targets, Candidates, Callers, Dependents, Tests, Warnings []string
 	GeneratedAt                                               time.Time
 }
 
-type impactOutcome struct {
+type ImpactOutcome struct {
 	Status    impactStatus
-	Report    impactReport
+	Report    ImpactReport
 	Warnings  []string // avisos para console/log (degradação e falhas por alvo)
 	Duration  time.Duration
 	Reindexed bool
 }
 
 var (
-	errGraphIndexStale    = errors.New("índice do grafo desatualizado")
-	errGraphReindexFailed = errors.New("falha ao reindexar o grafo")
+	ErrGraphIndexStale    = errors.New("índice do grafo desatualizado")
+	ErrGraphReindexFailed = errors.New("falha ao reindexar o grafo")
 )
 
 const impactSkipSuffix = "; seguindo sem o IMPACT.md"
 
 // checkGraphIndex informa se o índice é fresco: carimbo igual ao HEAD e árvore limpa.
-func checkGraphIndex(stamp, head string, dirty bool) bool {
+func CheckGraphIndex(stamp, head string, dirty bool) bool {
 	return head != "" && strings.TrimSpace(stamp) == head && !dirty
 }
 
-func readGraphIndexStamp(path string) string {
+func ReadGraphIndexStamp(path string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -73,7 +70,7 @@ func readGraphIndexStamp(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func writeGraphIndexStamp(path, head string) error {
+func WriteGraphIndexStamp(path, head string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -86,7 +83,7 @@ func gitDirtyArgs(docsDir string) []string {
 	return []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)" + docsDir, ":(exclude)*.md"}
 }
 
-func gitHeadCommit() (string, error) {
+func GitHeadCommit() (string, error) {
 	out, err := exec.Command("git", "rev-parse", "HEAD").Output()
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
@@ -94,7 +91,7 @@ func gitHeadCommit() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func gitWorkspaceDirty(docsDir string) (bool, error) {
+func GitWorkspaceDirty(docsDir string) (bool, error) {
 	out, err := exec.Command("git", gitDirtyArgs(docsDir)...).Output()
 	if err != nil {
 		return false, fmt.Errorf("git status: %w", err)
@@ -122,11 +119,12 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-func (b *limitedBuffer) Bytes() []byte  { return b.buf.Bytes() }
+func (b *limitedBuffer) Bytes() []byte { return b.buf.Bytes() }
+
 func (b *limitedBuffer) String() string { return b.buf.String() }
 
 // execGraphRunner executa a CLI do grafo e devolve só o stdout (o stderr vai para o erro).
-func execGraphRunner(ctx context.Context, bin string, args []string) ([]byte, error) {
+func ExecGraphRunner(ctx context.Context, bin string, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	stdout := &limitedBuffer{limit: graphMaxOutputBytes}
 	stderr := &limitedBuffer{limit: graphMaxOutputBytes}
@@ -144,13 +142,13 @@ func execGraphRunner(ctx context.Context, bin string, args []string) ([]byte, er
 	return stdout.Bytes(), nil
 }
 
-func newImpactDeps(docsDir string) impactDeps {
-	return impactDeps{
+func NewImpactDeps(docsDir string) ImpactDeps {
+	return ImpactDeps{
 		LookPath:   exec.LookPath,
-		Run:        execGraphRunner,
+		Run:        ExecGraphRunner,
 		Shell:      projectsetup.RunShellCommand,
-		GitHead:    gitHeadCommit,
-		GitDirty:   func() (bool, error) { return gitWorkspaceDirty(docsDir) },
+		GitHead:    GitHeadCommit,
+		GitDirty:   func() (bool, error) { return GitWorkspaceDirty(docsDir) },
 		FileExists: projectsetup.IsFile,
 		Now:        time.Now,
 	}
@@ -174,13 +172,13 @@ func mergeSorted(lists ...[]string) []string {
 // generateImpact valida o índice, define os alvos e consulta o grafo uma vez por alvo.
 // Degradações (binário ausente, sem git, falha de consulta) viram aviso + impactSkipped;
 // índice obsoleto sem reindexação e falha de reindexação são erros (o main aborta).
-func generateImpact(ctx context.Context, cfg graphConfig, task string, deps impactDeps) (impactOutcome, error) {
+func GenerateImpact(ctx context.Context, cfg GraphConfig, task string, deps ImpactDeps) (ImpactOutcome, error) {
 	start := deps.Now()
 	if !cfg.Enabled {
-		return impactOutcome{Status: impactSkipped}, nil
+		return ImpactOutcome{Status: ImpactSkipped}, nil
 	}
-	out := impactOutcome{Status: impactSkipped}
-	skip := func(msg string) (impactOutcome, error) {
+	out := ImpactOutcome{Status: ImpactSkipped}
+	skip := func(msg string) (ImpactOutcome, error) {
 		out.Warnings = append(out.Warnings, msg+impactSkipSuffix)
 		out.Duration = deps.Now().Sub(start)
 		return out, nil
@@ -204,8 +202,8 @@ func generateImpact(ctx context.Context, cfg graphConfig, task string, deps impa
 	if err != nil {
 		dirty = true
 	}
-	stamp := readGraphIndexStamp(cfg.StampPath)
-	if !checkGraphIndex(stamp, head, dirty) {
+	stamp := ReadGraphIndexStamp(cfg.StampPath)
+	if !CheckGraphIndex(stamp, head, dirty) {
 		if cfg.IndexCmd == "" {
 			shown := stamp
 			if shown == "" {
@@ -213,12 +211,12 @@ func generateImpact(ctx context.Context, cfg graphConfig, task string, deps impa
 			}
 			return out, fmt.Errorf("%w (HEAD %s, carimbo %s): configure %s em .makercycle/config/project.env "+
 				"ou reindexe o grafo e grave o HEAD com: git rev-parse HEAD > %s",
-				errGraphIndexStale, head, shown, graphIndexCmdEnvKey, cfg.StampPath)
+				ErrGraphIndexStale, head, shown, graphIndexCmdEnvKey, cfg.StampPath)
 		}
 		if _, err := deps.Shell(cfg.IndexCmd); err != nil {
-			return out, fmt.Errorf("%w: %s: %v", errGraphReindexFailed, cfg.IndexCmd, err)
+			return out, fmt.Errorf("%w: %s: %v", ErrGraphReindexFailed, cfg.IndexCmd, err)
 		}
-		if err := writeGraphIndexStamp(cfg.StampPath, head); err != nil {
+		if err := WriteGraphIndexStamp(cfg.StampPath, head); err != nil {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("não foi possível gravar o carimbo do índice em %s: %v", cfg.StampPath, err))
 		}
 		out.Reindexed = true
@@ -281,7 +279,7 @@ func generateImpact(ctx context.Context, cfg graphConfig, task string, deps impa
 	if vout, err := deps.Run(ctx, cfg.Bin, []string{"--version"}); err == nil {
 		version = strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(vout)), "\n", 2)[0])
 	}
-	out.Report = impactReport{
+	out.Report = ImpactReport{
 		Head:         head,
 		GraphBin:     cfg.Bin,
 		GraphVersion: version,
@@ -293,7 +291,7 @@ func generateImpact(ctx context.Context, cfg graphConfig, task string, deps impa
 		Warnings:     reportWarnings,
 		GeneratedAt:  deps.Now(),
 	}
-	out.Status = impactGenerated
+	out.Status = ImpactGenerated
 	out.Duration = deps.Now().Sub(start)
 	return out, nil
 }

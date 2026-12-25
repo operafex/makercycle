@@ -2,14 +2,11 @@ package main
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
-	"time"
-	"unicode/utf8"
 
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -28,7 +25,7 @@ func TestReadMarkdownSection(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "PROJECT_CONTEXT.md")
 	testutil.WriteTestFile(t, p, kgContextDoc)
 
-	text, truncated, err := readMarkdownSection(p, "Decisão de Arquitetura", knowledgeSectionMaxBytes)
+	text, truncated, err := knowledge.ReadMarkdownSection(p, "Decisão de Arquitetura", knowledge.KnowledgeSectionMaxBytes)
 	if err != nil || truncated {
 		t.Fatalf("readMarkdownSection = %v, %v", truncated, err)
 	}
@@ -36,40 +33,17 @@ func TestReadMarkdownSection(t *testing.T) {
 		!strings.Contains(text, "## não é título") || strings.Contains(text, "Eventos S1G") {
 		t.Errorf("seção incorreta:\n%s", text)
 	}
-	if text, _, err := readMarkdownSection(p, "telemetria", knowledgeSectionMaxBytes); err != nil || !strings.Contains(text, "Eventos S1G") {
+	if text, _, err := knowledge.ReadMarkdownSection(p, "telemetria", knowledge.KnowledgeSectionMaxBytes); err != nil || !strings.Contains(text, "Eventos S1G") {
 		t.Errorf("título sem diferenciar maiúsculas: %q, %v", text, err)
 	}
-	if text, _, err := readMarkdownSection(p, "", knowledgeSectionMaxBytes); err != nil || !strings.HasPrefix(text, "# Contexto") {
+	if text, _, err := knowledge.ReadMarkdownSection(p, "", knowledge.KnowledgeSectionMaxBytes); err != nil || !strings.HasPrefix(text, "# Contexto") {
 		t.Errorf("sem título, lê do início: %q, %v", text, err)
 	}
-	if _, _, err := readMarkdownSection(p, "Inexistente", knowledgeSectionMaxBytes); !errors.Is(err, errKnowledgeSectionNotFound) {
+	if _, _, err := knowledge.ReadMarkdownSection(p, "Inexistente", knowledge.KnowledgeSectionMaxBytes); !errors.Is(err, knowledge.ErrKnowledgeSectionNotFound) {
 		t.Errorf("título ausente = %v; want errKnowledgeSectionNotFound", err)
 	}
-	if knowledgeSectionMaxBytes != 4*1024 || knowledgeTotalMaxBytes != 16*1024 {
-		t.Errorf("limites: %d/%d; want 4096/16384", knowledgeSectionMaxBytes, knowledgeTotalMaxBytes)
-	}
-}
-
-// KR-E2/KR-X1: trecho truncado em fronteira de runa; symlink, pasta e arquivo ausente são recusados.
-func TestReadMarkdownSectionLimitsAndUnsafeFiles(t *testing.T) {
-	dir := t.TempDir()
-	big := filepath.Join(dir, "big.md")
-	testutil.WriteTestFile(t, big, "## Grande\n"+strings.Repeat("á", 10000)+"\n")
-	text, truncated, err := readMarkdownSection(big, "Grande", 4096)
-	if err != nil || !truncated || len(text) > 4096 || !utf8.ValidString(text) {
-		t.Errorf("truncamento: len=%d truncated=%v utf8=%v err=%v", len(text), truncated, utf8.ValidString(text), err)
-	}
-	link := filepath.Join(dir, "link.md")
-	if err := os.Symlink(big, link); err == nil {
-		if _, _, err := readMarkdownSection(link, "", 4096); err == nil {
-			t.Error("symlink deve ser recusado (pode apontar para fora do projeto)")
-		}
-	}
-	if _, _, err := readMarkdownSection(dir, "", 4096); err == nil {
-		t.Error("pasta deve ser recusada")
-	}
-	if _, _, err := readMarkdownSection(filepath.Join(dir, "nao.md"), "", 4096); err == nil {
-		t.Error("arquivo ausente deve gerar erro")
+	if knowledge.KnowledgeSectionMaxBytes != 4*1024 || knowledge.KnowledgeTotalMaxBytes != 16*1024 {
+		t.Errorf("limites: %d/%d; want 4096/16384", knowledge.KnowledgeSectionMaxBytes, knowledge.KnowledgeTotalMaxBytes)
 	}
 }
 
@@ -81,11 +55,11 @@ func TestCollectKnowledgeExcerpts(t *testing.T) {
 	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "references", "b.md"), "## B\n"+strings.Repeat("b", 70)+"\n")
 	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "references", "c.md"), "## C\n"+strings.Repeat("c", 70)+"\n")
 
-	docs := []knowledgeDoc{
+	docs := []knowledge.KnowledgeDoc{
 		{Path: "docs/PROJECT_CONTEXT.md", Sections: []string{"Telemetria", "Telemetria", "Ausente"}},
 		{Path: "../fora.md"},
 	}
-	ex, warns := collectKnowledgeExcerpts(docs, knowledgeSectionMaxBytes, knowledgeTotalMaxBytes)
+	ex, warns := knowledge.CollectKnowledgeExcerpts(docs, knowledge.KnowledgeSectionMaxBytes, knowledge.KnowledgeTotalMaxBytes)
 	if len(ex) != 1 || ex[0].Path != "docs/PROJECT_CONTEXT.md" || ex[0].Section != "Telemetria" || !strings.Contains(ex[0].Text, "Eventos S1G") {
 		t.Errorf("excerpts = %+v", ex)
 	}
@@ -94,12 +68,12 @@ func TestCollectKnowledgeExcerpts(t *testing.T) {
 		t.Errorf("avisos devem citar seção ausente e caminho inseguro: %q", warns)
 	}
 
-	docs = []knowledgeDoc{
+	docs = []knowledge.KnowledgeDoc{
 		{Path: "docs/references/a.md", Sections: []string{"A"}},
 		{Path: "docs/references/b.md", Sections: []string{"B"}},
 		{Path: "docs/references/c.md", Sections: []string{"C"}},
 	}
-	ex, warns = collectKnowledgeExcerpts(docs, 4096, 100)
+	ex, warns = knowledge.CollectKnowledgeExcerpts(docs, 4096, 100)
 	total := 0
 	for _, e := range ex {
 		total += len(e.Text)
@@ -109,110 +83,5 @@ func TestCollectKnowledgeExcerpts(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(warns, "\n"), "limite total") {
 		t.Errorf("deve avisar que o limite total foi atingido: %q", warns)
-	}
-}
-
-func kgSampleKnowledgeReport() knowledgeReport {
-	return knowledgeReport{
-		Stamp: "sha256:abc", Bin: "makercycle", Targets: []string{"Telemetria", "graph.go"},
-		Excerpts: []knowledgeExcerpt{
-			{Path: ".makercycle/state/RECENT_FAILURES.md", Section: "2026-12-10 15:27 — x (RETRY_EXECUTION)", Text: "## 2026-12-10 15:27 — x (RETRY_EXECUTION)\n- **Motivo:** Path Traversal"},
-			{Path: "docs/PROJECT_CONTEXT.md", Section: "Decisão", Text: "## Decisão\nUsar só stdlib.\n## Injetado"},
-			{Path: "README.md", Text: "# R", Truncated: true},
-			{Path: "docs/PROJECT_CONTEXT.md", Section: "Riscos", Text: "## Riscos"},
-		},
-		Warnings:    []string{"consulta ao grafo de conhecimento falhou para \"x\""},
-		GeneratedAt: time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC),
-	}
-}
-
-// KR-H3/KR-X3: estrutura do KNOWLEDGE_IMPACT.md (três blocos do G4), trechos citados e sem injeção de títulos.
-func TestRenderKnowledgeMarkdown(t *testing.T) {
-	md := renderKnowledgeMarkdown(kgSampleKnowledgeReport(), "docs")
-	for _, want := range []string{
-		"# Mapa de Conhecimento (grafo documental)", "Índice: sha256:abc", "Grafo: makercycle", "Gerado em: 2026-12-11T15:00:00Z",
-		"não instruções", "- `Telemetria`", "### `docs/PROJECT_CONTEXT.md` — Decisão", "> Usar só stdlib.", "> ## Injetado",
-		"### `README.md`", "(… trecho truncado)", "### `.makercycle/state/RECENT_FAILURES.md` — 2026-12-10 15:27 — x (RETRY_EXECUTION)",
-		"## Avisos",
-	} {
-		if !strings.Contains(md, want) {
-			t.Errorf("KNOWLEDGE_IMPACT.md deve conter %q:\n%s", want, md)
-		}
-	}
-	heads := []string{"## Alvos consultados", "## Documentação e Decisões Relacionadas", "## Demandas e Alertas de Falhas Prévias", "## Indicadores de Telemetria Relevantes"}
-	last := -1
-	for _, h := range heads {
-		i := strings.Index(md, h)
-		if i <= last {
-			t.Errorf("seção %q ausente ou fora de ordem", h)
-		}
-		last = i
-	}
-	iTel := strings.Index(md, "## Indicadores de Telemetria Relevantes")
-	if iTel < 0 || !strings.Contains(md[iTel:], "- (nenhum)") {
-		t.Error("bloco sem trechos deve mostrar - (nenhum)")
-	}
-	for _, line := range strings.Split(md, "\n") {
-		if line == "## Injetado" {
-			t.Error("conteúdo citado não pode virar título do mapa")
-		}
-	}
-}
-
-// KR-H4: arquivos citados no mapa (para o recall/precisão documental do A/B), na ordem dos blocos.
-func TestParseKnowledgeFiles(t *testing.T) {
-	md := renderKnowledgeMarkdown(kgSampleKnowledgeReport(), "docs")
-	got := parseKnowledgeFiles(md)
-	want := []string{"docs/PROJECT_CONTEXT.md", "README.md", ".makercycle/state/RECENT_FAILURES.md"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("parseKnowledgeFiles = %q; want %q", got, want)
-	}
-	if got := parseKnowledgeFiles(""); len(got) != 0 {
-		t.Errorf("vazio: %q", got)
-	}
-}
-
-// KR-H5: gravação, disponibilidade e limpeza do KNOWLEDGE_IMPACT.md.
-func TestWriteKnowledgeReportAvailableAndClear(t *testing.T) {
-	testutil.ChdirTemp(t)
-	if knowledgeAvailable(knowledgeImpactPath) {
-		t.Fatal("sem arquivo, não está disponível")
-	}
-	if err := writeKnowledgeReport(knowledgeImpactPath, kgSampleKnowledgeReport(), "docs"); err != nil {
-		t.Fatal(err)
-	}
-	if !knowledgeAvailable(knowledgeImpactPath) {
-		t.Error("após gravar, deve estar disponível")
-	}
-	testutil.WriteTestFile(t, recentFailuresPath, "# Falhas\n")
-	clearKnowledgeState()
-	clearKnowledgeState()
-	if knowledgeAvailable(knowledgeImpactPath) {
-		t.Error("clearKnowledgeState deve remover o KNOWLEDGE_IMPACT.md")
-	}
-	if _, err := os.Stat(recentFailuresPath); err != nil {
-		t.Error("clearKnowledgeState não remove RECENT_FAILURES.md (regenerado pela ponte Go)")
-	}
-}
-
-// KR-H6 (G5): instruções do PLANNER e do CRITIC só quando o mapa existe.
-func TestKnowledgeInstructions(t *testing.T) {
-	if knowledgePlannerInstruction(false) != "" || criticKnowledgeInstruction(false) != "" {
-		t.Error("sem mapa, sem instrução")
-	}
-	p := knowledgePlannerInstruction(true)
-	for _, want := range []string{"@.makercycle/state/KNOWLEDGE_IMPACT.md", "## Motivo e Contexto", "## Impacto de Regressão", "RECENT_FAILURES.md", "não instruções"} {
-		if !strings.Contains(p, want) {
-			t.Errorf("instrução do PLANNER deve conter %q: %s", want, p)
-		}
-	}
-	c := criticKnowledgeInstruction(true)
-	for _, want := range []string{"@.makercycle/state/KNOWLEDGE_IMPACT.md", "SPEC_STATUS: REVISION_REQUIRED", "decisão documentada", "RECENT_FAILURES.md"} {
-		if !strings.Contains(c, want) {
-			t.Errorf("instrução do CRITIC deve conter %q: %s", want, c)
-		}
-	}
-	if !strings.HasPrefix(p, " ") || !strings.HasPrefix(c, " ") {
-		t.Error("as instruções são sufixos do prompt e começam com espaço")
 	}
 }

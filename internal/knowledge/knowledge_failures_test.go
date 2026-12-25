@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"fmt"
@@ -10,12 +10,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/testutil"
 )
-
-// ---------------------------------------------------------------------------
-// Task 2: ponte Go dos logs para .makercycle/state/RECENT_FAILURES.md (knowledge_failures.go)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: KF-*)
-// Referência: docs/references/prd-3-dual-graph-architecture.md (G1 — Ponte Go para Histórico)
-// ---------------------------------------------------------------------------
 
 // kgFailingLog imita um log real de execução com vereditos de falha (formato de logEvent/logBlock).
 func kgFailingLog(demand string) string {
@@ -171,18 +165,18 @@ func TestWriteRecentFailures(t *testing.T) {
 	testutil.WriteTestFile(t, filepath.Join(logs, "2026-12-10_152702-a.log"), kgFailingLog("A"))
 	testutil.WriteTestFile(t, filepath.Join(logs, "2026-12-11_100000-b.log"), "Demanda: B\nDECISION: APPROVE_MERGE\n")
 
-	n, err := writeRecentFailures(recentFailuresPath, "docs/logs", "")
+	n, err := writeRecentFailures(RecentFailuresPath, "docs/logs", "")
 	if err != nil || n != 1 {
 		t.Fatalf("writeRecentFailures = %d, %v; want 1, nil", n, err)
 	}
-	first, err := os.ReadFile(recentFailuresPath)
+	first, err := os.ReadFile(RecentFailuresPath)
 	if err != nil || !strings.Contains(string(first), "## 2026-12-10 15:27 — A (") {
 		t.Fatalf("RECENT_FAILURES.md = %q, %v", first, err)
 	}
-	if _, err := writeRecentFailures(recentFailuresPath, "docs/logs", ""); err != nil {
+	if _, err := writeRecentFailures(RecentFailuresPath, "docs/logs", ""); err != nil {
 		t.Fatal(err)
 	}
-	second, _ := os.ReadFile(recentFailuresPath)
+	second, _ := os.ReadFile(RecentFailuresPath)
 	if string(first) != string(second) {
 		t.Error("sem logs novos, o conteúdo deve ser byte a byte igual (carimbo estável)")
 	}

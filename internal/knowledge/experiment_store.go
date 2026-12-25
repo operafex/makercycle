@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"encoding/csv"
@@ -16,16 +16,14 @@ import (
 	"github.com/operafex/makercycle/internal/telemetry"
 )
 
-// Gravação imutável dos registros do experimento A/B e geração do RELATORIO.md (PRD 2 v2.1, L8).
-
 const (
-	experimentScoresFile   = "SCORES.csv"
-	experimentReportFile   = "RELATORIO.md"
-	experimentManifestFile = "MANIFEST.json"
-	experimentDiffFile     = "git.diff"
+	ExperimentScoresFile   = "SCORES.csv"
+	ExperimentReportFile   = "RELATORIO.md"
+	ExperimentManifestFile = "MANIFEST.json"
+	ExperimentDiffFile     = "git.diff"
 )
 
-type experimentManifest struct {
+type ExperimentManifest struct {
 	Repo                  string            `json:"repo"`
 	HeadCommit            string            `json:"head_commit"`
 	Demand                string            `json:"demand"`
@@ -45,19 +43,19 @@ type experimentManifest struct {
 	KnowledgeGraphBin     string            `json:"knowledge_graph_bin"`
 }
 
-func experimentRunDir(cfg experimentConfig, runID string) string {
+func ExperimentRunDir(cfg ExperimentConfig, runID string) string {
 	return filepath.Join(cfg.Dir, cfg.Arm, runID)
 }
 
 // experimentArtifacts mapeia o nome de destino para o arquivo de origem copiado ao final da execução.
-func experimentArtifacts(logPath string) map[string]string {
+func ExperimentArtifacts(logPath string) map[string]string {
 	return map[string]string{
-		"IMPACT.md":           impactReportPath,
-		"KNOWLEDGE_IMPACT.md": knowledgeImpactPath,
-		"RECENT_FAILURES.md":  recentFailuresPath,
+		"IMPACT.md":           ImpactReportPath,
+		"KNOWLEDGE_IMPACT.md": KnowledgeImpactPath,
+		"RECENT_FAILURES.md":  RecentFailuresPath,
 		"PLAN.md":             agentskills.PlanFilePath,
 		"TEST_CASES.md":       ".makercycle/state/TEST_CASES.md",
-		"SPEC_REVIEW.md":      specReviewPath,
+		"SPEC_REVIEW.md":      core.SpecReviewPath,
 		"DECISION.md":         ".makercycle/state/DECISION.md",
 		"execucao.log":        logPath,
 	}
@@ -72,9 +70,9 @@ func writeReadOnly(path string, data []byte) error {
 
 // finalizeExperiment grava os artefatos da execução (somente leitura), o SCORES.csv e o RELATORIO.md.
 // Uma execução já registrada nunca é sobrescrita.
-func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentResult, artifacts map[string]string) error {
-	runDir := experimentRunDir(cfg, run.RunID)
-	manifestPath := filepath.Join(runDir, experimentManifestFile)
+func FinalizeExperiment(cfg ExperimentConfig, run ExperimentRun, res ExperimentResult, artifacts map[string]string) error {
+	runDir := ExperimentRunDir(cfg, run.RunID)
+	manifestPath := filepath.Join(runDir, ExperimentManifestFile)
 	if _, err := os.Stat(manifestPath); err == nil {
 		return fmt.Errorf("registro imutável já existe: %s", manifestPath)
 	}
@@ -108,7 +106,7 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 		}
 	}
 
-	diffPath := filepath.Join(runDir, experimentDiffFile)
+	diffPath := filepath.Join(runDir, ExperimentDiffFile)
 	if _, err := os.Stat(diffPath); err == nil {
 		return fmt.Errorf("registro imutável já existe: %s", diffPath)
 	}
@@ -124,7 +122,7 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 	if models == nil {
 		models = map[string]string{}
 	}
-	manifest := experimentManifest{
+	manifest := ExperimentManifest{
 		Repo: cfg.Repo, HeadCommit: run.Head, Demand: run.Demand, ExpectedFiles: expected, Arm: cfg.Arm,
 		MakerCycleVersion: run.Version, GraphBin: run.GraphBin, GraphVersion: run.GraphVersion,
 		GraphEnabled: run.GraphEnabled, PlanEffort: run.PlanEffort, Models: models, RunID: run.RunID,
@@ -139,11 +137,11 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 		return err
 	}
 
-	scores := filepath.Join(cfg.Dir, experimentScoresFile)
-	if err := telemetry.MigrateCSVHeader(scores, experimentScoresHeader); err != nil {
+	scores := filepath.Join(cfg.Dir, ExperimentScoresFile)
+	if err := telemetry.MigrateCSVHeader(scores, ExperimentScoresHeader); err != nil {
 		return fmt.Errorf("gravando %s: %w", scores, err)
 	}
-	if err := telemetry.AppendCSVRecord(scores, experimentScoresHeader, experimentScoreRow(cfg, run, res)); err != nil {
+	if err := telemetry.AppendCSVRecord(scores, ExperimentScoresHeader, ExperimentScoreRow(cfg, run, res)); err != nil {
 		return fmt.Errorf("gravando %s: %w", scores, err)
 	}
 	return refreshExperimentReport(cfg.Dir)
@@ -151,7 +149,7 @@ func finalizeExperiment(cfg experimentConfig, run experimentRun, res experimentR
 
 // refreshExperimentReport regenera o RELATORIO.md a partir do SCORES.csv da pasta do experimento.
 func refreshExperimentReport(dir string) error {
-	f, err := os.Open(filepath.Join(dir, experimentScoresFile))
+	f, err := os.Open(filepath.Join(dir, ExperimentScoresFile))
 	if err != nil {
 		return err
 	}
@@ -166,7 +164,7 @@ func refreshExperimentReport(dir string) error {
 	if len(records) > 1 {
 		rows = records[1:]
 	}
-	return core.WriteFileAtomic(filepath.Join(dir, experimentReportFile), []byte(buildExperimentReport(rows)), 0o644)
+	return core.WriteFileAtomic(filepath.Join(dir, ExperimentReportFile), []byte(BuildExperimentReport(rows)), 0o644)
 }
 
 // columnValue devolve o valor numérico de uma coluna (vazio = sem dado).
@@ -215,15 +213,15 @@ func verdict(ok, hasData bool) string {
 	return "não atende"
 }
 
-func buildExperimentReport(rows [][]string) string {
+func BuildExperimentReport(rows [][]string) string {
 	idx := map[string]int{}
-	for i, h := range experimentScoresHeader {
+	for i, h := range ExperimentScoresHeader {
 		idx[h] = i
 	}
 	stats := map[string]*armStats{}
 	valid := 0
 	for _, row := range rows {
-		if len(row) != len(experimentScoresHeader) {
+		if len(row) != len(ExperimentScoresHeader) {
 			continue
 		}
 		valid++

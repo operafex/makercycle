@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/knowledge"
 )
 
 // ---------------------------------------------------------------------------
@@ -56,7 +58,7 @@ func TestExperimentoABGravaRegistrosForaDoRepositorio(t *testing.T) {
 	}
 
 	runDir := cgRunDir(t, filepath.Join(abDir, "B-teste", "*", "MANIFEST.json"))
-	var m experimentManifest
+	var m knowledge.ExperimentManifest
 	if err := json.Unmarshal([]byte(cgReadFile(t, filepath.Join(runDir, "MANIFEST.json"))), &m); err != nil {
 		t.Fatal(err)
 	}

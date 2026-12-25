@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/runlog"
 )
@@ -123,10 +124,10 @@ func planWorktree(cfg worktreeConfig, mainDir, home, docsDir, runID string) (*wo
 		dir = filepath.Join(s.MainDir, dir)
 	}
 	dir = filepath.Clean(dir)
-	if isPathInside(dir, s.TopLevel) {
+	if knowledge.IsPathInside(dir, s.TopLevel) {
 		return nil, fmt.Errorf("a pasta dos worktrees deve ficar fora do repositório: %s", dir)
 	}
-	s.Path = filepath.Join(dir, sanitizeRepoName(filepath.Base(s.TopLevel))+"-"+runID)
+	s.Path = filepath.Join(dir, knowledge.SanitizeRepoName(filepath.Base(s.TopLevel))+"-"+runID)
 	s.WorkDir = filepath.Join(s.Path, filepath.FromSlash(s.prefix))
 	return s, nil
 }
@@ -194,7 +195,7 @@ func (s *worktreeSession) seed() error {
 
 // syncMaps deixa os mapas do orquestrador do worktree iguais aos da main.
 func (s *worktreeSession) syncMaps() error {
-	for _, p := range []string{impactReportPath, impactTargetsPath, knowledgeImpactPath, recentFailuresPath} {
+	for _, p := range []string{knowledge.ImpactReportPath, knowledge.ImpactTargetsPath, knowledge.KnowledgeImpactPath, knowledge.RecentFailuresPath} {
 		src, dst := filepath.Join(s.MainDir, p), filepath.Join(s.WorkDir, p)
 		if projectsetup.IsFile(src) {
 			if err := copyRegularFile(src, dst); err != nil {

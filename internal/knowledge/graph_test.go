@@ -1,16 +1,10 @@
-package main
+package knowledge
 
 import (
 	"reflect"
 	"strings"
 	"testing"
 )
-
-// ---------------------------------------------------------------------------
-// Task 1: ativação opt-in, binário externo e parser da saída do grafo (graph.go)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: GR-*)
-// Referência: docs/references/prd-2-makercycle-v2.1.md (L1, L2, L4)
-// ---------------------------------------------------------------------------
 
 // GR-H1/GR-E1/GR-X1: MC_GRAPH_ENABLED aceita formas booleanas usuais; vazio vale false; lixo é erro.
 func TestParseGraphEnabled(t *testing.T) {
@@ -47,22 +41,22 @@ func TestResolveGraphEnabledFlagWinsOverEnv(t *testing.T) {
 			return ""
 		}
 	}
-	if got, err := resolveGraphEnabled(true, true, env("false")); err != nil || !got {
+	if got, err := ResolveGraphEnabled(true, true, env("false")); err != nil || !got {
 		t.Errorf("-graph=true deve ativar: got %v, %v", got, err)
 	}
-	if got, err := resolveGraphEnabled(true, false, env("true")); err != nil || got {
+	if got, err := ResolveGraphEnabled(true, false, env("true")); err != nil || got {
 		t.Errorf("-graph=false explícito deve desativar: got %v, %v", got, err)
 	}
-	if got, err := resolveGraphEnabled(true, true, env("lixo")); err != nil || !got {
+	if got, err := ResolveGraphEnabled(true, true, env("lixo")); err != nil || !got {
 		t.Errorf("flag explícita ignora env inválido: got %v, %v", got, err)
 	}
-	if got, err := resolveGraphEnabled(false, false, env("true")); err != nil || !got {
+	if got, err := ResolveGraphEnabled(false, false, env("true")); err != nil || !got {
 		t.Errorf("sem flag, MC_GRAPH_ENABLED=true ativa: got %v, %v", got, err)
 	}
-	if got, err := resolveGraphEnabled(false, false, env("")); err != nil || got {
+	if got, err := ResolveGraphEnabled(false, false, env("")); err != nil || got {
 		t.Errorf("sem flag e sem env, fica desligado: got %v, %v", got, err)
 	}
-	if _, err := resolveGraphEnabled(false, false, env("lixo")); err == nil {
+	if _, err := ResolveGraphEnabled(false, false, env("lixo")); err == nil {
 		t.Error("sem flag, MC_GRAPH_ENABLED inválido deve falhar")
 	}
 }
@@ -74,30 +68,30 @@ func TestResolveGraphConfig(t *testing.T) {
 		"MC_GRAPH_ARGS":      " callers --format json {{TARGET}} ",
 		"MC_GRAPH_INDEX_CMD": " codegraph index . ",
 	}
-	cfg := resolveGraphConfig(func(k string) string { return env[k] }, true)
-	want := graphConfig{
+	cfg := ResolveGraphConfig(func(k string) string { return env[k] }, true)
+	want := GraphConfig{
 		Enabled:   true,
 		Bin:       "codegraph",
 		Args:      "callers --format json {{TARGET}}",
 		IndexCmd:  "codegraph index .",
-		StampPath: graphIndexStampPath,
+		StampPath: GraphIndexStampPath,
 	}
 	if cfg != want {
 		t.Errorf("resolveGraphConfig = %+v; want %+v", cfg, want)
 	}
 
-	empty := resolveGraphConfig(func(string) string { return "" }, false)
+	empty := ResolveGraphConfig(func(string) string { return "" }, false)
 	if empty.Enabled || empty.Bin != "" || empty.IndexCmd != "" {
 		t.Errorf("sem env: %+v", empty)
 	}
-	if empty.Args != defaultGraphArgs || defaultGraphArgs != "impact --json {{TARGET}}" {
-		t.Errorf("Args padrão = %q (defaultGraphArgs=%q); want impact --json {{TARGET}}", empty.Args, defaultGraphArgs)
+	if empty.Args != DefaultGraphArgs || DefaultGraphArgs != "impact --json {{TARGET}}" {
+		t.Errorf("Args padrão = %q (defaultGraphArgs=%q); want impact --json {{TARGET}}", empty.Args, DefaultGraphArgs)
 	}
-	if graphIndexStampPath != ".makercycle/state/GRAPH_INDEX_HEAD" {
-		t.Errorf("graphIndexStampPath = %q", graphIndexStampPath)
+	if GraphIndexStampPath != ".makercycle/state/GRAPH_INDEX_HEAD" {
+		t.Errorf("graphIndexStampPath = %q", GraphIndexStampPath)
 	}
-	if impactReportPath != ".makercycle/state/IMPACT.md" || impactTargetsPath != ".makercycle/state/IMPACT_TARGETS.md" {
-		t.Errorf("caminhos do impacto: %q, %q", impactReportPath, impactTargetsPath)
+	if ImpactReportPath != ".makercycle/state/IMPACT.md" || ImpactTargetsPath != ".makercycle/state/IMPACT_TARGETS.md" {
+		t.Errorf("caminhos do impacto: %q, %q", ImpactReportPath, ImpactTargetsPath)
 	}
 	if minImpactTargets != 2 || maxImpactTargets != 5 {
 		t.Errorf("limites de alvos = %d..%d; want 2..5", minImpactTargets, maxImpactTargets)
@@ -227,19 +221,19 @@ func TestExtractImpactTargetsLimitsAndEmpty(t *testing.T) {
 // GR-H8/GR-E7: arquivo de alvos do passo inicial do PLANNER (bullets, crases, comentários, limite).
 func TestParseImpactTargets(t *testing.T) {
 	content := "# Alvos\n<!-- comentário -->\n\n- `app/models/issue.rb` — modelo principal\n* Issue#visible?\n1. ./lib/a.rb\n+ app/models/issue.rb\nb.rb\nc.rb\nd.rb\n"
-	got := parseImpactTargets(content)
+	got := ParseImpactTargets(content)
 	want := []string{"app/models/issue.rb", "Issue#visible?", "lib/a.rb", "b.rb", "c.rb"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseImpactTargets = %q; want %q", got, want)
 	}
-	if got := parseImpactTargets(""); len(got) != 0 {
+	if got := ParseImpactTargets(""); len(got) != 0 {
 		t.Errorf("conteúdo vazio: %q", got)
 	}
 }
 
 // GR-H9: prompt do passo inicial (leve) do PLANNER que grava IMPACT_TARGETS.md.
 func TestBuildImpactTargetsPrompt(t *testing.T) {
-	p := buildImpactTargetsPrompt("Corrigir filtro de tarefas", "docs")
+	p := BuildImpactTargetsPrompt("Corrigir filtro de tarefas", "docs")
 	for _, want := range []string{"Corrigir filtro de tarefas", ".makercycle/state/IMPACT_TARGETS.md", "2 a 5", "docs/PROJECT_CONTEXT.md", "um por linha"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt deve conter %q: %s", want, p)

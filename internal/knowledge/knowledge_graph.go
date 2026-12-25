@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"encoding/json"
@@ -14,19 +14,16 @@ import (
 	"github.com/operafex/makercycle/internal/telemetry"
 )
 
-// Grafo de conhecimento (PRD 3 v1.1, G1/G2/G4): camada documental (Graphify) separada do CodeGraph.
-// Configuração opt-in, escopo documental, parser da saída JSON e alvos de consulta. Só stdlib.
-
 const (
 	knowledgeEnabledEnvKey  = "MC_KNOWLEDGE_GRAPH_ENABLED"
 	knowledgeBinEnvKey      = "MC_KNOWLEDGE_GRAPH_BIN"
 	knowledgeArgsEnvKey     = "MC_KNOWLEDGE_GRAPH_ARGS"
 	knowledgeIndexCmdEnvKey = "MC_KNOWLEDGE_GRAPH_INDEX_CMD"
-	defaultKnowledgeArgs    = "{{TARGET}}"
+	DefaultKnowledgeArgs    = "{{TARGET}}"
 	knowledgeQueryTimeout   = 60 * time.Second
-	knowledgeIndexStampPath = ".makercycle/state/KNOWLEDGE_INDEX_STAMP"
-	knowledgeImpactPath     = ".makercycle/state/KNOWLEDGE_IMPACT.md"
-	recentFailuresPath      = ".makercycle/state/RECENT_FAILURES.md"
+	KnowledgeIndexStampPath = ".makercycle/state/KNOWLEDGE_INDEX_STAMP"
+	KnowledgeImpactPath     = ".makercycle/state/KNOWLEDGE_IMPACT.md"
+	RecentFailuresPath      = ".makercycle/state/RECENT_FAILURES.md"
 	maxKnowledgeTargets     = 5
 
 	knowledgeTargetMinRunes   = 3
@@ -35,7 +32,7 @@ const (
 	knowledgeSectionMaxRunes  = 200 // título de seção aceito do grafo
 )
 
-type knowledgeConfig struct {
+type KnowledgeConfig struct {
 	Enabled   bool
 	Bin       string // MC_KNOWLEDGE_GRAPH_BIN (trim)
 	Args      string // MC_KNOWLEDGE_GRAPH_ARGS (trim; vazio → defaultKnowledgeArgs)
@@ -43,12 +40,12 @@ type knowledgeConfig struct {
 	StampPath string // sempre knowledgeIndexStampPath
 }
 
-type knowledgeDoc struct {
+type KnowledgeDoc struct {
 	Path     string   // relativo à raiz, com barras "/"
 	Sections []string // títulos (sem "#"), sem duplicatas, na ordem de aparição; vazio = documento inteiro
 }
 
-type knowledgeResult struct{ Docs []knowledgeDoc } // ordem de primeira aparição; mesmo Path é mesclado
+type knowledgeResult struct{ Docs []KnowledgeDoc }
 
 type knowledgeCategory int
 
@@ -70,24 +67,24 @@ func parseKnowledgeEnabled(raw string) (bool, error) {
 }
 
 // resolveKnowledgeEnabled aplica a precedência: a flag -knowledge-graph, quando informada, vence o ambiente.
-func resolveKnowledgeEnabled(flagSet, flagValue bool, getenv func(string) string) (bool, error) {
+func ResolveKnowledgeEnabled(flagSet, flagValue bool, getenv func(string) string) (bool, error) {
 	if flagSet {
 		return flagValue, nil
 	}
 	return parseKnowledgeEnabled(getenv(knowledgeEnabledEnvKey))
 }
 
-func resolveKnowledgeConfig(getenv func(string) string, enabled bool) knowledgeConfig {
+func ResolveKnowledgeConfig(getenv func(string) string, enabled bool) KnowledgeConfig {
 	args := strings.TrimSpace(getenv(knowledgeArgsEnvKey))
 	if args == "" {
-		args = defaultKnowledgeArgs
+		args = DefaultKnowledgeArgs
 	}
-	return knowledgeConfig{
+	return KnowledgeConfig{
 		Enabled:   enabled,
 		Bin:       strings.TrimSpace(getenv(knowledgeBinEnvKey)),
 		Args:      args,
 		IndexCmd:  strings.TrimSpace(getenv(knowledgeIndexCmdEnvKey)),
-		StampPath: knowledgeIndexStampPath,
+		StampPath: KnowledgeIndexStampPath,
 	}
 }
 
@@ -103,7 +100,7 @@ func isKnowledgeScopePath(p, docsDir string) bool {
 	}
 	docs := normalizeDocsDir(docsDir)
 	switch p {
-	case docs + "/PROJECT_CONTEXT.md", telemetry.MDPath, recentFailuresPath:
+	case docs + "/PROJECT_CONTEXT.md", telemetry.MDPath, RecentFailuresPath:
 		return true
 	}
 	if !strings.Contains(p, "/") {
@@ -125,7 +122,7 @@ func knowledgeCategoryOf(p, docsDir string) knowledgeCategory {
 	switch {
 	case p == telemetry.MDPath:
 		return knowledgeCatTelemetry
-	case p == recentFailuresPath, strings.HasPrefix(p, docs+"/demands/"):
+	case p == RecentFailuresPath, strings.HasPrefix(p, docs+"/demands/"):
 		return knowledgeCatDemands
 	}
 	return knowledgeCatDocs
@@ -159,7 +156,7 @@ func parseKnowledgeOutput(raw []byte, docsDir string) (knowledgeResult, error) {
 		return knowledgeResult{}, errors.New("saída do grafo de conhecimento não é JSON estruturado: esperado objeto ou array no topo")
 	}
 
-	var docs []knowledgeDoc
+	var docs []KnowledgeDoc
 	index := map[string]int{}
 	for _, e := range entries {
 		obj, ok := e.(map[string]any)
@@ -174,7 +171,7 @@ func parseKnowledgeOutput(raw []byte, docsDir string) (knowledgeResult, error) {
 		if !seen {
 			i = len(docs)
 			index[p] = i
-			docs = append(docs, knowledgeDoc{Path: p})
+			docs = append(docs, KnowledgeDoc{Path: p})
 		}
 		candidates := []string{anchor}
 		for _, key := range []string{"sections", "headings"} {

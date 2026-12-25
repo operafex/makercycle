@@ -7,12 +7,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/operafex/makercycle/internal/testutil"
+	"github.com/operafex/makercycle/internal/knowledge"
 )
 
 // ---------------------------------------------------------------------------
@@ -61,12 +60,12 @@ func (f *fakeGraph) run(_ context.Context, bin string, args []string) ([]byte, e
 }
 
 // baseImpactDeps monta dependências felizes: binário no PATH, HEAD conhecido, árvore limpa.
-func baseImpactDeps(g *fakeGraph, existing ...string) impactDeps {
+func baseImpactDeps(g *fakeGraph, existing ...string) knowledge.ImpactDeps {
 	files := map[string]bool{}
 	for _, f := range existing {
 		files[f] = true
 	}
-	return impactDeps{
+	return knowledge.ImpactDeps{
 		LookPath:   func(string) (string, error) { return "/usr/local/bin/codegraph", nil },
 		Run:        g.run,
 		Shell:      func(string) (string, error) { return "", nil },
@@ -77,27 +76,27 @@ func baseImpactDeps(g *fakeGraph, existing ...string) impactDeps {
 	}
 }
 
-func freshGraphConfig(t *testing.T) graphConfig {
+func freshGraphConfig(t *testing.T) knowledge.GraphConfig {
 	t.Helper()
 	stamp := filepath.Join(t.TempDir(), "GRAPH_INDEX_HEAD")
 	if err := os.WriteFile(stamp, []byte(testHead+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return graphConfig{Enabled: true, Bin: "codegraph", Args: defaultGraphArgs, StampPath: stamp}
+	return knowledge.GraphConfig{Enabled: true, Bin: "codegraph", Args: knowledge.DefaultGraphArgs, StampPath: stamp}
 }
 
 // IM-H1: índice fresco = carimbo igual ao HEAD e árvore limpa.
 func TestCheckGraphIndex(t *testing.T) {
-	if !checkGraphIndex(testHead+"\n", testHead, false) {
+	if !knowledge.CheckGraphIndex(testHead+"\n", testHead, false) {
 		t.Error("carimbo == HEAD e árvore limpa deve ser fresco")
 	}
-	if checkGraphIndex(testHead, testHead, true) {
+	if knowledge.CheckGraphIndex(testHead, testHead, true) {
 		t.Error("árvore suja não é sincronizada")
 	}
-	if checkGraphIndex("deadbeef", testHead, false) {
+	if knowledge.CheckGraphIndex("deadbeef", testHead, false) {
 		t.Error("carimbo diferente do HEAD é obsoleto")
 	}
-	if checkGraphIndex("", "", false) {
+	if knowledge.CheckGraphIndex("", "", false) {
 		t.Error("HEAD vazio nunca é fresco")
 	}
 }
@@ -105,57 +104,14 @@ func TestCheckGraphIndex(t *testing.T) {
 // IM-H2/IM-E1: carimbo do índice: leitura tolerante e gravação com o HEAD.
 func TestGraphIndexStampRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "state", "GRAPH_INDEX_HEAD")
-	if got := readGraphIndexStamp(p); got != "" {
+	if got := knowledge.ReadGraphIndexStamp(p); got != "" {
 		t.Errorf("carimbo ausente deve ser vazio: %q", got)
 	}
-	if err := writeGraphIndexStamp(p, testHead); err != nil {
+	if err := knowledge.WriteGraphIndexStamp(p, testHead); err != nil {
 		t.Fatalf("writeGraphIndexStamp: %v", err)
 	}
-	if got := readGraphIndexStamp(p); got != testHead {
+	if got := knowledge.ReadGraphIndexStamp(p); got != testHead {
 		t.Errorf("readGraphIndexStamp = %q; want %q", got, testHead)
-	}
-}
-
-// IM-H3: argumentos do git status que ignoram .makercycle/, o diretório de docs e (PRD 3, G3/critério 4)
-// os arquivos .md, que pertencem ao índice do Graphify e não ao do CodeGraph.
-func TestGitDirtyArgs(t *testing.T) {
-	want := []string{"status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude).makercycle", ":(exclude)docs", ":(exclude)*.md"}
-	if got := gitDirtyArgs("docs"); !reflect.DeepEqual(got, want) {
-		t.Errorf("gitDirtyArgs = %q; want %q", got, want)
-	}
-}
-
-// IM-H4: HEAD real e detecção de árvore suja num repositório git temporário.
-func TestGitHeadAndDirtyInRealRepo(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git indisponível")
-	}
-	dir := testutil.ChdirTemp(t)
-	git := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"}, args...)...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	git("init", "-q")
-	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n")
-	git("add", ".")
-	git("commit", "-q", "-m", "init")
-
-	head, err := gitHeadCommit()
-	if err != nil || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(head) {
-		t.Fatalf("gitHeadCommit = %q, %v", head, err)
-	}
-	testutil.WriteTestFile(t, filepath.Join(dir, ".makercycle", "state", "PLAN.md"), "x")
-	testutil.WriteTestFile(t, filepath.Join(dir, "docs", "demands", "d.md"), "x")
-	if dirty, err := gitWorkspaceDirty("docs"); err != nil || dirty {
-		t.Errorf(".makercycle/ e docs/ não sujam a árvore: dirty=%v err=%v", dirty, err)
-	}
-	testutil.WriteTestFile(t, filepath.Join(dir, "a.go"), "package a\n// mudou\n")
-	if dirty, err := gitWorkspaceDirty("docs"); err != nil || !dirty {
-		t.Errorf("código alterado suja a árvore: dirty=%v err=%v", dirty, err)
 	}
 }
 
@@ -170,11 +126,11 @@ func TestGenerateImpactHappyPath(t *testing.T) {
 	}
 	cfg := freshGraphConfig(t)
 	deps := baseImpactDeps(g, "app/models/issue.rb")
-	out, err := generateImpact(context.Background(), cfg, "Corrigir `Issue#visible?` em app/models/issue.rb", deps)
+	out, err := knowledge.GenerateImpact(context.Background(), cfg, "Corrigir `Issue#visible?` em app/models/issue.rb", deps)
 	if err != nil {
 		t.Fatalf("generateImpact: %v", err)
 	}
-	if out.Status != impactGenerated {
+	if out.Status != knowledge.ImpactGenerated {
 		t.Fatalf("Status = %v; want impactGenerated (avisos: %v)", out.Status, out.Warnings)
 	}
 	r := out.Report
@@ -213,8 +169,8 @@ func TestGenerateImpactDisabledIsNoop(t *testing.T) {
 	g := &fakeGraph{}
 	deps := baseImpactDeps(g)
 	deps.LookPath = func(string) (string, error) { t.Fatal("LookPath não deve ser chamado"); return "", nil }
-	out, err := generateImpact(context.Background(), graphConfig{Enabled: false, Bin: "codegraph"}, "x", deps)
-	if err != nil || out.Status != impactSkipped || len(out.Warnings) != 0 || len(g.calls) != 0 {
+	out, err := knowledge.GenerateImpact(context.Background(), knowledge.GraphConfig{Enabled: false, Bin: "codegraph"}, "x", deps)
+	if err != nil || out.Status != knowledge.ImpactSkipped || len(out.Warnings) != 0 || len(g.calls) != 0 {
 		t.Errorf("desligado: out=%+v err=%v calls=%v", out, err, g.calls)
 	}
 }
@@ -223,14 +179,14 @@ func TestGenerateImpactDisabledIsNoop(t *testing.T) {
 func TestGenerateImpactDegradesGracefully(t *testing.T) {
 	cases := []struct {
 		name   string
-		mutate func(*graphConfig, *impactDeps)
+		mutate func(*knowledge.GraphConfig, *knowledge.ImpactDeps)
 		want   string
 	}{
-		{"sem MC_GRAPH_BIN", func(c *graphConfig, _ *impactDeps) { c.Bin = "" }, "MC_GRAPH_BIN"},
-		{"fora do PATH", func(_ *graphConfig, d *impactDeps) {
+		{"sem MC_GRAPH_BIN", func(c *knowledge.GraphConfig, _ *knowledge.ImpactDeps) { c.Bin = "" }, "MC_GRAPH_BIN"},
+		{"fora do PATH", func(_ *knowledge.GraphConfig, d *knowledge.ImpactDeps) {
 			d.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 		}, "PATH"},
-		{"sem HEAD", func(_ *graphConfig, d *impactDeps) {
+		{"sem HEAD", func(_ *knowledge.GraphConfig, d *knowledge.ImpactDeps) {
 			d.GitHead = func() (string, error) { return "", errors.New("not a git repository") }
 		}, "HEAD"},
 	}
@@ -240,11 +196,11 @@ func TestGenerateImpactDegradesGracefully(t *testing.T) {
 			cfg := freshGraphConfig(t)
 			deps := baseImpactDeps(g, "a.go", "b.go")
 			c.mutate(&cfg, &deps)
-			out, err := generateImpact(context.Background(), cfg, "mexer em a.go e b.go", deps)
+			out, err := knowledge.GenerateImpact(context.Background(), cfg, "mexer em a.go e b.go", deps)
 			if err != nil {
 				t.Fatalf("degradação não pode abortar: %v", err)
 			}
-			if out.Status != impactSkipped {
+			if out.Status != knowledge.ImpactSkipped {
 				t.Errorf("Status = %v; want impactSkipped", out.Status)
 			}
 			joined := strings.Join(out.Warnings, "\n")
@@ -259,8 +215,8 @@ func TestGenerateImpactDegradesGracefully(t *testing.T) {
 func TestGenerateImpactQueryFailures(t *testing.T) {
 	cfg := freshGraphConfig(t)
 	g := &fakeGraph{fail: map[string]bool{"a.go": true}, outputs: map[string]string{"b.go": `{"dependents": ["c.go"]}`}}
-	out, err := generateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g, "a.go", "b.go"))
-	if err != nil || out.Status != impactGenerated {
+	out, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g, "a.go", "b.go"))
+	if err != nil || out.Status != knowledge.ImpactGenerated {
 		t.Fatalf("falha parcial: status=%v err=%v", out.Status, err)
 	}
 	if !strings.Contains(strings.Join(out.Report.Warnings, "\n"), "a.go") {
@@ -271,8 +227,8 @@ func TestGenerateImpactQueryFailures(t *testing.T) {
 	}
 
 	g2 := &fakeGraph{fail: map[string]bool{"a.go": true}, outputs: map[string]string{"b.go": "não é json"}}
-	out2, err := generateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g2, "a.go", "b.go"))
-	if err != nil || out2.Status != impactSkipped || len(out2.Warnings) == 0 {
+	out2, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g2, "a.go", "b.go"))
+	if err != nil || out2.Status != knowledge.ImpactSkipped || len(out2.Warnings) == 0 {
 		t.Errorf("falha total deve degradar com aviso: status=%v warnings=%v err=%v", out2.Status, out2.Warnings, err)
 	}
 }
@@ -284,8 +240,8 @@ func TestGenerateImpactStaleIndexWithoutReindexAborts(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &fakeGraph{}
-	_, err := generateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g, "a.go", "b.go"))
-	if !errors.Is(err, errGraphIndexStale) {
+	_, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", baseImpactDeps(g, "a.go", "b.go"))
+	if !errors.Is(err, knowledge.ErrGraphIndexStale) {
 		t.Fatalf("err = %v; want errGraphIndexStale", err)
 	}
 	for _, want := range []string{"MC_GRAPH_INDEX_CMD", testHead, cfg.StampPath} {
@@ -318,14 +274,14 @@ func TestGenerateImpactReindexesAndStamps(t *testing.T) {
 			deps.GitDirty = func() (bool, error) { return tc.dirty, nil }
 			var ran []string
 			deps.Shell = func(c string) (string, error) { ran = append(ran, c); return "ok", nil }
-			out, err := generateImpact(context.Background(), cfg, "a.go b.go", deps)
+			out, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", deps)
 			if err != nil {
 				t.Fatalf("generateImpact: %v", err)
 			}
 			if !reflect.DeepEqual(ran, []string{"codegraph index ."}) || !out.Reindexed {
 				t.Errorf("reindexação: ran=%q reindexed=%v", ran, out.Reindexed)
 			}
-			if got := readGraphIndexStamp(cfg.StampPath); got != testHead {
+			if got := knowledge.ReadGraphIndexStamp(cfg.StampPath); got != testHead {
 				t.Errorf("carimbo = %q; want HEAD", got)
 			}
 		})
@@ -339,8 +295,8 @@ func TestGenerateImpactReindexFailureAborts(t *testing.T) {
 	_ = os.Remove(cfg.StampPath)
 	deps := baseImpactDeps(&fakeGraph{}, "a.go", "b.go")
 	deps.Shell = func(string) (string, error) { return "boom", errors.New("exit status 1") }
-	_, err := generateImpact(context.Background(), cfg, "a.go b.go", deps)
-	if !errors.Is(err, errGraphReindexFailed) || !strings.Contains(err.Error(), "codegraph index .") {
+	_, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", deps)
+	if !errors.Is(err, knowledge.ErrGraphReindexFailed) || !strings.Contains(err.Error(), "codegraph index .") {
 		t.Fatalf("err = %v; want errGraphReindexFailed citando o comando", err)
 	}
 }
@@ -350,7 +306,7 @@ func TestGenerateImpactDirtyErrorIsConservative(t *testing.T) {
 	cfg := freshGraphConfig(t)
 	deps := baseImpactDeps(&fakeGraph{}, "a.go", "b.go")
 	deps.GitDirty = func() (bool, error) { return false, errors.New("git status falhou") }
-	if _, err := generateImpact(context.Background(), cfg, "a.go b.go", deps); !errors.Is(err, errGraphIndexStale) {
+	if _, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", deps); !errors.Is(err, knowledge.ErrGraphIndexStale) {
 		t.Errorf("sem MC_GRAPH_INDEX_CMD e status desconhecido deve abortar: %v", err)
 	}
 }
@@ -365,8 +321,8 @@ func TestGenerateImpactUsesPlannerTargetStep(t *testing.T) {
 		called++
 		return []string{"a.go", "Billing::Invoice", "c.rb"}, nil
 	}
-	out, err := generateImpact(context.Background(), cfg, "ajustar a.go", deps)
-	if err != nil || out.Status != impactGenerated {
+	out, err := knowledge.GenerateImpact(context.Background(), cfg, "ajustar a.go", deps)
+	if err != nil || out.Status != knowledge.ImpactGenerated {
 		t.Fatalf("status=%v err=%v", out.Status, err)
 	}
 	if called != 1 {
@@ -381,14 +337,14 @@ func TestGenerateImpactUsesPlannerTargetStep(t *testing.T) {
 		t.Fatal("com 2+ alvos determinísticos o passo LLM não roda")
 		return nil, nil
 	}
-	if _, err := generateImpact(context.Background(), cfg, "a.go b.go", deps2); err != nil {
+	if _, err := knowledge.GenerateImpact(context.Background(), cfg, "a.go b.go", deps2); err != nil {
 		t.Fatal(err)
 	}
 
 	deps3 := baseImpactDeps(&fakeGraph{})
 	deps3.ExtractTargets = func(string) ([]string, error) { return nil, errors.New("cota") }
-	out3, err := generateImpact(context.Background(), cfg, "melhorar a listagem", deps3)
-	if err != nil || out3.Status != impactSkipped {
+	out3, err := knowledge.GenerateImpact(context.Background(), cfg, "melhorar a listagem", deps3)
+	if err != nil || out3.Status != knowledge.ImpactSkipped {
 		t.Fatalf("sem alvos deve degradar: status=%v err=%v", out3.Status, err)
 	}
 	joined := strings.Join(out3.Warnings, "\n")
@@ -399,7 +355,7 @@ func TestGenerateImpactUsesPlannerTargetStep(t *testing.T) {
 
 // IM-H9: o Markdown traz HEAD, alvos, seções, avisos e o aviso padrão sobre linguagens dinâmicas.
 func TestRenderImpactMarkdown(t *testing.T) {
-	r := impactReport{
+	r := knowledge.ImpactReport{
 		Head: testHead, GraphBin: "codegraph", GraphVersion: "codegraph 1.4.0",
 		Targets:     []string{"Issue#visible?", "app/models/issue.rb"},
 		Candidates:  []string{"app/models/issue.rb"},
@@ -408,14 +364,14 @@ func TestRenderImpactMarkdown(t *testing.T) {
 		Warnings:    []string{"alvo x falhou"},
 		GeneratedAt: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC),
 	}
-	md := renderImpactMarkdown(r)
+	md := knowledge.RenderImpactMarkdown(r)
 	for _, want := range []string{
 		"# Mapa de Impacto (grafo de código)", "HEAD: " + testHead, "Grafo: codegraph (codegraph 1.4.0)",
 		"Gerado em: 2026-12-10T12:00:00Z",
 		"## Alvos consultados", "- `Issue#visible?`", "## Arquivos candidatos", "- `app/models/issue.rb`",
 		"## Chamadores", "- `app/controllers/issues_controller.rb`", "## Dependentes", "- `app/models/journal.rb`",
 		"## Testes relacionados", "- (nenhum)", "## Avisos", "- alvo x falhou",
-		"## Limites da análise estática", impactStaticAnalysisDisclaimer,
+		"## Limites da análise estática", knowledge.ImpactStaticAnalysisDisclaimer,
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("IMPACT.md deve conter %q:\n%s", want, md)
@@ -428,11 +384,11 @@ func TestRenderImpactMarkdown(t *testing.T) {
 		}
 	}
 	for _, word := range []string{"dica estrutural", "reflexão", "metaprogramação", "injeção de dependência", "templates"} {
-		if !strings.Contains(impactStaticAnalysisDisclaimer, word) {
+		if !strings.Contains(knowledge.ImpactStaticAnalysisDisclaimer, word) {
 			t.Errorf("aviso padrão deve citar %q", word)
 		}
 	}
-	noWarn := renderImpactMarkdown(impactReport{Head: testHead, GraphBin: "codegraph"})
+	noWarn := knowledge.RenderImpactMarkdown(knowledge.ImpactReport{Head: testHead, GraphBin: "codegraph"})
 	if strings.Contains(noWarn, "## Avisos") || !strings.Contains(noWarn, "Grafo: codegraph\n") {
 		t.Errorf("sem avisos/versão:\n%s", noWarn)
 	}
@@ -440,7 +396,7 @@ func TestRenderImpactMarkdown(t *testing.T) {
 
 // IM-H10: arquivos do IMPACT.md (para recall/precisão) e gravação atômica.
 func TestParseImpactFilesAndWrite(t *testing.T) {
-	r := impactReport{
+	r := knowledge.ImpactReport{
 		Head: testHead, GraphBin: "codegraph",
 		Targets:    []string{"Issue#visible?"},
 		Candidates: []string{"app/models/issue.rb"},
@@ -448,55 +404,22 @@ func TestParseImpactFilesAndWrite(t *testing.T) {
 		Tests:      []string{"test/unit/issue_test.rb"},
 	}
 	p := filepath.Join(t.TempDir(), "state", "IMPACT.md")
-	if err := writeImpactReport(p, r); err != nil {
+	if err := knowledge.WriteImpactReport(p, r); err != nil {
 		t.Fatalf("writeImpactReport: %v", err)
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := parseImpactFiles(string(b))
+	got := knowledge.ParseImpactFiles(string(b))
 	want := []string{"app/models/issue.rb", "app/controllers/issues_controller.rb", "test/unit/issue_test.rb"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseImpactFiles = %q; want %q (sem alvos-símbolo, sem duplicatas)", got, want)
 	}
-	if !impactAvailable(p) {
+	if !knowledge.ImpactAvailable(p) {
 		t.Error("impactAvailable deve ser true para IMPACT.md gravado")
 	}
-	if impactAvailable(filepath.Join(t.TempDir(), "nada.md")) {
+	if knowledge.ImpactAvailable(filepath.Join(t.TempDir(), "nada.md")) {
 		t.Error("impactAvailable deve ser false sem arquivo")
-	}
-}
-
-// IM-E6: limpeza do estado do impacto no início de uma nova execução (ausência não é erro).
-func TestClearImpactState(t *testing.T) {
-	dir := t.TempDir()
-	rp, tp := filepath.Join(dir, "IMPACT.md"), filepath.Join(dir, "IMPACT_TARGETS.md")
-	testutil.WriteTestFile(t, rp, "velho")
-	clearImpactState(rp, tp)
-	if _, err := os.Stat(rp); !os.IsNotExist(err) {
-		t.Error("IMPACT.md de execução anterior deve ser removido")
-	}
-}
-
-// IM-H11/IM-E7: instruções do PLANNER (L5) e do CRITIC (L6); vazias sem IMPACT.md.
-func TestImpactInstructions(t *testing.T) {
-	if impactPlannerInstruction(false) != "" || criticImpactInstruction(false) != "" {
-		t.Error("sem IMPACT.md as instruções devem ser vazias (prompts idênticos aos atuais)")
-	}
-	p := impactPlannerInstruction(true)
-	for _, want := range []string{"@.makercycle/state/IMPACT.md", "Arquivos:", "## Impacto de Regressão", "dica estrutural"} {
-		if !strings.Contains(p, want) {
-			t.Errorf("instrução do PLANNER deve conter %q: %s", want, p)
-		}
-	}
-	c := criticImpactInstruction(true)
-	for _, want := range []string{"@.makercycle/state/IMPACT.md", "SPEC_STATUS: REVISION_REQUIRED", "## Impacto de Regressão", "dependente"} {
-		if !strings.Contains(c, want) {
-			t.Errorf("instrução do CRITIC deve conter %q: %s", want, c)
-		}
-	}
-	if !strings.HasPrefix(p, " ") || !strings.HasPrefix(c, " ") {
-		t.Error("instruções são sufixos de prompt e começam com espaço")
 	}
 }

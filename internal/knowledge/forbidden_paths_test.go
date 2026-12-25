@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"errors"
@@ -10,12 +10,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/testutil"
 )
-
-// ---------------------------------------------------------------------------
-// Task 4: proteção de legado MC_FORBIDDEN_PATHS (forbidden_paths.go)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: FP-*)
-// Referência: docs/references/prd-2-makercycle-v2.1.md (L7)
-// ---------------------------------------------------------------------------
 
 // FP-H1: lista separada por vírgulas, normalizada, sem vazios nem duplicatas.
 func TestParseForbiddenPaths(t *testing.T) {
@@ -50,7 +44,7 @@ func TestParseForbiddenPathsRejectsUnsafeEntries(t *testing.T) {
 
 // FP-H2: resolveForbiddenPaths lê MC_FORBIDDEN_PATHS via getenv.
 func TestResolveForbiddenPaths(t *testing.T) {
-	got, err := resolveForbiddenPaths(func(k string) string {
+	got, err := ResolveForbiddenPaths(func(k string) string {
 		if k == "MC_FORBIDDEN_PATHS" {
 			return "vendor/,db/schema.rb"
 		}
@@ -113,7 +107,7 @@ func TestForbiddenPathsInstruction(t *testing.T) {
 		"GATEKEEPER": {"git diff --name-only", "DECISION: RETRY_EXECUTION", "DECISION: ESCALATE_PLANNER"},
 	}
 	for role, extra := range wants {
-		got := forbiddenPathsInstruction(role, paths)
+		got := ForbiddenPathsInstruction(role, paths)
 		for _, want := range append([]string{"MC_FORBIDDEN_PATHS", "`vendor/`", "`db/schema.rb`"}, extra...) {
 			if !strings.Contains(got, want) {
 				t.Errorf("forbiddenPathsInstruction(%q) deve conter %q: %s", role, want, got)
@@ -125,11 +119,11 @@ func TestForbiddenPathsInstruction(t *testing.T) {
 		if strings.Contains(got, "REJECT_RETRY") {
 			t.Errorf("instrução de %s não pode usar o literal inexistente REJECT_RETRY", role)
 		}
-		if forbiddenPathsInstruction(role, nil) != "" {
+		if ForbiddenPathsInstruction(role, nil) != "" {
 			t.Errorf("sem MC_FORBIDDEN_PATHS a instrução de %s deve ser vazia", role)
 		}
 	}
-	if forbiddenPathsInstruction("SCOUT", paths) != "" {
+	if ForbiddenPathsInstruction("SCOUT", paths) != "" {
 		t.Error("papel desconhecido deve devolver vazio")
 	}
 }
@@ -138,7 +132,7 @@ func TestForbiddenPathsInstruction(t *testing.T) {
 func TestApplyForbiddenPathsCheckFails(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
 	testutil.WriteTestFile(t, p, "# Relatório de Verificação Determinística (Etapa 4A)\n\nALL_CHECKS_PASSED: true\nStack: Go\n\n## Suíte de Testes — PASSED\n")
-	ok, err := applyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb", "vendor/x.rb"})
+	ok, err := ApplyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb", "vendor/x.rb"})
 	if err != nil || ok {
 		t.Fatalf("applyForbiddenPathsCheck = %v, %v; want false, nil", ok, err)
 	}
@@ -160,7 +154,7 @@ func TestApplyForbiddenPathsCheckPassesAndNoop(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
 	orig := "ALL_CHECKS_PASSED: false\n"
 	testutil.WriteTestFile(t, p, orig)
-	ok, err := applyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb"})
+	ok, err := ApplyForbiddenPathsCheck(p, []string{"vendor/"}, []string{"app/a.rb"})
 	if err != nil || !ok {
 		t.Fatalf("sem violação: %v, %v", ok, err)
 	}
@@ -172,7 +166,7 @@ func TestApplyForbiddenPathsCheckPassesAndNoop(t *testing.T) {
 
 	q := filepath.Join(t.TempDir(), "VERIFY_REPORT.md")
 	testutil.WriteTestFile(t, q, orig)
-	if ok, err := applyForbiddenPathsCheck(q, nil, []string{"vendor/x.rb"}); err != nil || !ok {
+	if ok, err := ApplyForbiddenPathsCheck(q, nil, []string{"vendor/x.rb"}); err != nil || !ok {
 		t.Errorf("sem MC_FORBIDDEN_PATHS: %v, %v", ok, err)
 	}
 	if b, _ := os.ReadFile(q); string(b) != orig {
@@ -182,7 +176,7 @@ func TestApplyForbiddenPathsCheckPassesAndNoop(t *testing.T) {
 
 // FP-X2: relatório ausente com regras configuradas devolve erro e reprova.
 func TestApplyForbiddenPathsCheckMissingReport(t *testing.T) {
-	ok, err := applyForbiddenPathsCheck(filepath.Join(t.TempDir(), "nada.md"), []string{"vendor/"}, nil)
+	ok, err := ApplyForbiddenPathsCheck(filepath.Join(t.TempDir(), "nada.md"), []string{"vendor/"}, nil)
 	if err == nil || ok {
 		t.Errorf("relatório ausente: ok=%v err=%v; want false + erro", ok, err)
 	}

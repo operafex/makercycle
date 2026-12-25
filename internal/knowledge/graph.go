@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"encoding/json"
@@ -14,25 +14,22 @@ import (
 	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
-// Grafo de impacto (PRD 2 v2.1, L1/L2/L4): ativação opt-in, contrato genérico de CLI externa,
-// parser da saída JSON e extração de alvos da demanda. Sem dependências além da stdlib.
-
 const (
 	graphEnabledEnvKey     = "MC_GRAPH_ENABLED"
 	graphBinEnvKey         = "MC_GRAPH_BIN"
 	graphArgsEnvKey        = "MC_GRAPH_ARGS"
 	graphIndexCmdEnvKey    = "MC_GRAPH_INDEX_CMD"
 	graphTargetPlaceholder = "{{TARGET}}"
-	defaultGraphArgs       = "impact --json {{TARGET}}"
+	DefaultGraphArgs       = "impact --json {{TARGET}}"
 	graphQueryTimeout      = 60 * time.Second // orçamento total das consultas (PRD: < 60 s)
-	graphIndexStampPath    = ".makercycle/state/GRAPH_INDEX_HEAD"
-	impactReportPath       = ".makercycle/state/IMPACT.md"
-	impactTargetsPath      = ".makercycle/state/IMPACT_TARGETS.md"
+	GraphIndexStampPath    = ".makercycle/state/GRAPH_INDEX_HEAD"
+	ImpactReportPath       = ".makercycle/state/IMPACT.md"
+	ImpactTargetsPath      = ".makercycle/state/IMPACT_TARGETS.md"
 	minImpactTargets       = 2
 	maxImpactTargets       = 5
 )
 
-type graphConfig struct {
+type GraphConfig struct {
 	Enabled   bool
 	Bin       string // MC_GRAPH_BIN (trim)
 	Args      string // MC_GRAPH_ARGS (trim; vazio → defaultGraphArgs)
@@ -61,24 +58,24 @@ func parseGraphEnabled(raw string) (bool, error) {
 }
 
 // resolveGraphEnabled aplica a precedência: a flag -graph, quando informada, vence o ambiente.
-func resolveGraphEnabled(flagSet, flagValue bool, getenv func(string) string) (bool, error) {
+func ResolveGraphEnabled(flagSet, flagValue bool, getenv func(string) string) (bool, error) {
 	if flagSet {
 		return flagValue, nil
 	}
 	return parseGraphEnabled(getenv(graphEnabledEnvKey))
 }
 
-func resolveGraphConfig(getenv func(string) string, enabled bool) graphConfig {
+func ResolveGraphConfig(getenv func(string) string, enabled bool) GraphConfig {
 	args := strings.TrimSpace(getenv(graphArgsEnvKey))
 	if args == "" {
-		args = defaultGraphArgs
+		args = DefaultGraphArgs
 	}
-	return graphConfig{
+	return GraphConfig{
 		Enabled:   enabled,
 		Bin:       strings.TrimSpace(getenv(graphBinEnvKey)),
 		Args:      args,
 		IndexCmd:  strings.TrimSpace(getenv(graphIndexCmdEnvKey)),
-		StampPath: graphIndexStampPath,
+		StampPath: GraphIndexStampPath,
 	}
 }
 
@@ -306,7 +303,7 @@ func extractImpactTargets(text string, fileExists func(string) bool) []string {
 }
 
 // parseImpactTargets lê o IMPACT_TARGETS.md gravado pelo passo inicial do PLANNER.
-func parseImpactTargets(content string) []string {
+func ParseImpactTargets(content string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(content, "\n") {
@@ -334,9 +331,9 @@ func parseImpactTargets(content string) []string {
 }
 
 // buildImpactTargetsPrompt monta o prompt curto do passo inicial (sem o contrato completo do PLANNER).
-func buildImpactTargetsPrompt(task, docsDir string) string {
+func BuildImpactTargetsPrompt(task, docsDir string) string {
 	return fmt.Sprintf("Passo inicial do mapa de impacto (Etapa 1, sem planejar). Demanda: %s. "+
 		"Consulte %s/PROJECT_CONTEXT.md se existir e liste de 2 a 5 arquivos (caminhos relativos à raiz) ou símbolos "+
 		"(ex.: Classe#metodo) mais prováveis de mudar, um por linha, em %s. Não altere nenhum outro arquivo.",
-		task, docsDir, impactTargetsPath)
+		task, docsDir, ImpactTargetsPath)
 }

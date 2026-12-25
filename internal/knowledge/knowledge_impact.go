@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"context"
@@ -10,11 +10,7 @@ import (
 	"github.com/operafex/makercycle/internal/projectsetup"
 )
 
-// Orquestração do grafo de conhecimento (PRD 3 v1.1, G1–G4): ponte de falhas, carimbo do índice,
-// consultas por alvo e leitura dirigida. Ao contrário do CodeGraph, NUNCA aborta o ciclo: toda falha
-// vira aviso e o PLANNER segue sem o KNOWLEDGE_IMPACT.md.
-
-type knowledgeDeps struct {
+type KnowledgeDeps struct {
 	LookPath      func(string) (string, error)
 	Run           graphRunner
 	Shell         func(command string) (string, error)
@@ -23,7 +19,7 @@ type knowledgeDeps struct {
 	Now           func() time.Time
 }
 
-type knowledgeOutcome struct {
+type KnowledgeOutcome struct {
 	Status    impactStatus // impactSkipped | impactGenerated (reuso do PRD 2)
 	Report    knowledgeReport
 	Warnings  []string
@@ -34,21 +30,21 @@ type knowledgeOutcome struct {
 
 const knowledgeSkipSuffix = "; seguindo sem o KNOWLEDGE_IMPACT.md"
 
-func newKnowledgeDeps(docsDir, skipLog string) knowledgeDeps {
-	return knowledgeDeps{
+func NewKnowledgeDeps(docsDir, skipLog string) KnowledgeDeps {
+	return KnowledgeDeps{
 		LookPath: exec.LookPath,
-		Run:      execGraphRunner,
+		Run:      ExecGraphRunner,
 		Shell:    projectsetup.RunShellCommand,
 		WriteFailures: func() (int, error) {
-			return writeRecentFailures(recentFailuresPath, filepath.Join(docsDir, "logs"), skipLog)
+			return writeRecentFailures(RecentFailuresPath, filepath.Join(docsDir, "logs"), skipLog)
 		},
-		Monitored: func() ([]string, error) { return knowledgeMonitoredFiles(docsDir) },
+		Monitored: func() ([]string, error) { return KnowledgeMonitoredFiles(docsDir) },
 		Now:       time.Now,
 	}
 }
 
 // mergeKnowledgeDocs acrescenta docs a dst, mesclando seções por caminho na ordem de chegada.
-func mergeKnowledgeDocs(dst []knowledgeDoc, src []knowledgeDoc) []knowledgeDoc {
+func mergeKnowledgeDocs(dst []KnowledgeDoc, src []KnowledgeDoc) []KnowledgeDoc {
 	for _, d := range src {
 		merged := false
 		for i := range dst {
@@ -64,28 +60,28 @@ func mergeKnowledgeDocs(dst []knowledgeDoc, src []knowledgeDoc) []knowledgeDoc {
 			break
 		}
 		if !merged {
-			dst = append(dst, knowledgeDoc{Path: d.Path, Sections: append([]string(nil), d.Sections...)})
+			dst = append(dst, KnowledgeDoc{Path: d.Path, Sections: append([]string(nil), d.Sections...)})
 		}
 	}
 	return dst
 }
 
 // generateKnowledgeImpact nunca devolve erro (G4): degradações viram Warnings + impactSkipped.
-func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task string, codeTargets []string, docsDir string, deps knowledgeDeps) knowledgeOutcome {
-	out := knowledgeOutcome{Status: impactSkipped}
+func GenerateKnowledgeImpact(ctx context.Context, cfg KnowledgeConfig, task string, codeTargets []string, docsDir string, deps KnowledgeDeps) KnowledgeOutcome {
+	out := KnowledgeOutcome{Status: ImpactSkipped}
 	if !cfg.Enabled {
 		return out
 	}
 	start := deps.Now()
 	warn := func(format string, a ...any) { out.Warnings = append(out.Warnings, fmt.Sprintf(format, a...)) }
-	skip := func(reason string) knowledgeOutcome {
+	skip := func(reason string) KnowledgeOutcome {
 		warn("%s%s", reason, knowledgeSkipSuffix)
 		out.Duration = deps.Now().Sub(start)
 		return out
 	}
 
 	if n, err := deps.WriteFailures(); err != nil {
-		warn("não foi possível gerar %s: %v", recentFailuresPath, err)
+		warn("não foi possível gerar %s: %v", RecentFailuresPath, err)
 	} else {
 		out.Failures = n
 	}
@@ -100,13 +96,13 @@ func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task stri
 	current := ""
 	files, err := deps.Monitored()
 	if err == nil {
-		current, err = computeKnowledgeStamp(files)
+		current, err = ComputeKnowledgeStamp(files)
 	}
 	if err != nil {
 		current = ""
 		warn("não foi possível calcular o carimbo do índice do grafo de conhecimento: %v", err)
 	}
-	if !knowledgeIndexFresh(readKnowledgeStamp(cfg.StampPath), current) {
+	if !knowledgeIndexFresh(ReadKnowledgeStamp(cfg.StampPath), current) {
 		switch {
 		case cfg.IndexCmd == "":
 			warn("índice do grafo de conhecimento pode estar desatualizado; configure %s (ex.: graphify update .)", knowledgeIndexCmdEnvKey)
@@ -116,7 +112,7 @@ func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task stri
 			} else {
 				out.Reindexed = true
 				if current != "" {
-					if err := writeKnowledgeStamp(cfg.StampPath, current); err != nil {
+					if err := WriteKnowledgeStamp(cfg.StampPath, current); err != nil {
 						warn("não foi possível gravar %s: %v", cfg.StampPath, err)
 					}
 				}
@@ -131,7 +127,7 @@ func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task stri
 
 	qctx, cancel := context.WithTimeout(ctx, knowledgeQueryTimeout)
 	defer cancel()
-	var docs []knowledgeDoc
+	var docs []KnowledgeDoc
 	var reportWarns []string
 	succeeded := 0
 	for _, t := range targets {
@@ -156,7 +152,7 @@ func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task stri
 		return skip("nenhum documento relevante encontrado no escopo documental")
 	}
 
-	excerpts, excerptWarns := collectKnowledgeExcerpts(docs, knowledgeSectionMaxBytes, knowledgeTotalMaxBytes)
+	excerpts, excerptWarns := CollectKnowledgeExcerpts(docs, KnowledgeSectionMaxBytes, KnowledgeTotalMaxBytes)
 	out.Warnings = append(out.Warnings, excerptWarns...)
 	reportWarns = append(reportWarns, excerptWarns...)
 	if len(excerpts) == 0 {
@@ -171,7 +167,7 @@ func generateKnowledgeImpact(ctx context.Context, cfg knowledgeConfig, task stri
 		Warnings:    reportWarns,
 		GeneratedAt: deps.Now(),
 	}
-	out.Status = impactGenerated
+	out.Status = ImpactGenerated
 	out.Duration = deps.Now().Sub(start)
 	return out
 }

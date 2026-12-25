@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"bufio"
@@ -14,9 +14,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 )
-
-// Ponte Go (PRD 3 v1.1, G1): o Graphify ignora .log e .csv, então os logs de execução com falha
-// viram Markdown estruturado (RECENT_FAILURES.md) com títulos indexáveis. Só stdlib, sem relógio.
 
 const (
 	recentFailuresMaxRuns        = 10

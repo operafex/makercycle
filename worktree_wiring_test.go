@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
 )
@@ -113,7 +114,7 @@ func TestE2EWorktreeApprovedApplies(t *testing.T) {
 		t.Fatalf("código %d\n%s", r.Code, r.Out)
 	}
 	probe := strings.SplitN(testutil.ReadString(t, e.probe), "\n", 2)
-	if isPathInside(probe[0], e.repo) || probe[1] != "v1\n" {
+	if knowledge.IsPathInside(probe[0], e.repo) || probe[1] != "v1\n" {
 		t.Errorf("o MAKER deveria rodar fora da main, ainda intacta: %q", probe)
 	}
 	if testutil.ReadString(t, filepath.Join(e.repo, "app.txt")) != "v2\n" || testutil.ReadString(t, filepath.Join(e.repo, "novo.txt")) != "novo\n" {

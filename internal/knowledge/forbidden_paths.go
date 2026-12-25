@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"fmt"
@@ -11,9 +11,6 @@ import (
 
 	"github.com/operafex/makercycle/internal/core"
 )
-
-// Zonas proibidas (PRD 2 v2.1, L7): MC_FORBIDDEN_PATHS lista caminhos que nenhuma etapa pode alterar.
-// A checagem é feita pelos contratos (LLM) e, de forma determinística, na Etapa 4A.
 
 const forbiddenPathsEnvKey = "MC_FORBIDDEN_PATHS"
 
@@ -59,7 +56,7 @@ func parseForbiddenPaths(raw string) ([]string, error) {
 	return out, nil
 }
 
-func resolveForbiddenPaths(getenv func(string) string) ([]string, error) {
+func ResolveForbiddenPaths(getenv func(string) string) ([]string, error) {
 	return parseForbiddenPaths(getenv(forbiddenPathsEnvKey))
 }
 
@@ -90,7 +87,7 @@ func forbiddenPathViolations(changed, forbidden []string) []forbiddenViolation {
 }
 
 // forbiddenPathsInstruction é o sufixo de prompt de cada papel; vazio sem caminhos ou com papel desconhecido.
-func forbiddenPathsInstruction(role string, forbidden []string) string {
+func ForbiddenPathsInstruction(role string, forbidden []string) string {
 	if len(forbidden) == 0 {
 		return ""
 	}
@@ -118,7 +115,7 @@ func forbiddenPathsInstruction(role string, forbidden []string) string {
 
 // applyForbiddenPathsCheck acrescenta ao VERIFY_REPORT.md o resultado da checagem determinística.
 // Com violações, troca ALL_CHECKS_PASSED: true por false. Sem regras, não toca no arquivo.
-func applyForbiddenPathsCheck(reportPath string, forbidden, changed []string) (bool, error) {
+func ApplyForbiddenPathsCheck(reportPath string, forbidden, changed []string) (bool, error) {
 	if len(forbidden) == 0 {
 		return true, nil
 	}
@@ -182,7 +179,7 @@ func gitChangedFilesWith(run func(args ...string) (string, error)) ([]string, er
 	return files, nil
 }
 
-func gitChangedFiles() ([]string, error) {
+func GitChangedFiles() ([]string, error) {
 	return gitChangedFilesWith(func(args ...string) (string, error) {
 		out, err := exec.Command("git", args...).Output()
 		return string(out), err

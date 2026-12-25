@@ -14,11 +14,6 @@ import (
 // exitSpecRejected é o código de saída quando o CRITIC reprova a especificação em todas as tentativas.
 const exitSpecRejected = 2
 
-const (
-	specReviewPath     = ".makercycle/state/SPEC_REVIEW.md"
-	specApprovedMarker = "SPEC_STATUS: APPROVED"
-)
-
 // specRevisionInstruction é concatenada ao prompt do PLANNER a partir da 2ª rodada do loop.
 const specRevisionInstruction = " ATENÇÃO: Rodada de revisão da especificação. Leia @.makercycle/state/SPEC_REVIEW.md e corrija .makercycle/state/PLAN.md, .makercycle/state/TEST_CASES.md e os testes RED conforme todos os apontamentos do CRITIC."
 
@@ -32,7 +27,7 @@ const (
 
 // decideSpecLoop decide o próximo passo do loop a partir do parecer do CRITIC.
 func decideSpecLoop(review string, specAttempt, maxAttempts int) specLoopAction {
-	if strings.Contains(review, specApprovedMarker) {
+	if strings.Contains(review, core.SpecApprovedMarker) {
 		return specActionApprove
 	}
 	if specAttempt < maxAttempts {
@@ -153,7 +148,7 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 		review, err := deps.ReadReview()
 		if err != nil {
 			out.Status, out.Stage = specLoopFailed, 2
-			out.Err = fmt.Errorf("o CRITIC não gerou %s: %w", specReviewPath, err)
+			out.Err = fmt.Errorf("o CRITIC não gerou %s: %w", core.SpecReviewPath, err)
 			return out
 		}
 		out.Review = review

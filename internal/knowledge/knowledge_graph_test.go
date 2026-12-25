@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"reflect"
@@ -7,15 +7,8 @@ import (
 	"unicode/utf8"
 )
 
-// ---------------------------------------------------------------------------
-// Task 1: configuração do grafo de conhecimento, escopo documental, parser da saída JSON,
-// alvos documentais e separação de escopo do CodeGraph (knowledge_graph.go, graph.go)
-// (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: KG-*)
-// Referência: docs/references/prd-3-dual-graph-architecture.md (G1, G2, G4)
-// ---------------------------------------------------------------------------
-
 // kgDocsString serializa a lista de documentos de forma estável (nil e vazio se equivalem).
-func kgDocsString(docs []knowledgeDoc) string {
+func kgDocsString(docs []KnowledgeDoc) string {
 	parts := make([]string, 0, len(docs))
 	for _, d := range docs {
 		parts = append(parts, d.Path+"["+strings.Join(d.Sections, "|")+"]")
@@ -51,16 +44,16 @@ func TestResolveKnowledgeEnabledFlagWinsOverEnv(t *testing.T) {
 			return ""
 		}
 	}
-	if got, err := resolveKnowledgeEnabled(true, false, env("true")); err != nil || got {
+	if got, err := ResolveKnowledgeEnabled(true, false, env("true")); err != nil || got {
 		t.Errorf("-knowledge-graph=false explícito deve vencer o ambiente: %v, %v", got, err)
 	}
-	if got, err := resolveKnowledgeEnabled(true, true, env("lixo")); err != nil || !got {
+	if got, err := ResolveKnowledgeEnabled(true, true, env("lixo")); err != nil || !got {
 		t.Errorf("flag explícita ignora valor inválido do ambiente: %v, %v", got, err)
 	}
-	if got, err := resolveKnowledgeEnabled(false, false, env("on")); err != nil || !got {
+	if got, err := ResolveKnowledgeEnabled(false, false, env("on")); err != nil || !got {
 		t.Errorf("sem flag, vale o ambiente: %v, %v", got, err)
 	}
-	if _, err := resolveKnowledgeEnabled(false, false, env("lixo")); err == nil {
+	if _, err := ResolveKnowledgeEnabled(false, false, env("lixo")); err == nil {
 		t.Error("sem flag, ambiente inválido deve gerar erro")
 	}
 }
@@ -73,20 +66,20 @@ func TestResolveKnowledgeConfig(t *testing.T) {
 		"MC_KNOWLEDGE_GRAPH_INDEX_CMD": " graphify update . ",
 		"MC_GRAPH_BIN":                 "codegraph",
 	}
-	cfg := resolveKnowledgeConfig(func(k string) string { return vals[k] }, true)
-	want := knowledgeConfig{Enabled: true, Bin: "makercycle", Args: "{{TARGET}}", IndexCmd: "graphify update .",
+	cfg := ResolveKnowledgeConfig(func(k string) string { return vals[k] }, true)
+	want := KnowledgeConfig{Enabled: true, Bin: "makercycle", Args: "{{TARGET}}", IndexCmd: "graphify update .",
 		StampPath: ".makercycle/state/KNOWLEDGE_INDEX_STAMP"}
 	if cfg != want {
 		t.Errorf("resolveKnowledgeConfig = %+v; want %+v", cfg, want)
 	}
 	vals["MC_KNOWLEDGE_GRAPH_ARGS"] = " -graphify-adapter {{TARGET}} "
-	if cfg := resolveKnowledgeConfig(func(k string) string { return vals[k] }, false); cfg.Args != "-graphify-adapter {{TARGET}}" || cfg.Enabled {
+	if cfg := ResolveKnowledgeConfig(func(k string) string { return vals[k] }, false); cfg.Args != "-graphify-adapter {{TARGET}}" || cfg.Enabled {
 		t.Errorf("args explícitos/enabled: %+v", cfg)
 	}
-	if knowledgeImpactPath != ".makercycle/state/KNOWLEDGE_IMPACT.md" ||
-		recentFailuresPath != ".makercycle/state/RECENT_FAILURES.md" ||
-		knowledgeIndexStampPath != ".makercycle/state/KNOWLEDGE_INDEX_STAMP" {
-		t.Errorf("caminhos de estado: %q %q %q", knowledgeImpactPath, recentFailuresPath, knowledgeIndexStampPath)
+	if KnowledgeImpactPath != ".makercycle/state/KNOWLEDGE_IMPACT.md" ||
+		RecentFailuresPath != ".makercycle/state/RECENT_FAILURES.md" ||
+		KnowledgeIndexStampPath != ".makercycle/state/KNOWLEDGE_INDEX_STAMP" {
+		t.Errorf("caminhos de estado: %q %q %q", KnowledgeImpactPath, RecentFailuresPath, KnowledgeIndexStampPath)
 	}
 	if maxKnowledgeTargets != 5 {
 		t.Errorf("maxKnowledgeTargets = %d; want 5", maxKnowledgeTargets)
@@ -256,7 +249,7 @@ func TestCodeGraphTargetsSkipKnowledgeFiles(t *testing.T) {
 	if !reflect.DeepEqual(got, []string{"graph.go"}) {
 		t.Errorf("extractImpactTargets = %q; want [graph.go]", got)
 	}
-	got = parseImpactTargets("- docs/a.md\n- graph.go\n- runs.csv\n- `README.md`\n- docs/logs/x.log\n")
+	got = ParseImpactTargets("- docs/a.md\n- graph.go\n- runs.csv\n- `README.md`\n- docs/logs/x.log\n")
 	if !reflect.DeepEqual(got, []string{"graph.go"}) {
 		t.Errorf("parseImpactTargets = %q; want [graph.go]", got)
 	}

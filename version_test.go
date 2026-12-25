@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// ---------------------------------------------------------------------------
-// version — Task 1 (ver .makercycle/state/PLAN.md / .makercycle/state/TEST_CASES.md: V-*)
-// ---------------------------------------------------------------------------
-
 // V-H1: a constante Version deve ser exatamente "0.1.0".
 func TestVersionConstantValue(t *testing.T) {
 	if Version != "0.1.0" {

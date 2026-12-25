@@ -1,4 +1,4 @@
-package main
+package knowledge
 
 import (
 	"crypto/sha256"
@@ -15,14 +15,11 @@ import (
 	"github.com/operafex/makercycle/internal/telemetry"
 )
 
-// Carimbo do índice documental (PRD 3 v1.1, G3): SHA-256 do conteúdo dos .md monitorados. Reindexa só
-// quando muda e nunca se mistura com o carimbo do CodeGraph (graphIndexStampPath).
-
 // knowledgeMonitoredFiles lista, relativo ao diretório corrente, os .md do escopo documental que são
 // arquivos regulares (symlinks ficam de fora). Pastas ausentes não são erro.
-func knowledgeMonitoredFiles(docsDir string) ([]string, error) {
+func KnowledgeMonitoredFiles(docsDir string) ([]string, error) {
 	docs := normalizeDocsDir(docsDir)
-	candidates := []string{telemetry.MDPath, recentFailuresPath}
+	candidates := []string{telemetry.MDPath, RecentFailuresPath}
 	for _, dir := range []string{"", docs, docs + "/references", docs + "/demands"} {
 		readDir := dir
 		if readDir == "" {
@@ -66,7 +63,7 @@ func knowledgeMonitoredFiles(docsDir string) ([]string, error) {
 }
 
 // computeKnowledgeStamp devolve "sha256:<64 hex>" sobre caminho + hash do conteúdo (não do mtime).
-func computeKnowledgeStamp(files []string) (string, error) {
+func ComputeKnowledgeStamp(files []string) (string, error) {
 	sorted := append([]string(nil), files...)
 	sort.Strings(sorted)
 	outer := sha256.New()
@@ -81,7 +78,7 @@ func computeKnowledgeStamp(files []string) (string, error) {
 	return "sha256:" + hex.EncodeToString(outer.Sum(nil)), nil
 }
 
-func readKnowledgeStamp(p string) string {
+func ReadKnowledgeStamp(p string) string {
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return ""
@@ -89,7 +86,7 @@ func readKnowledgeStamp(p string) string {
 	return strings.TrimSpace(string(data))
 }
 
-func writeKnowledgeStamp(p, stamp string) error {
+func WriteKnowledgeStamp(p, stamp string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

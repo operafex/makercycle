@@ -18,6 +18,7 @@ import (
 
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/knowledge"
 	"github.com/operafex/makercycle/internal/manualreview"
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/projectsetup"
@@ -119,7 +120,7 @@ func main() {
 
 	// Modo adaptador do Graphify (PRD 3, G2): roda antes de logs, RESUME, .makercycle/ e autenticação.
 	if *graphifyAdapterFlag != "" {
-		if err := runGraphifyAdapter(context.Background(), *graphifyAdapterFlag, os.Getenv, execGraphRunner, os.Stdout); err != nil {
+		if err := knowledge.RunGraphifyAdapter(context.Background(), *graphifyAdapterFlag, os.Getenv, knowledge.ExecGraphRunner, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -308,7 +309,7 @@ func main() {
 			if wt, err = planWorktree(wtCfg, mainDir, home, docsDir, runID); err != nil {
 				runlog.Fatal("%v", err)
 			}
-			if dirty, dirtyErr := gitWorkspaceDirty(docsDir); dirtyErr == nil && dirty {
+			if dirty, dirtyErr := knowledge.GitWorkspaceDirty(docsDir); dirtyErr == nil && dirty {
 				fmt.Println("[AVISO] Há alterações não commitadas: elas ficam fora do worktree, que é criado a partir do HEAD.")
 			}
 		}
@@ -443,17 +444,17 @@ func main() {
 	}
 
 	// Grafo de impacto, zonas proibidas e experimento A/B (PRD 2 v2.1): valida na fronteira.
-	graphEnabled, err := resolveGraphEnabled(setFlags["graph"], *graphFlag, os.Getenv)
+	graphEnabled, err := knowledge.ResolveGraphEnabled(setFlags["graph"], *graphFlag, os.Getenv)
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	graphCfg := resolveGraphConfig(os.Getenv, graphEnabled)
-	knowledgeEnabled, err := resolveKnowledgeEnabled(setFlags["knowledge-graph"], *knowledgeGraphFlag, os.Getenv)
+	graphCfg := knowledge.ResolveGraphConfig(os.Getenv, graphEnabled)
+	knowledgeEnabled, err := knowledge.ResolveKnowledgeEnabled(setFlags["knowledge-graph"], *knowledgeGraphFlag, os.Getenv)
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	knowledgeCfg := resolveKnowledgeConfig(os.Getenv, knowledgeEnabled)
-	forbiddenPaths, err := resolveForbiddenPaths(os.Getenv)
+	knowledgeCfg := knowledge.ResolveKnowledgeConfig(os.Getenv, knowledgeEnabled)
+	forbiddenPaths, err := knowledge.ResolveForbiddenPaths(os.Getenv)
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
@@ -463,7 +464,7 @@ func main() {
 	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
 	runStart := time.Now()
-	expCfg, err := resolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
+	expCfg, err := knowledge.ResolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
@@ -546,17 +547,17 @@ func main() {
 	// =========================================================================
 	// ETAPA 1 (PRÉ) — MAPA DE IMPACTO: IMPACT.md via CLI de grafo externa (opt-in, PRD 2 v2.1)
 	// =========================================================================
-	var impactOut impactOutcome
-	var knowledgeOut knowledgeOutcome
+	var impactOut knowledge.ImpactOutcome
+	var knowledgeOut knowledge.KnowledgeOutcome
 	if startStage <= 1 {
-		clearImpactState(impactReportPath, impactTargetsPath)
+		knowledge.ClearImpactState(knowledge.ImpactReportPath, knowledge.ImpactTargetsPath)
 		if graphCfg.Enabled {
 			runlog.PrintBanner("ETAPA 1 (PRÉ): MAPA DE IMPACTO — GRAFO",
 				fmt.Sprintf("Binário: %s | Consulta: %s", graphCfg.Bin, graphCfg.Args))
-			impactDeps := newImpactDeps(docsDir)
+			impactDeps := knowledge.NewImpactDeps(docsDir)
 			impactDeps.ExtractTargets = func(t string) ([]string, error) {
 				start := time.Now()
-				res := projectsetup.RunAgentStep(planner, buildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
+				res := projectsetup.RunAgentStep(planner, knowledge.BuildImpactTargetsPrompt(t, docsDir), *jsonMetrics, authMode, omni)
 				telemetry.RecordEvent(runID, "S1T", planner.Alias, res.Model, 1, res.Stats, time.Since(start).Seconds())
 				totalTokens.Add(res.Stats)
 				if res.Quota {
@@ -565,14 +566,14 @@ func main() {
 				if res.Err != nil {
 					return nil, res.Err
 				}
-				content, readErr := core.ReadFile(impactTargetsPath)
+				content, readErr := core.ReadFile(knowledge.ImpactTargetsPath)
 				if readErr != nil {
 					return nil, readErr
 				}
-				return parseImpactTargets(content), nil
+				return knowledge.ParseImpactTargets(content), nil
 			}
 			var impactErr error
-			impactOut, impactErr = generateImpact(context.Background(), graphCfg, task, impactDeps)
+			impactOut, impactErr = knowledge.GenerateImpact(context.Background(), graphCfg, task, impactDeps)
 			if impactErr != nil {
 				runlog.Fatal("%v", impactErr)
 			}
@@ -580,19 +581,19 @@ func main() {
 				fmt.Printf("[AVISO] %s\n", w)
 				runlog.LogEvent("AVISO: %s", w)
 			}
-			if impactOut.Status == impactGenerated {
-				if wErr := writeImpactReport(impactReportPath, impactOut.Report); wErr != nil {
-					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", impactReportPath, wErr)
-					runlog.LogEvent("AVISO: falha ao gravar %s: %v", impactReportPath, wErr)
-				} else if content, rErr := core.ReadFile(impactReportPath); rErr == nil {
-					runlog.LogBlock(impactReportPath, content)
+			if impactOut.Status == knowledge.ImpactGenerated {
+				if wErr := knowledge.WriteImpactReport(knowledge.ImpactReportPath, impactOut.Report); wErr != nil {
+					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledge.ImpactReportPath, wErr)
+					runlog.LogEvent("AVISO: falha ao gravar %s: %v", knowledge.ImpactReportPath, wErr)
+				} else if content, rErr := core.ReadFile(knowledge.ImpactReportPath); rErr == nil {
+					runlog.LogBlock(knowledge.ImpactReportPath, content)
 				}
 			}
 			telemetry.RecordEvent(runID, "S1G", "GRAPH", graphCfg.Bin, 1, core.TokenStats{}, impactOut.Duration.Seconds())
 		}
 
 		// Grafo de conhecimento (PRD 3): independente do CodeGraph; qualquer falha vira [AVISO] e o ciclo segue.
-		clearKnowledgeState()
+		knowledge.ClearKnowledgeState()
 		if knowledgeCfg.Enabled {
 			runlog.PrintBanner("ETAPA 1 (PRÉ): MAPA DE CONHECIMENTO — GRAFO DOCUMENTAL",
 				fmt.Sprintf("Binário: %s | Consulta: %s", knowledgeCfg.Bin, knowledgeCfg.Args))
@@ -600,17 +601,17 @@ func main() {
 			if runlog.Current != nil {
 				logBase = filepath.Base(runlog.Current.Path)
 			}
-			knowledgeOut = generateKnowledgeImpact(context.Background(), knowledgeCfg, task, impactOut.Report.Targets, docsDir, newKnowledgeDeps(docsDir, logBase))
+			knowledgeOut = knowledge.GenerateKnowledgeImpact(context.Background(), knowledgeCfg, task, impactOut.Report.Targets, docsDir, knowledge.NewKnowledgeDeps(docsDir, logBase))
 			for _, w := range knowledgeOut.Warnings {
 				fmt.Printf("[AVISO] %s\n", w)
 				runlog.LogEvent("AVISO: %s", w)
 			}
-			if knowledgeOut.Status == impactGenerated {
-				if wErr := writeKnowledgeReport(knowledgeImpactPath, knowledgeOut.Report, docsDir); wErr != nil {
-					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledgeImpactPath, wErr)
-					runlog.LogEvent("AVISO: falha ao gravar %s: %v", knowledgeImpactPath, wErr)
-				} else if content, rErr := core.ReadFile(knowledgeImpactPath); rErr == nil {
-					runlog.LogBlock(knowledgeImpactPath, content)
+			if knowledgeOut.Status == knowledge.ImpactGenerated {
+				if wErr := knowledge.WriteKnowledgeReport(knowledge.KnowledgeImpactPath, knowledgeOut.Report, docsDir); wErr != nil {
+					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledge.KnowledgeImpactPath, wErr)
+					runlog.LogEvent("AVISO: falha ao gravar %s: %v", knowledge.KnowledgeImpactPath, wErr)
+				} else if content, rErr := core.ReadFile(knowledge.KnowledgeImpactPath); rErr == nil {
+					runlog.LogBlock(knowledge.KnowledgeImpactPath, content)
 				}
 			}
 			telemetry.RecordEvent(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, core.TokenStats{}, knowledgeOut.Duration.Seconds())
@@ -623,14 +624,14 @@ func main() {
 			fmt.Println("[AVISO] -knowledge-graph só gera o KNOWLEDGE_IMPACT.md ao iniciar na Etapa 1; reaproveitando o existente, se houver")
 		}
 	}
-	impactReady := impactAvailable(impactReportPath)
-	knowledgeReady := knowledgeAvailable(knowledgeImpactPath)
+	impactReady := knowledge.ImpactAvailable(knowledge.ImpactReportPath)
+	knowledgeReady := knowledge.KnowledgeAvailable(knowledge.KnowledgeImpactPath)
 
 	// Experimento A/B (PRD 2 v2.1, L8): os registros são gravados fora do repositório ao fim da execução.
 	if expCfg.Enabled {
-		head, _ := gitHeadCommit()
-		dirty, dirtyErr := gitWorkspaceDirty(docsDir)
-		expRun := experimentRun{
+		head, _ := knowledge.GitHeadCommit()
+		dirty, dirtyErr := knowledge.GitWorkspaceDirty(docsDir)
+		expRun := knowledge.ExperimentRun{
 			RunID: runID, Demand: demandFile, Head: head, PlanEffort: string(planEffortLevel),
 			GraphEnabled: graphCfg.Enabled, GraphBin: graphCfg.Bin, GraphVersion: impactOut.Report.GraphVersion,
 			KnowledgeEnabled: knowledgeCfg.Enabled, KnowledgeBin: knowledgeCfg.Bin,
@@ -646,37 +647,37 @@ func main() {
 		}
 		telemetry.ExperimentHook = func(status string, tokens core.TokenStats, plan planning.Telemetry) {
 			telemetry.ExperimentHook = nil // finaliza uma vez só
-			res := experimentResult{
+			res := knowledge.ExperimentResult{
 				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
 				GraphDuration: impactOut.Duration, KnowledgeDuration: knowledgeOut.Duration, Forbidden: forbiddenPaths, FinishedAt: time.Now(),
 			}
-			res.Changed, _ = gitChangedFiles()
+			res.Changed, _ = knowledge.GitChangedFiles()
 			res.Diff, _ = projectsetup.ExecCapture("git", []string{"diff", "HEAD"})
 			if planContent, rErr := core.ReadFile(agentskills.PlanFilePath); rErr == nil {
 				res.Tasks = planning.ParseTasks(planContent)
 			}
-			if impactAvailable(impactReportPath) {
-				if impactContent, rErr := core.ReadFile(impactReportPath); rErr == nil {
+			if knowledge.ImpactAvailable(knowledge.ImpactReportPath) {
+				if impactContent, rErr := core.ReadFile(knowledge.ImpactReportPath); rErr == nil {
 					res.ImpactAvailable = true
-					res.ImpactFiles = parseImpactFiles(impactContent)
+					res.ImpactFiles = knowledge.ParseImpactFiles(impactContent)
 				}
 			}
-			if knowledgeAvailable(knowledgeImpactPath) {
-				if knowledgeContent, rErr := core.ReadFile(knowledgeImpactPath); rErr == nil {
+			if knowledge.KnowledgeAvailable(knowledge.KnowledgeImpactPath) {
+				if knowledgeContent, rErr := core.ReadFile(knowledge.KnowledgeImpactPath); rErr == nil {
 					res.KnowledgeAvailable = true
-					res.KnowledgeFiles = parseKnowledgeFiles(knowledgeContent)
+					res.KnowledgeFiles = knowledge.ParseKnowledgeFiles(knowledgeContent)
 				}
 			}
 			logPath := ""
 			if runlog.Current != nil {
 				logPath = runlog.Current.Path
 			}
-			if fErr := finalizeExperiment(expCfg, expRun, res, experimentArtifacts(logPath)); fErr != nil {
+			if fErr := knowledge.FinalizeExperiment(expCfg, expRun, res, knowledge.ExperimentArtifacts(logPath)); fErr != nil {
 				fmt.Printf("[AVISO] Falha ao gravar o registro do experimento A/B: %v\n", fErr)
 				runlog.LogEvent("AVISO: falha ao gravar o registro do experimento A/B: %v", fErr)
 				return
 			}
-			msg := fmt.Sprintf("[A/B] Registro salvo em %s", experimentRunDir(expCfg, runID))
+			msg := fmt.Sprintf("[A/B] Registro salvo em %s", knowledge.ExperimentRunDir(expCfg, runID))
 			fmt.Println(msg)
 			runlog.LogEvent("%s", msg)
 		}
@@ -716,7 +717,7 @@ func main() {
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planning.EffortBannerSuffix(planEffortLevel, planMaxFiles)))
-					prompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
+					prompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+knowledge.ImpactPlannerInstruction(impactReady)+knowledge.KnowledgePlannerInstruction(knowledgeReady)+knowledge.ForbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
 					progress.StageStart("S1", a)
 					res = projectsetup.RunAgentStep(planner, prompt, *jsonMetrics, authMode, omni)
@@ -739,10 +740,10 @@ func main() {
 				var res projectsetup.AgentResult
 				var acc core.TokenStats
 				action, err := reviewer.Review("E2", func(fb string) bool {
-					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
+					_ = os.Remove(core.SpecReviewPath) // um [r] não pode ler o parecer da execução anterior
 					runlog.PrintBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
-					prompt := manualreview.AppendFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
+					prompt := manualreview.AppendFeedback(buildCriticPrompt(critic.Skill, docsDir)+planning.CriticEffortInstruction(planEffortLevel, planMaxFiles)+knowledge.CriticImpactInstruction(impactReady)+knowledge.CriticKnowledgeInstruction(knowledgeReady)+knowledge.ForbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
 					progress.StageStart("S2", a)
 					res = projectsetup.RunAgentStep(critic, prompt, *jsonMetrics, authMode, omni)
@@ -759,17 +760,17 @@ func main() {
 				res.Stats = acc
 				specApproved := false
 				if action == manualreview.ActionSave {
-					review, _ := core.ReadFile(specReviewPath)
-					specApproved = strings.Contains(review, specApprovedMarker)
+					review, _ := core.ReadFile(core.SpecReviewPath)
+					specApproved = strings.Contains(review, core.SpecApprovedMarker)
 				}
 				handleManualAction("E2", action, err, 1, specApproved, specTokens)
 				return res
 			},
-			ClearReview: func() { _ = os.Remove(specReviewPath) }, // evita ler um parecer de rodada anterior
+			ClearReview: func() { _ = os.Remove(core.SpecReviewPath) }, // evita ler um parecer de rodada anterior
 			ReadReview: func() (string, error) {
-				c, err := core.ReadFile(specReviewPath)
+				c, err := core.ReadFile(core.SpecReviewPath)
 				if err == nil {
-					runlog.LogBlock(specReviewPath+" (tentativa "+strconv.Itoa(criticAttempt)+")", c)
+					runlog.LogBlock(core.SpecReviewPath+" (tentativa "+strconv.Itoa(criticAttempt)+")", c)
 				}
 				return c, err
 			},
@@ -792,7 +793,7 @@ func main() {
 			updateDemandStatus(demandFile, "SPEC_REVISION_REQUIRED", 0, totalTokens)
 			telemetry.RecordRunPlan(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts), planStats)
 			runlog.PrintBanner("BLOQUEIO NA ETAPA 2 (CHALLENGE)",
-				fmt.Sprintf("O CRITIC reprovou a especificação em %d tentativa(s). Consulte %s.", outcome.Attempts, specReviewPath))
+				fmt.Sprintf("O CRITIC reprovou a especificação em %d tentativa(s). Consulte %s.", outcome.Attempts, core.SpecReviewPath))
 			runlog.Finish(exitSpecRejected)
 		case specLoopApproved:
 			runlog.LogEvent("Especificação aprovada pelo CRITIC na tentativa %d", outcome.Attempts)
@@ -820,7 +821,7 @@ func main() {
 			var res projectsetup.AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
-				execPrompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(agentskills.BuildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
+				execPrompt := manualreview.AppendFeedback(projectsetup.WithDatabaseContext(agentskills.BuildMakerPrompt(makerSkills, docsDir, attempt)+planning.MakerScopeInstruction(planEffortLevel)+knowledge.ForbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
 				progress.StageStart("S3", attempt)
@@ -856,12 +857,12 @@ func main() {
 					fmt.Sprintf("Runner Determinístico (%s)", stack.Name))
 				checksPassed = projectsetup.RunDeterministicChecks(stack)
 				if len(forbiddenPaths) > 0 {
-					changed, gitErr := gitChangedFiles()
+					changed, gitErr := knowledge.GitChangedFiles()
 					if gitErr != nil {
 						msg := fmt.Sprintf("[AVISO] Não foi possível listar os arquivos alterados (%v); o AUDITOR e o GATEKEEPER seguem aplicando MC_FORBIDDEN_PATHS pelo contrato", gitErr)
 						fmt.Println(msg)
 						runlog.LogEvent("%s", msg)
-					} else if ok, fpErr := applyForbiddenPathsCheck(".makercycle/state/VERIFY_REPORT.md", forbiddenPaths, changed); fpErr != nil {
+					} else if ok, fpErr := knowledge.ApplyForbiddenPathsCheck(".makercycle/state/VERIFY_REPORT.md", forbiddenPaths, changed); fpErr != nil {
 						msg := fmt.Sprintf("[AVISO] Falha na checagem de MC_FORBIDDEN_PATHS: %v", fpErr)
 						fmt.Println(msg)
 						runlog.LogEvent("%s", msg)
@@ -886,7 +887,7 @@ func main() {
 				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
-				secPrompt := manualreview.AppendFeedback(agentskills.BuildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
+				secPrompt := manualreview.AppendFeedback(agentskills.BuildAuditorPrompt(auditor.Skill)+planning.AuditorScopeInstruction(planEffortLevel)+knowledge.ForbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
 				secReportPath := ".makercycle/state/SECURITY_REPORT.md"
 				var secModBefore time.Time
 				if fi, statErr := os.Stat(secReportPath); statErr == nil {
@@ -941,7 +942,7 @@ func main() {
 			if agentskills.IsHumanizerRequired() {
 				runlog.LogEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
-			arbPrompt := projectsetup.WithDatabaseContext(agentskills.BuildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+agentskills.HumanizerGateInstruction(agentskills.IsHumanizerRequired(), agentskills.HumanizerSkillAvailable(agentskills.HumanizerSkillPath)), database)
+			arbPrompt := projectsetup.WithDatabaseContext(agentskills.BuildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+planning.GatekeeperScopeInstruction(planEffortLevel)+knowledge.ForbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+agentskills.HumanizerGateInstruction(agentskills.IsHumanizerRequired(), agentskills.HumanizerSkillAvailable(agentskills.HumanizerSkillPath)), database)
 
 			aStart := time.Now()
 			progress.StageStart("S5", attempt)
