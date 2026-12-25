@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 const (
@@ -299,8 +300,8 @@ func (s *worktreeSession) Enter(demandFile string, refs []string) ([]string, err
 	}
 	out, err := s.prepare(refs, fresh)
 	if err == nil {
-		if runLog != nil && !filepath.IsAbs(runLog.Path) {
-			runLog.Path = filepath.ToSlash(filepath.Join(s.MainDir, runLog.Path))
+		if runlog.Current != nil && !filepath.IsAbs(runlog.Current.Path) {
+			runlog.Current.Path = filepath.ToSlash(filepath.Join(s.MainDir, runlog.Current.Path))
 		}
 		err = s.chdir(s.WorkDir)
 	}
@@ -333,7 +334,7 @@ func (s *worktreeSession) SetOutcome(o worktreeOutcome) {
 func (s *worktreeSession) say(out io.Writer, tag, format string, args ...any) {
 	msg := tag + " " + fmt.Sprintf(format, args...)
 	fmt.Fprintln(out, msg)
-	logEvent("%s", msg)
+	runlog.LogEvent("%s", msg)
 }
 
 // preserve copia o estado e a demanda do worktree para a main. O INDEX.md não é copiado, porque

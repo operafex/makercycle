@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 type initOptions struct {
@@ -75,7 +76,7 @@ func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, d
 	if err != nil {
 		return stats, fmt.Errorf("Falha na Etapa 0 (SCOUT): %w", err)
 	}
-	reportTokens(scout, stats)
+	runlog.ReportTokens(scout, stats)
 	newStageTracker(os.Stdout).Finish("S0", time.Since(start), stats)
 
 	contextPath := filepath.Join(docsDir, "PROJECT_CONTEXT.md")
@@ -84,7 +85,7 @@ func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, d
 	}
 	if err := core.EnsureDocsStructureSection(contextPath, docsDir); err != nil {
 		fmt.Printf("[AVISO] Não foi possível documentar a estrutura de pastas em %s: %v\n", contextPath, err)
-		logEvent("AVISO: falha ao documentar estrutura em %s: %v", contextPath, err)
+		runlog.LogEvent("AVISO: falha ao documentar estrutura em %s: %v", contextPath, err)
 	}
 	return stats, nil
 }
@@ -112,10 +113,10 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 		}
 		args := skillInstallArgs(skill)
 		fmt.Printf("  -> npx %s\n", strings.Join(args, " "))
-		logEvent("Executando: npx %s", strings.Join(args, " "))
+		runlog.LogEvent("Executando: npx %s", strings.Join(args, " "))
 		core.WithSpinner("npx "+strings.Join(args, " "), func() { out, err = execCapture("npx", args) })
 		fmt.Print(out)
-		logBlock("npx "+strings.Join(args, " "), out)
+		runlog.LogBlock("npx "+strings.Join(args, " "), out)
 		return out, err
 	}
 	for _, r := range ensureSkills(skills, roots, lock, force, install) {
@@ -128,7 +129,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 			fmt.Printf("  [FALHA]  %s: %v\n", r.Skill, r.Err)
 			code = 1
 		}
-		logEvent("Skill %s: %s (erro: %v)", r.Skill, r.Action, r.Err)
+		runlog.LogEvent("Skill %s: %s (erro: %v)", r.Skill, r.Action, r.Err)
 	}
 	return code
 }
@@ -136,7 +137,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 // runInit inicializa o projeto: templates embutidos, models.env (herda da home), .gitignore,
 // stack, skills e SCAN (SCOUT, quando há código).
 func runInit(opts initOptions) {
-	printBanner("MAKERCYCLE -init", "Templates, models.env, .gitignore, stack, skills e SCAN")
+	runlog.PrintBanner("MAKERCYCLE -init", "Templates, models.env, .gitignore, stack, skills e SCAN")
 	code := 0
 
 	home, _ := os.UserHomeDir()
@@ -154,31 +155,31 @@ func runInit(opts initOptions) {
 	results, err := provisionInitAssets(initPaths{Root: ".", DocsDir: opts.DocsDir, GlobalModelsEnv: gp, GlobalSecretsEnv: sp},
 		embeddedAgentsFS, embeddedModelsEnv, opts.Force)
 	if err != nil {
-		fatal("Erro ao provisionar o projeto: %v", err)
+		runlog.Fatal("Erro ao provisionar o projeto: %v", err)
 	}
 
-	startRunLog(opts.DocsDir, "init")
-	logBlock("CABEÇALHO DA EXECUÇÃO (-init)", fmt.Sprintf("Data/Hora: %s\nDocs: %s/\nForce: %v\nForce skills: %v\n",
+	runlog.StartRunLog(opts.DocsDir, "init")
+	runlog.LogBlock("CABEÇALHO DA EXECUÇÃO (-init)", fmt.Sprintf("Data/Hora: %s\nDocs: %s/\nForce: %v\nForce skills: %v\n",
 		time.Now().Format(time.RFC3339), opts.DocsDir, opts.Force, opts.ForceSkills))
 	for _, r := range results {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
-		logEvent("[OK] %s (%s)", r.Path, r.Action)
+		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
 	}
 	skillResults, skillErr := provisionAssistantSkill(".", embeddedAssistantSkill, opts.InitSkills)
 	for _, r := range skillResults {
 		fmt.Printf("  [OK] %s (%s)\n", r.Path, r.Action)
-		logEvent("[OK] %s (%s)", r.Path, r.Action)
+		runlog.LogEvent("[OK] %s (%s)", r.Path, r.Action)
 	}
 	switch {
 	case skillErr != nil:
 		fmt.Printf("  [FALHA] SKILL.md do makercycle: %v\n", skillErr)
-		logEvent("FALHA SKILL.md do makercycle: %v", skillErr)
+		runlog.LogEvent("FALHA SKILL.md do makercycle: %v", skillErr)
 		code = 1
 	case len(skillResults) == 0:
 		// Forma curta equivalente: `npx skills add operafex/makercycle`. A dica usa -y para não pedir confirmação.
 		msg := "[INFO] Nenhuma pasta .claude/, .gemini/ ou .agents/ encontrada — skill do makercycle não provisionada. Use makercycle -init -init-skills ou npx -y skills add operafex/makercycle."
 		fmt.Println(msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 	}
 	if b, readErr := os.ReadFile(modelsEnvPath); readErr == nil {
 		if msg := modelsEnvKeyWarning(apiKeysInModelsEnv(string(b))); msg != "" {
@@ -201,13 +202,13 @@ func runInit(opts initOptions) {
 	for _, b := range core.CheckBinaries(initRequiredBinaries(agents, skills), exec.LookPath) {
 		if b.Found {
 			fmt.Printf("  [OK]     %s (%s)\n", b.Name, b.Path)
-			logEvent("[OK] binário %s (%s)", b.Name, b.Path)
+			runlog.LogEvent("[OK] binário %s (%s)", b.Name, b.Path)
 			if b.Name == "npx" {
 				npxOK = true
 			}
 		} else {
 			fmt.Printf("  [AUSENTE] %s\n", b.Name)
-			logEvent("[AUSENTE] binário %s", b.Name)
+			runlog.LogEvent("[AUSENTE] binário %s", b.Name)
 			code = 1
 		}
 	}
@@ -215,10 +216,10 @@ func runInit(opts initOptions) {
 	if len(skills) == 0 {
 		msg := "[INFO] Nenhuma skill declarada (MC_*_SKILL) em models.env — instalação de skills ignorada."
 		fmt.Println("\n" + msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 	} else {
 		fmt.Printf("\nSkills configuradas (%d): %s\n", len(skills), strings.Join(skills, ", "))
-		logEvent("Skills configuradas: %s", strings.Join(skills, ", "))
+		runlog.LogEvent("Skills configuradas: %s", strings.Join(skills, ", "))
 		if installInitSkills(skills, npxOK, opts.ForceSkills) != 0 {
 			code = 1
 		}
@@ -228,35 +229,35 @@ func runInit(opts initOptions) {
 	detected, ok, stackErr := confirmSetupStack(opts.Reader, os.Stdout, projectEnvPath, ".", opts.DocsDir, "")
 	if stackErr != nil {
 		fmt.Printf("[FALHA] Stack: %v\n", stackErr)
-		logEvent("FALHA stack: %v", stackErr)
+		runlog.LogEvent("FALHA stack: %v", stackErr)
 		code = 1
 	} else if ok {
 		stackName = detected.Name
-		logEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
+		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
 	}
 
 	if !hasCodeFiles(".") {
 		msg := "[INFO] Nenhum arquivo de código encontrado — SCAN (SCOUT) não executado."
 		fmt.Println("\n" + msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 	} else if authErr := initAuthError(); authErr != nil {
 		fmt.Printf("\n[AVISO] SCAN (SCOUT) não executado: %v. Configure as chaves e rode -setup.\n", authErr)
-		logEvent("AVISO: SCAN não executado: %v", authErr)
+		runlog.LogEvent("AVISO: SCAN não executado: %v", authErr)
 		code = 1
 	} else {
 		scout := agents[0]
-		printBanner("ETAPA 0: SCAN — SCOUT", fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
+		runlog.PrintBanner("ETAPA 0: SCAN — SCOUT", fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
 		if _, err := runScoutAgent(scout, opts.DocsDir, "", stackName, opts.JSONMetrics); err != nil {
 			fmt.Printf("[FALHA] %v\n", err)
-			logEvent("FALHA SCAN: %v", err)
+			runlog.LogEvent("FALHA SCAN: %v", err)
 			code = 1
 		}
 	}
 
 	if code == 0 {
-		printBanner("-init CONCLUÍDO", "Projeto pronto. Use makercycle -task \"...\" para iniciar uma demanda.")
+		runlog.PrintBanner("-init CONCLUÍDO", "Projeto pronto. Use makercycle -task \"...\" para iniciar uma demanda.")
 	} else {
-		printBanner("-init CONCLUÍDO COM PENDÊNCIAS", "Há binários ausentes, skills com falha ou SCAN pendente. Corrija e rode makercycle -init novamente.")
+		runlog.PrintBanner("-init CONCLUÍDO COM PENDÊNCIAS", "Há binários ausentes, skills com falha ou SCAN pendente. Corrija e rode makercycle -init novamente.")
 	}
-	finish(code)
+	runlog.Finish(code)
 }

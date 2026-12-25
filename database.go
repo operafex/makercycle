@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // defaultPromptTimeout é o tempo máximo de espera por uma resposta interativa (var para testes rápidos).
@@ -151,7 +153,7 @@ func chooseDatabase(reader *bufio.Reader, out io.Writer, envPath, stackName, con
 	if db == "" {
 		db = autoSelectDatabase(stackName, context)
 		fmt.Fprintf(out, "\n[AVISO] %s: banco de dados decidido automaticamente pelo contexto: %s\n", reason, db)
-		logEvent("AVISO: %s: banco de dados decidido automaticamente pelo contexto: %s", reason, db)
+		runlog.LogEvent("AVISO: %s: banco de dados decidido automaticamente pelo contexto: %s", reason, db)
 	}
 
 	if err := writeProjectEnv(envPath, map[string]string{"MC_DATABASE": db}); err != nil {

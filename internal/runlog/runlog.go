@@ -1,4 +1,4 @@
-package main
+package runlog
 
 import (
 	"fmt"
@@ -13,43 +13,43 @@ import (
 	"github.com/operafex/makercycle/internal/core"
 )
 
-func printBanner(title, subtitle string) {
+func PrintBanner(title, subtitle string) {
 	fmt.Printf("\n==============================================================================\n")
 	fmt.Printf(" %s\n %s\n", title, subtitle)
 	fmt.Printf("==============================================================================\n")
-	logEvent("BANNER: %s | %s", title, strings.ReplaceAll(subtitle, "\n", " / "))
+	LogEvent("BANNER: %s | %s", title, strings.ReplaceAll(subtitle, "\n", " / "))
 }
 
-func fatal(format string, args ...any) {
+func Fatal(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintf(os.Stderr, "\n[ERRO FATAL] %s\n", msg)
-	logEvent("ERRO FATAL: %s", msg)
-	finish(1)
+	LogEvent("ERRO FATAL: %s", msg)
+	Finish(1)
 }
 
 var (
 	finishMu    sync.Mutex
-	interrupted atomic.Bool // SIGINT/SIGTERM numa execução isolada
+	Interrupted atomic.Bool // SIGINT/SIGTERM numa execução isolada
 )
 
 // holdIfInterrupted segura o fluxo principal enquanto o tratamento do sinal encerra o processo, para
 // que nenhum agente ou comando seja lançado na main depois que o worktree for fechado.
-func holdIfInterrupted() {
-	if interrupted.Load() {
+func HoldIfInterrupted() {
+	if Interrupted.Load() {
 		select {}
 	}
 }
 
 // exitHooks são chamados por finish, na ordem de registro, antes de fechar o log e encerrar o processo.
-var exitHooks []func(code int)
+var ExitHooks []func(code int)
 
 // onExit registra um gancho de encerramento (por exemplo, fechar o PROGRESS.json ou o worktree). Quem cria o
 // recurso registra o gancho, e finish não precisa conhecer cada um deles.
-func onExit(fn func(code int)) { exitHooks = append(exitHooks, fn) }
+func OnExit(fn func(code int)) { ExitHooks = append(ExitHooks, fn) }
 
 // runExitHooks executa os ganchos de encerramento na ordem de registro.
-func runExitHooks(code int) {
-	for _, fn := range exitHooks {
+func RunExitHooks(code int) {
+	for _, fn := range ExitHooks {
 		fn(code)
 	}
 }
@@ -57,34 +57,34 @@ func runExitHooks(code int) {
 // finish registra o código de saída, informa o caminho do log e encerra o processo.
 //
 // Antes de sair, roda os ganchos registrados com onExit (PROGRESS.json e worktree, na ordem em que o main os criou).
-func finish(code int) {
+func Finish(code int) {
 	finishMu.Lock() // nunca destravado: o sinal e o fluxo principal podem chegar juntos, e o processo termina aqui
-	runExitHooks(code)
-	if runLog != nil {
-		logEvent("Código de saída final: %d", code)
-		fmt.Printf("\n[LOG] Registro completo salvo em: %s\n", runLog.Path)
-		runLog.Close()
-		runLog = nil
+	RunExitHooks(code)
+	if Current != nil {
+		LogEvent("Código de saída final: %d", code)
+		fmt.Printf("\n[LOG] Registro completo salvo em: %s\n", Current.Path)
+		Current.Close()
+		Current = nil
 	}
 	os.Exit(code)
 }
 
-func reportTokens(a core.AgentBinding, s core.TokenStats) {
+func ReportTokens(a core.AgentBinding, s core.TokenStats) {
 	fmt.Printf("[TOKENS %s - %s] %s\n", a.Label, a.Alias, s.Format())
-	logEvent("TOKENS %s - %s: %s", a.Label, a.Alias, s.Format())
+	LogEvent("TOKENS %s - %s: %s", a.Label, a.Alias, s.Format())
 }
 
-type RunLog struct {
+type Log struct {
 	mu   sync.Mutex
 	f    *os.File
 	Path string // caminho de exibição (barras normais)
 	Name string // nome do arquivo
 }
 
-var runLog *RunLog
+var Current *Log
 
 // initRunLog cria <docs>/logs/ e o arquivo AAAA-MM-DD_HHMMSS-<suffix>.log desta execução.
-func initRunLog(docsDir, suffix string) (*RunLog, error) {
+func InitRunLog(docsDir, suffix string) (*Log, error) {
 	logsDir := filepath.Join(docsDir, "logs")
 	if err := os.MkdirAll(logsDir, 0755); err != nil {
 		return nil, err
@@ -95,23 +95,23 @@ func initRunLog(docsDir, suffix string) (*RunLog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &RunLog{f: f, Path: filepath.ToSlash(path), Name: name}, nil
+	return &Log{f: f, Path: filepath.ToSlash(path), Name: name}, nil
 }
 
-func startRunLog(docsDir, suffix string) {
-	l, err := initRunLog(docsDir, suffix)
+func StartRunLog(docsDir, suffix string) {
+	l, err := InitRunLog(docsDir, suffix)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[AVISO] Não foi possível criar o log de execução: %v\n", err)
 		return
 	}
-	runLog = l
+	Current = l
 	fmt.Printf("[LOG] Registro completo salvo em: %s\n", l.Path)
 }
 
 // ansiRe casa sequências de escape ANSI (cores, cursor, limpeza de linha) emitidas por subprocessos como o npx.
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
 
-func (l *RunLog) write(s string) {
+func (l *Log) write(s string) {
 	if l == nil {
 		return
 	}
@@ -121,7 +121,7 @@ func (l *RunLog) write(s string) {
 	_, _ = l.f.WriteString(s)
 }
 
-func (l *RunLog) Close() {
+func (l *Log) Close() {
 	if l == nil {
 		return
 	}
@@ -134,23 +134,23 @@ func (l *RunLog) Close() {
 func stamp() string { return time.Now().Format("15:04:05") }
 
 // logEvent grava uma linha com timestamp [HH:MM:SS] (no-op se não houver log ativo).
-func logEvent(format string, args ...any) {
-	runLog.write(fmt.Sprintf("[%s] %s\n", stamp(), fmt.Sprintf(format, args...)))
+func LogEvent(format string, args ...any) {
+	Current.write(fmt.Sprintf("[%s] %s\n", stamp(), fmt.Sprintf(format, args...)))
 }
 
 // logBlock grava um bloco delimitado com o conteúdo integral (sem cortes).
-func logBlock(title, content string) {
+func LogBlock(title, content string) {
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	runLog.write(fmt.Sprintf("[%s] ----- INÍCIO: %s -----\n%s[%s] ----- FIM: %s -----\n", stamp(), title, content, stamp(), title))
+	Current.write(fmt.Sprintf("[%s] ----- INÍCIO: %s -----\n%s[%s] ----- FIM: %s -----\n", stamp(), title, content, stamp(), title))
 }
 
 func describeBinding(a core.AgentBinding) string {
 	return fmt.Sprintf("%s (%s) bin=%q modelo=%q skill=%q args=%q", a.Label, a.Alias, a.Bin, a.Model, a.Skill, a.Args)
 }
 
-func buildRunHeader(stack core.StackConfig, agents []core.AgentBinding, task, demandFile string, startStage, maxAttempts int, docsDir string) string {
+func BuildRunHeader(stack core.StackConfig, agents []core.AgentBinding, task, demandFile string, startStage, maxAttempts int, docsDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Data/Hora: %s\n", time.Now().Format(time.RFC3339))
 	fmt.Fprintf(&b, "Stack: %s\n", stack.Name)

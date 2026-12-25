@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // activeWorktree é o worktree da execução em curso (nil = sem isolamento).
@@ -136,37 +137,37 @@ func main() {
 	flag.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
 
 	if *initSkillsFlag && !*initMode {
-		fatal("a flag -init-skills só pode ser usada junto com -init")
+		runlog.Fatal("a flag -init-skills só pode ser usada junto com -init")
 	}
 
 	if *saveGlobal {
 		home, homeErr := os.UserHomeDir()
 		if homeErr != nil {
-			fatal("Erro no -save-global: %v", homeErr)
+			runlog.Fatal("Erro no -save-global: %v", homeErr)
 		}
 		gp, gpErr := globalModelsEnvPath(home)
 		if gpErr == nil {
 			gpErr = saveGlobalModelsEnv(modelsEnvPath, gp)
 		}
 		if gpErr != nil {
-			fatal("Erro no -save-global: %v", gpErr)
+			runlog.Fatal("Erro no -save-global: %v", gpErr)
 		}
 		fmt.Printf("[OK] %s salvo em %s (herança global para novos projetos).\n", modelsEnvPath, gp)
 		if !*initMode {
-			finish(0)
+			runlog.Finish(0)
 			return
 		}
 	}
 
 	if err := validateRunFlags(*taskFlag, *demandFlag, *resumeFlag, setFlags["stage"]); err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	if err := validateRefineFlags(*refineFlag, *demandFlag, *resumeFlag, *stageFlag, setFlags["stage"]); err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 
 	if err := core.EnsureMakerCycleDirs(); err != nil {
-		fatal("Erro ao criar estrutura .makercycle/: %v", err)
+		runlog.Fatal("Erro ao criar estrutura .makercycle/: %v", err)
 	}
 
 	scout := core.AgentBinding{Label: "ETAPA 0", Stage: "SCAN", Alias: "SCOUT", Bin: *onbBin, Model: *onbModel, Args: *onbArgs}
@@ -201,14 +202,14 @@ func main() {
 
 	authMode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	projectKeys, keysErr := readProjectAPIKeys(projectEnvPath)
 	if keysErr != nil {
 		fmt.Printf("[AVISO] %v\n", keysErr)
 	}
 	if err := validateAuthConfig(authMode, projectAwareGetenv(projectKeys, os.Getenv)); err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	omni := loadOmniRouteConfig(os.Getenv)
 
@@ -221,7 +222,7 @@ func main() {
 			defaultPromptTimeout = manualDatabasePromptTimeout
 		}
 		runProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
-		finish(0)
+		runlog.Finish(0)
 		return
 	}
 
@@ -232,12 +233,12 @@ func main() {
 
 	wtCfg, err := resolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, *worktreeDirFlag, *resumeFlag, os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	var wt *worktreeSession // nil = sem isolamento
 	mainDir, err := os.Getwd()
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 
 	var (
@@ -251,26 +252,26 @@ func main() {
 	if *resumeFlag {
 		st, err := loadResumeState(resumeEnvPath)
 		if err != nil {
-			fatal("%v", err)
+			runlog.Fatal("%v", err)
 		}
 		startStage = st.Stage
 		firstAttempt = st.Attempt
 		if strings.TrimSpace(st.Demand) != "" {
 			df, err := resolveDemandFlag(st.Demand, docsDir)
 			if err != nil {
-				fatal("%v", err)
+				runlog.Fatal("%v", err)
 			}
 			demandFile = df
 		}
 		resStack, err := resumeStack(st.Stack, projectEnvPath, ".")
 		if err != nil {
-			fatal("%v", err)
+			runlog.Fatal("%v", err)
 		}
 		stack = resStack
 		manual = resolveManualMode(st.Manual, *manualFlag, setFlags["manual"])
 		if st.Worktree != "" {
 			if wt, err = attachWorktree(wtCfg, mainDir, docsDir, st); err != nil {
-				fatal("%v", err)
+				runlog.Fatal("%v", err)
 			}
 		} else if wtCfg.Enabled {
 			fmt.Println("[AVISO] A execução pausada não usava worktree; a retomada segue sem isolamento.")
@@ -279,20 +280,20 @@ func main() {
 		var stageErr error
 		startStage, stageErr = core.ResolveStage(*stageFlag)
 		if stageErr != nil {
-			fatal("%v", stageErr)
+			runlog.Fatal("%v", stageErr)
 		}
 
 		if *demandFlag != "" {
 			df, err := resolveDemandFlag(*demandFlag, docsDir)
 			if err != nil {
-				fatal("%v", err)
+				runlog.Fatal("%v", err)
 			}
 			demandFile = df
 		}
 
 		s, err := resolveRunStack(reader, os.Stdout, projectEnvPath, *selectStackFlag)
 		if err != nil {
-			fatal("%v", err)
+			runlog.Fatal("%v", err)
 		}
 		stack = s
 
@@ -300,7 +301,7 @@ func main() {
 			// Valida antes de registrar a demanda; o worktree só é criado antes da Etapa 1.
 			home, _ := os.UserHomeDir()
 			if wt, err = planWorktree(wtCfg, mainDir, home, docsDir, runID); err != nil {
-				fatal("%v", err)
+				runlog.Fatal("%v", err)
 			}
 			if dirty, dirtyErr := gitWorkspaceDirty(docsDir); dirtyErr == nil && dirty {
 				fmt.Println("[AVISO] Há alterações não commitadas: elas ficam fora do worktree, que é criado a partir do HEAD.")
@@ -328,7 +329,7 @@ func main() {
 			task = strings.TrimSpace(input)
 		}
 		refiner := resolveRefineBinding(planner, os.Getenv)
-		printBanner("REFINAMENTO — -refine", fmt.Sprintf("Modelo: %s (%s) | até %d perguntas", refiner.Model, refiner.Bin, refineMaxQuestions))
+		runlog.PrintBanner("REFINAMENTO — -refine", fmt.Sprintf("Modelo: %s (%s) | até %d perguntas", refiner.Model, refiner.Bin, refineMaxQuestions))
 		res, rerr := runRefine(task, docsDir, refineDeps{
 			Run: func(p string) (string, core.TokenStats, error) {
 				start := time.Now()
@@ -343,17 +344,17 @@ func main() {
 			ContextPath: filepath.Join(docsDir, "PROJECT_CONTEXT.md"),
 		})
 		if rerr != nil {
-			fatal("%v", rerr)
+			runlog.Fatal("%v", rerr)
 		}
 		if !res.Start {
-			finish(0)
+			runlog.Finish(0)
 		}
 		refFlags = append(refFlags, res.RefName)
 	}
 
 	refs, refErr := resolveReferences(refFlags, docsDir)
 	if refErr != nil {
-		fatal("%v", refErr)
+		runlog.Fatal("%v", refErr)
 	}
 	if len(refs) > 0 && startStage > 1 {
 		fmt.Println("[AVISO] -ref só é usado pelo PLANNER (Etapa 1); ignorado ao iniciar a partir da Etapa", startStage)
@@ -365,7 +366,7 @@ func main() {
 		input, _ := reader.ReadString('\n')
 		task = strings.TrimSpace(input)
 		if task == "" {
-			fatal("A descrição da demanda não pode estar vazia na Etapa 1.")
+			runlog.Fatal("A descrição da demanda não pode estar vazia na Etapa 1.")
 		}
 	}
 
@@ -377,10 +378,10 @@ func main() {
 	if task != "" {
 		logSuffix = core.Slugify(task)
 	}
-	startRunLog(docsDir, logSuffix)
+	runlog.StartRunLog(docsDir, logSuffix)
 	logName := ""
-	if runLog != nil {
-		logName = runLog.Name
+	if runlog.Current != nil {
+		logName = runlog.Current.Name
 	}
 
 	if demandFile == "" && task != "" {
@@ -388,32 +389,32 @@ func main() {
 		fmt.Printf("\n[DOCS] Demanda registrada em: %s\n", demandFile)
 	}
 
-	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(stack, []core.AgentBinding{planner, critic, maker, auditor, gatekeeper},
+	runlog.LogBlock("CABEÇALHO DA EXECUÇÃO", runlog.BuildRunHeader(stack, []core.AgentBinding{planner, critic, maker, auditor, gatekeeper},
 		task, demandFile, startStage, *maxAttempts, docsDir))
 	if len(refs) > 0 {
 		fmt.Printf("[DOCS] Referências anexadas à demanda: %s\n", strings.Join(refs, ", "))
-		logEvent("Referências anexadas à demanda: %s", strings.Join(refs, ", "))
+		runlog.LogEvent("Referências anexadas à demanda: %s", strings.Join(refs, ", "))
 	}
 
 	var totalTokens core.TokenStats
 	notifyEnabled, err := resolveNotifyEnabled(os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	progressLog := ""
-	if runLog != nil {
-		progressLog = runLog.Path
+	if runlog.Current != nil {
+		progressLog = runlog.Current.Path
 	}
 	progress := newProgressReporter(progressConfig{Path: wt.MainPath(progressPath), Lines: progressLinesWriter(core.IsTerminal(os.Stdout), os.Stderr),
 		Notify: newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached), Now: time.Now,
 		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
-	onExit(func(code int) { progress.Finish(progressExitOutcome(code)) })
+	runlog.OnExit(func(code int) { progress.Finish(progressExitOutcome(code)) })
 	tracker := newStageTrackerWithProgress(os.Stdout, progress)
 
 	if startStage <= 1 && shouldPromptDatabaseOnTask(currentDatabase(projectEnvPath, os.Getenv), task) {
 		if _, dbErr := chooseDatabase(reader, os.Stdout, projectEnvPath, stack.Name, task, defaultPromptTimeout); dbErr != nil {
 			fmt.Printf("[AVISO] Não foi possível salvar MC_DATABASE: %v\n", dbErr)
-			logEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
+			runlog.LogEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
 		}
 	}
 	database := currentDatabase(projectEnvPath, os.Getenv)
@@ -421,45 +422,45 @@ func main() {
 	// Perfil de esforço do planejamento (PRD 1 v2.2): valida na fronteira, antes da Etapa 1.
 	planEffortLevel, err := resolvePlanEffort(os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	planMaxFiles, err := resolvePlanMaxFiles(os.Getenv, planEffortLevel)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	effortPrompt, err := plannerEffortInstruction(embeddedProfilesFS, planEffortLevel, planMaxFiles)
 	if err != nil {
-		fatal("Perfil de esforço %q: %v", planEffortLevel, err)
+		runlog.Fatal("Perfil de esforço %q: %v", planEffortLevel, err)
 	}
 	planStats := planTelemetry{Effort: planEffortLevel}
 	if planEffortLevel != planEffortLow {
-		logEvent("Perfil de esforço do PLANNER: %s", planEffortLevel)
+		runlog.LogEvent("Perfil de esforço do PLANNER: %s", planEffortLevel)
 	}
 
 	// Grafo de impacto, zonas proibidas e experimento A/B (PRD 2 v2.1): valida na fronteira.
 	graphEnabled, err := resolveGraphEnabled(setFlags["graph"], *graphFlag, os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	graphCfg := resolveGraphConfig(os.Getenv, graphEnabled)
 	knowledgeEnabled, err := resolveKnowledgeEnabled(setFlags["knowledge-graph"], *knowledgeGraphFlag, os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	knowledgeCfg := resolveKnowledgeConfig(os.Getenv, knowledgeEnabled)
 	forbiddenPaths, err := resolveForbiddenPaths(os.Getenv)
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 	if len(forbiddenPaths) > 0 {
-		logEvent("Caminhos proibidos (MC_FORBIDDEN_PATHS): %s", strings.Join(forbiddenPaths, ", "))
+		runlog.LogEvent("Caminhos proibidos (MC_FORBIDDEN_PATHS): %s", strings.Join(forbiddenPaths, ", "))
 	}
 	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
 	runStart := time.Now()
 	expCfg, err := resolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
 	if err != nil {
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 
 	preflightSkills(stageSkills(startStage, planner, critic, auditor))
@@ -467,9 +468,9 @@ func main() {
 	modeNote := ""
 	if manual {
 		modeNote = " | Modo: manual"
-		logEvent("Modo -manual ativo: pausa ao fim de cada etapa")
+		runlog.LogEvent("Modo -manual ativo: pausa ao fim de cada etapa")
 	}
-	printBanner("MAKERCYCLE INICIADO",
+	runlog.PrintBanner("MAKERCYCLE INICIADO",
 		fmt.Sprintf("Stack: %s | Docs: /%s | Max Tentativas: %d%s\nBindings: %s", stack.Name, docsDir, *maxAttempts, modeNote, modelsSummary))
 
 	handleQuotaPause := func(stage int, stageLabel string, res AgentResult, attempt int) {
@@ -483,49 +484,49 @@ func main() {
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(worktreePaused)
 		if err := writeResumeState(activeWorktree.MainPath(resumeEnvPath), st); err != nil {
-			fatal("Erro ao salvar estado de retomada: %v", err)
+			runlog.Fatal("Erro ao salvar estado de retomada: %v", err)
 		}
 		report := quotaInterruptionReport(st, stageLabel, formatResetETA(time.Now(), res.ResetIn, res.HasReset))
 		fmt.Print(report)
-		logBlock("INTERRUPÇÃO POR COTA/TOKENS", report)
+		runlog.LogBlock("INTERRUPÇÃO POR COTA/TOKENS", report)
 		if demandFile != "" {
 			updateDemandStatus(demandFile, "QUOTA_PAUSED", attempt, totalTokens)
 		}
 		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "QUOTA_PAUSED", "Limite de cota/tokens atingido", planStats)
-		finish(exitQuota)
+		runlog.Finish(exitQuota)
 	}
 
 	// Encerramentos do modo -manual: [s] salva checkpoint (sai com 0) e [q] aborta (sai com 6).
 	handleManualSave := func(stageCode string, attempt int, specApproved bool) {
 		next, err := manualResumeStage(stageCode, specApproved)
 		if err != nil {
-			fatal("%v", err)
+			runlog.Fatal("%v", err)
 		}
 		st := ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true}
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(worktreePaused)
 		resumePath := activeWorktree.MainPath(resumeEnvPath)
 		if err := writeResumeState(resumePath, st); err != nil {
-			fatal("Erro ao salvar estado de retomada: %v", err)
+			runlog.Fatal("Erro ao salvar estado de retomada: %v", err)
 		}
 		msg := fmt.Sprintf("[MANUAL] Checkpoint salvo em %s (retomada na Etapa %d). Continue com: makercycle -resume", resumePath, next)
 		fmt.Println(msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualSaveStatus, "Checkpoint salvo no modo -manual após "+stageCode, planStats)
 		progress.Finish(progressPaused, "CHECKPOINT")
-		finish(0)
+		runlog.Finish(0)
 	}
 	handleManualAbort := func(stageCode string, attempt int) {
 		updateDemandStatus(demandFile, manualAbortStatus, attempt, totalTokens)
 		recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, manualAbortStatus, "Execução abortada pelo usuário no modo -manual após "+stageCode, planStats)
-		printBanner("MAKERCYCLE ABORTADO — MODO MANUAL",
+		runlog.PrintBanner("MAKERCYCLE ABORTADO — MODO MANUAL",
 			fmt.Sprintf("Execução abortada pelo usuário após a etapa %s | Gasto Total: %s", stageCode, totalTokens.Format()))
-		finish(exitManualAbort)
+		runlog.Finish(exitManualAbort)
 	}
 	// pending = tokens ainda não somados a totalTokens (só não-zero nas E1/E2, cujo total é somado pelo runSpecLoop).
 	handleManualAction := func(stageCode, action string, err error, attempt int, specApproved bool, pending core.TokenStats) {
 		if err != nil {
-			fatal("%v", err)
+			runlog.Fatal("%v", err)
 		}
 		switch action {
 		case manualActionSave:
@@ -545,7 +546,7 @@ func main() {
 	if startStage <= 1 {
 		clearImpactState(impactReportPath, impactTargetsPath)
 		if graphCfg.Enabled {
-			printBanner("ETAPA 1 (PRÉ): MAPA DE IMPACTO — GRAFO",
+			runlog.PrintBanner("ETAPA 1 (PRÉ): MAPA DE IMPACTO — GRAFO",
 				fmt.Sprintf("Binário: %s | Consulta: %s", graphCfg.Bin, graphCfg.Args))
 			impactDeps := newImpactDeps(docsDir)
 			impactDeps.ExtractTargets = func(t string) ([]string, error) {
@@ -568,18 +569,18 @@ func main() {
 			var impactErr error
 			impactOut, impactErr = generateImpact(context.Background(), graphCfg, task, impactDeps)
 			if impactErr != nil {
-				fatal("%v", impactErr)
+				runlog.Fatal("%v", impactErr)
 			}
 			for _, w := range impactOut.Warnings {
 				fmt.Printf("[AVISO] %s\n", w)
-				logEvent("AVISO: %s", w)
+				runlog.LogEvent("AVISO: %s", w)
 			}
 			if impactOut.Status == impactGenerated {
 				if wErr := writeImpactReport(impactReportPath, impactOut.Report); wErr != nil {
 					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", impactReportPath, wErr)
-					logEvent("AVISO: falha ao gravar %s: %v", impactReportPath, wErr)
+					runlog.LogEvent("AVISO: falha ao gravar %s: %v", impactReportPath, wErr)
 				} else if content, rErr := core.ReadFile(impactReportPath); rErr == nil {
-					logBlock(impactReportPath, content)
+					runlog.LogBlock(impactReportPath, content)
 				}
 			}
 			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, core.TokenStats{}, impactOut.Duration.Seconds())
@@ -588,23 +589,23 @@ func main() {
 		// Grafo de conhecimento (PRD 3): independente do CodeGraph; qualquer falha vira [AVISO] e o ciclo segue.
 		clearKnowledgeState()
 		if knowledgeCfg.Enabled {
-			printBanner("ETAPA 1 (PRÉ): MAPA DE CONHECIMENTO — GRAFO DOCUMENTAL",
+			runlog.PrintBanner("ETAPA 1 (PRÉ): MAPA DE CONHECIMENTO — GRAFO DOCUMENTAL",
 				fmt.Sprintf("Binário: %s | Consulta: %s", knowledgeCfg.Bin, knowledgeCfg.Args))
 			logBase := ""
-			if runLog != nil {
-				logBase = filepath.Base(runLog.Path)
+			if runlog.Current != nil {
+				logBase = filepath.Base(runlog.Current.Path)
 			}
 			knowledgeOut = generateKnowledgeImpact(context.Background(), knowledgeCfg, task, impactOut.Report.Targets, docsDir, newKnowledgeDeps(docsDir, logBase))
 			for _, w := range knowledgeOut.Warnings {
 				fmt.Printf("[AVISO] %s\n", w)
-				logEvent("AVISO: %s", w)
+				runlog.LogEvent("AVISO: %s", w)
 			}
 			if knowledgeOut.Status == impactGenerated {
 				if wErr := writeKnowledgeReport(knowledgeImpactPath, knowledgeOut.Report, docsDir); wErr != nil {
 					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledgeImpactPath, wErr)
-					logEvent("AVISO: falha ao gravar %s: %v", knowledgeImpactPath, wErr)
+					runlog.LogEvent("AVISO: falha ao gravar %s: %v", knowledgeImpactPath, wErr)
 				} else if content, rErr := core.ReadFile(knowledgeImpactPath); rErr == nil {
-					logBlock(knowledgeImpactPath, content)
+					runlog.LogBlock(knowledgeImpactPath, content)
 				}
 			}
 			recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, core.TokenStats{}, knowledgeOut.Duration.Seconds())
@@ -662,38 +663,38 @@ func main() {
 				}
 			}
 			logPath := ""
-			if runLog != nil {
-				logPath = runLog.Path
+			if runlog.Current != nil {
+				logPath = runlog.Current.Path
 			}
 			if fErr := finalizeExperiment(expCfg, expRun, res, experimentArtifacts(logPath)); fErr != nil {
 				fmt.Printf("[AVISO] Falha ao gravar o registro do experimento A/B: %v\n", fErr)
-				logEvent("AVISO: falha ao gravar o registro do experimento A/B: %v", fErr)
+				runlog.LogEvent("AVISO: falha ao gravar o registro do experimento A/B: %v", fErr)
 				return
 			}
 			msg := fmt.Sprintf("[A/B] Registro salvo em %s", experimentRunDir(expCfg, runID))
 			fmt.Println(msg)
-			logEvent("%s", msg)
+			runlog.LogEvent("%s", msg)
 		}
 	}
 
 	// Os mapas e o experimento A/B já foram preparados na main: daqui em diante os agentes rodam no worktree.
 	refs, err = wt.Enter(demandFile, refs)
 	if err != nil {
-		fatal("Falha ao preparar o worktree: %v", err)
+		runlog.Fatal("Falha ao preparar o worktree: %v", err)
 	}
 	if wt != nil {
 		activeWorktree = wt
 		telemetryPath = wt.MainPath
-		onExit(func(int) { wt.Close(os.Stdout) })
+		runlog.OnExit(func(int) { wt.Close(os.Stdout) })
 		msg := fmt.Sprintf("[WORKTREE] Execução isolada em %s", wt.WorkDir)
 		fmt.Println(msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 		go func() {
 			<-signals
-			interrupted.Store(true)
-			finish(exitInterrupted)
+			runlog.Interrupted.Store(true)
+			runlog.Finish(exitInterrupted)
 		}()
 	}
 
@@ -708,7 +709,7 @@ func main() {
 				var res AgentResult
 				var acc core.TokenStats
 				action, err := reviewer.Review("E1", func(fb string) bool {
-					printBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
+					runlog.PrintBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
 					prompt := appendManualFeedback(withDatabaseContext(buildPlannerPrompt(planner.Skill, docsDir, stack.Name, task, demandFile, refs, a)+effortPrompt+impactPlannerInstruction(impactReady)+knowledgePlannerInstruction(knowledgeReady)+forbiddenPathsInstruction("PLANNER", forbiddenPaths), database), fb)
 					start := time.Now()
@@ -719,7 +720,7 @@ func main() {
 					specTokens.Add(res.Stats)
 					ok := !res.Quota && res.Err == nil
 					if ok {
-						reportTokens(planner, res.Stats)
+						runlog.ReportTokens(planner, res.Stats)
 						tracker.Finish("S1", time.Since(start), res.Stats)
 					}
 					return ok
@@ -734,7 +735,7 @@ func main() {
 				var acc core.TokenStats
 				action, err := reviewer.Review("E2", func(fb string) bool {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
-					printBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
+					runlog.PrintBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)", critic.Skill, critic.Model, critic.Bin))
 					prompt := appendManualFeedback(buildCriticPrompt(critic.Skill, docsDir)+criticEffortInstruction(planEffortLevel, planMaxFiles)+criticImpactInstruction(impactReady)+criticKnowledgeInstruction(knowledgeReady)+forbiddenPathsInstruction("CRITIC", forbiddenPaths), fb)
 					start := time.Now()
@@ -745,7 +746,7 @@ func main() {
 					specTokens.Add(res.Stats)
 					ok := !res.Quota && res.Err == nil
 					if ok {
-						reportTokens(critic, res.Stats)
+						runlog.ReportTokens(critic, res.Stats)
 						tracker.Finish("S2", time.Since(start), res.Stats)
 					}
 					return ok
@@ -763,7 +764,7 @@ func main() {
 			ReadReview: func() (string, error) {
 				c, err := core.ReadFile(specReviewPath)
 				if err == nil {
-					logBlock(specReviewPath+" (tentativa "+strconv.Itoa(criticAttempt)+")", c)
+					runlog.LogBlock(specReviewPath+" (tentativa "+strconv.Itoa(criticAttempt)+")", c)
 				}
 				return c, err
 			},
@@ -781,15 +782,15 @@ func main() {
 			}
 			handleQuotaPause(outcome.Stage, agent.Label+": "+agent.Stage, outcome.Result, 1)
 		case specLoopFailed:
-			fatal("Falha na Etapa %d: %v", outcome.Stage, outcome.Err)
+			runlog.Fatal("Falha na Etapa %d: %v", outcome.Stage, outcome.Err)
 		case specLoopRejected:
 			updateDemandStatus(demandFile, "SPEC_REVISION_REQUIRED", 0, totalTokens)
 			recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, 0, totalTokens, "SPEC_REVISION_REQUIRED", specAbortNote(outcome.Attempts), planStats)
-			printBanner("BLOQUEIO NA ETAPA 2 (CHALLENGE)",
+			runlog.PrintBanner("BLOQUEIO NA ETAPA 2 (CHALLENGE)",
 				fmt.Sprintf("O CRITIC reprovou a especificação em %d tentativa(s). Consulte %s.", outcome.Attempts, specReviewPath))
-			finish(exitSpecRejected)
+			runlog.Finish(exitSpecRejected)
 		case specLoopApproved:
-			logEvent("Especificação aprovada pelo CRITIC na tentativa %d", outcome.Attempts)
+			runlog.LogEvent("Especificação aprovada pelo CRITIC na tentativa %d", outcome.Attempts)
 			fmt.Println("\n[OK] Especificação aprovada (SPEC_STATUS: APPROVED). Entrando no ciclo Make -> Verify -> Gate...")
 		}
 	}
@@ -808,12 +809,12 @@ func main() {
 			makerBanner := fmt.Sprintf("Contexto Higienizado | Modelo: %s (%s)", maker.Model, maker.Bin)
 			if makerSkills != "" {
 				makerBanner = fmt.Sprintf("Skill: %s | %s", makerSkills, makerBanner)
-				logEvent("Skills da Etapa 3 (MAKER): %s", makerSkills)
+				runlog.LogEvent("Skills da Etapa 3 (MAKER): %s", makerSkills)
 			}
 
 			var res AgentResult
 			action, err := reviewer.Review("E3", func(fb string) bool {
-				printBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
+				runlog.PrintBanner(fmt.Sprintf("ETAPA 3: MAKE — MAKER (Tentativa %d/%d)", attempt, *maxAttempts), makerBanner)
 				execPrompt := appendManualFeedback(withDatabaseContext(buildMakerPrompt(makerSkills, docsDir, attempt)+makerScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("MAKER", forbiddenPaths), database), fb)
 
 				bStart := time.Now()
@@ -824,7 +825,7 @@ func main() {
 				if res.Quota || res.Err != nil {
 					return false
 				}
-				reportTokens(maker, res.Stats)
+				runlog.ReportTokens(maker, res.Stats)
 				tracker.Finish("S3", time.Since(bStart), res.Stats)
 				return true
 			})
@@ -832,7 +833,7 @@ func main() {
 				handleQuotaPause(3, maker.Label+": "+maker.Stage, res, attempt)
 			}
 			if res.Err != nil {
-				fatal("Falha na Etapa 3 (MAKER): %v (verifique MC_MAKER_MODEL/MC_MAKER_BIN em .makercycle/config/models.env)", res.Err)
+				runlog.Fatal("Falha na Etapa 3 (MAKER): %v (verifique MC_MAKER_MODEL/MC_MAKER_BIN em .makercycle/config/models.env)", res.Err)
 			}
 			handleManualAction("E3", action, err, attempt, false, core.TokenStats{})
 		}
@@ -846,7 +847,7 @@ func main() {
 			// ETAPA 4A — VERIFY: CHECK: Verificação Determinística
 			action, err := reviewer.Review("E4A", func(string) bool {
 				vStart := time.Now()
-				printBanner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK (Tentativa %d/%d)", attempt, *maxAttempts),
+				runlog.PrintBanner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Runner Determinístico (%s)", stack.Name))
 				checksPassed = runDeterministicChecks(stack)
 				if len(forbiddenPaths) > 0 {
@@ -854,16 +855,16 @@ func main() {
 					if gitErr != nil {
 						msg := fmt.Sprintf("[AVISO] Não foi possível listar os arquivos alterados (%v); o AUDITOR e o GATEKEEPER seguem aplicando MC_FORBIDDEN_PATHS pelo contrato", gitErr)
 						fmt.Println(msg)
-						logEvent("%s", msg)
+						runlog.LogEvent("%s", msg)
 					} else if ok, fpErr := applyForbiddenPathsCheck(".makercycle/state/VERIFY_REPORT.md", forbiddenPaths, changed); fpErr != nil {
 						msg := fmt.Sprintf("[AVISO] Falha na checagem de MC_FORBIDDEN_PATHS: %v", fpErr)
 						fmt.Println(msg)
-						logEvent("%s", msg)
+						runlog.LogEvent("%s", msg)
 					} else if !ok {
 						checksPassed = false
 						msg := "[BLOQUEIO] Arquivos em MC_FORBIDDEN_PATHS foram alterados (ver .makercycle/state/VERIFY_REPORT.md)"
 						fmt.Println(msg)
-						logEvent("%s", msg)
+						runlog.LogEvent("%s", msg)
 					}
 				}
 				verifyDur += time.Since(vStart)
@@ -877,7 +878,7 @@ func main() {
 			// ETAPA 4B — VERIFY: HARDEN: AUDITOR
 			var res AgentResult
 			action, err = reviewer.Review("E4B", func(fb string) bool {
-				printBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
+				runlog.PrintBanner(fmt.Sprintf("ETAPA 4B: VERIFY: HARDEN — AUDITOR (Tentativa %d/%d)", attempt, *maxAttempts),
 					fmt.Sprintf("Skill: %s | Modelo: %s", auditor.Skill, auditor.Model))
 
 				secPrompt := appendManualFeedback(buildAuditorPrompt(auditor.Skill)+auditorScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("AUDITOR", forbiddenPaths), fb)
@@ -896,17 +897,17 @@ func main() {
 				}
 				if res.Err != nil {
 					fmt.Printf("[AVISO] AUDITOR (AppSec) retornou erro de processo: %v\n", res.Err)
-					logEvent("AVISO: AUDITOR retornou erro de processo: %v", res.Err)
+					runlog.LogEvent("AVISO: AUDITOR retornou erro de processo: %v", res.Err)
 				}
 				if secContent, readErr := core.ReadFile(secReportPath); readErr == nil {
-					logBlock(".makercycle/state/SECURITY_REPORT.md (tentativa "+strconv.Itoa(attempt)+")", secContent)
+					runlog.LogBlock(".makercycle/state/SECURITY_REPORT.md (tentativa "+strconv.Itoa(attempt)+")", secContent)
 				}
 				if fi, statErr := os.Stat(secReportPath); statErr != nil {
 					fmt.Printf("[AVISO] AUDITOR não gerou %s. A auditoria de segurança NÃO foi registrada (verifique permissões em MC_AUDITOR_ARGS).\n", secReportPath)
 				} else if !secModBefore.IsZero() && !fi.ModTime().After(secModBefore) {
 					fmt.Printf("[AVISO] AUDITOR não atualizou %s nesta tentativa; o relatório é de uma execução anterior.\n", secReportPath)
 				}
-				reportTokens(auditor, res.Stats)
+				runlog.ReportTokens(auditor, res.Stats)
 				tracker.Finish("S4B", verifyDur, res.Stats)
 				return true
 			})
@@ -928,12 +929,12 @@ func main() {
 			gateBanner := fmt.Sprintf("Modelo: %s (%s)", gatekeeper.Model, gatekeeper.Bin)
 			if gateSkills != "" {
 				gateBanner = fmt.Sprintf("Skill: %s | %s", gateSkills, gateBanner)
-				logEvent("Skills da Etapa 5 (GATEKEEPER): %s", gateSkills)
+				runlog.LogEvent("Skills da Etapa 5 (GATEKEEPER): %s", gateSkills)
 			}
-			printBanner(fmt.Sprintf("ETAPA 5: GATE — GATEKEEPER (Tentativa %d/%d)", attempt, *maxAttempts), gateBanner)
+			runlog.PrintBanner(fmt.Sprintf("ETAPA 5: GATE — GATEKEEPER (Tentativa %d/%d)", attempt, *maxAttempts), gateBanner)
 
 			if isHumanizerRequired() {
-				logEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
+				runlog.LogEvent("Humanizer ativo na Etapa 5 (HUMANIZER: REQUIRED)")
 			}
 			arbPrompt := withDatabaseContext(buildGatekeeperPrompt(gateSkills, attempt, *maxAttempts)+gatekeeperScopeInstruction(planEffortLevel)+forbiddenPathsInstruction("GATEKEEPER", forbiddenPaths)+humanizerGateInstruction(isHumanizerRequired(), humanizerSkillAvailable(humanizerSkillPath)), database)
 
@@ -946,18 +947,18 @@ func main() {
 				handleQuotaPause(5, gatekeeper.Label+": "+gatekeeper.Stage, res, attempt)
 			}
 			if res.Err != nil {
-				fatal("Falha na Etapa 5 (GATEKEEPER): %v", res.Err)
+				runlog.Fatal("Falha na Etapa 5 (GATEKEEPER): %v", res.Err)
 			}
-			reportTokens(gatekeeper, res.Stats)
+			runlog.ReportTokens(gatekeeper, res.Stats)
 			tracker.Finish("S5", time.Since(aStart), res.Stats)
 			fmt.Printf("[TOKENS ACUMULADOS NO MAKERCYCLE] %s\n", totalTokens.Format())
-			logEvent("TOKENS ACUMULADOS NO MAKERCYCLE: %s", totalTokens.Format())
+			runlog.LogEvent("TOKENS ACUMULADOS NO MAKERCYCLE: %s", totalTokens.Format())
 
 			decisionContent, err := core.ReadFile(".makercycle/state/DECISION.md")
 			if err != nil {
-				fatal("Não foi possível ler .makercycle/state/DECISION.md: %v", err)
+				runlog.Fatal("Não foi possível ler .makercycle/state/DECISION.md: %v", err)
 			}
-			logBlock(".makercycle/state/DECISION.md (tentativa "+strconv.Itoa(attempt)+")", decisionContent)
+			runlog.LogBlock(".makercycle/state/DECISION.md (tentativa "+strconv.Itoa(attempt)+")", decisionContent)
 
 			switch {
 			case strings.Contains(decisionContent, "DECISION: APPROVE_MERGE"):
@@ -965,21 +966,21 @@ func main() {
 				activeWorktree.SetOutcome(worktreeApproved)
 				updateDemandStatus(demandFile, "APPROVED", attempt, totalTokens)
 				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "APPROVED", "Testes, AppSec e Diff-Judge aprovados", planStats)
-				printBanner("MAKERCYCLE CONCLUÍDO — APPROVE_MERGE",
+				runlog.PrintBanner("MAKERCYCLE CONCLUÍDO — APPROVE_MERGE",
 					fmt.Sprintf("Aprovado em %d tentativa(s) | Gasto Total: %s", attempt, totalTokens.Format()))
-				finish(0)
+				runlog.Finish(0)
 
 			case strings.Contains(decisionContent, "DECISION: AMEND_TEST"):
 				updateDemandStatus(demandFile, "AMEND_TEST", attempt, totalTokens)
 				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "AMEND_TEST", "Erro detectado no teste da Etapa 1", planStats)
-				printBanner("INTERVENÇÃO NECESSÁRIA — AMEND_TEST", "O GATEKEEPER identificou bug em um teste da Etapa 1. Revise .makercycle/state/DECISION.md.")
-				finish(3)
+				runlog.PrintBanner("INTERVENÇÃO NECESSÁRIA — AMEND_TEST", "O GATEKEEPER identificou bug em um teste da Etapa 1. Revise .makercycle/state/DECISION.md.")
+				runlog.Finish(3)
 
 			case strings.Contains(decisionContent, "DECISION: ESCALATE_PLANNER"):
 				updateDemandStatus(demandFile, "ESCALATE_PLANNER", attempt, totalTokens)
 				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "ESCALATE_PLANNER", "Escalonado para revisão arquitetural", planStats)
-				printBanner("CIRCUIT BREAKER — ESCALATE_PLANNER", "Falha estrutural ou limite atingido. Consulte .makercycle/state/DECISION.md.")
-				finish(4)
+				runlog.PrintBanner("CIRCUIT BREAKER — ESCALATE_PLANNER", "Falha estrutural ou limite atingido. Consulte .makercycle/state/DECISION.md.")
+				runlog.Finish(4)
 
 			case strings.Contains(decisionContent, "DECISION: RETRY_EXECUTION"):
 				if !checksPassed {
@@ -992,15 +993,15 @@ func main() {
 			default:
 				updateDemandStatus(demandFile, "UNKNOWN_VERDICT", attempt, totalTokens)
 				recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, attempt, totalTokens, "UNKNOWN_VERDICT", "Veredito não reconhecido", planStats)
-				fatal("Veredito não reconhecido em .makercycle/state/DECISION.md.")
+				runlog.Fatal("Veredito não reconhecido em .makercycle/state/DECISION.md.")
 			}
 		}
 	}
 
 	updateDemandStatus(demandFile, "CIRCUIT_BREAKER_TRIPPED", *maxAttempts, totalTokens)
 	recordRunTelemetryPlan(runID, stack.Name, demandFile, *maxAttempts, *maxAttempts, totalTokens, "CIRCUIT_BREAKER_TRIPPED", "Limite máximo de tentativas excedido", planStats)
-	printBanner("CIRCUIT BREAKER ACIONADO",
+	runlog.PrintBanner("CIRCUIT BREAKER ACIONADO",
 		fmt.Sprintf("Limite de %d tentativas atingido | Gasto Total: %s", *maxAttempts, totalTokens.Format()))
 	progress.Finish(progressError, "CIRCUIT_BREAKER_TRIPPED")
-	finish(1)
+	runlog.Finish(1)
 }

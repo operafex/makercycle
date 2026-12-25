@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 func runDeterministicChecks(stack core.StackConfig) bool {
@@ -27,10 +28,10 @@ func runDeterministicChecks(stack core.StackConfig) bool {
 			continue
 		}
 		fmt.Printf("\n> Executando %s: %s\n", c.label, c.cmd)
-		logEvent("ETAPA 4A: executando %s: %s", c.label, c.cmd)
+		runlog.LogEvent("ETAPA 4A: executando %s: %s", c.label, c.cmd)
 		var output string
 		var err error
-		holdIfInterrupted()
+		runlog.HoldIfInterrupted()
 		t0 := time.Now()
 		core.WithSpinner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK | %s", c.cmd), func() {
 			output, err = runShellCommand(c.cmd)
@@ -41,7 +42,7 @@ func runDeterministicChecks(stack core.StackConfig) bool {
 			status = "FAILED"
 			allPassed = false
 		}
-		logBlock(fmt.Sprintf("ETAPA 4A — %s (%s) — %s [%s]", c.label, c.cmd, status, core.FormatElapsed(time.Since(t0))), output)
+		runlog.LogBlock(fmt.Sprintf("ETAPA 4A — %s (%s) — %s [%s]", c.label, c.cmd, status, core.FormatElapsed(time.Since(t0))), output)
 		report.WriteString(fmt.Sprintf("## %s (`%s`) — %s\n\n```text\n%s\n```\n\n", c.label, c.cmd, status, output))
 	}
 
@@ -49,6 +50,6 @@ func runDeterministicChecks(stack core.StackConfig) bool {
 		allPassed, stack.Name, time.Now().Format(time.RFC3339))
 
 	_ = os.WriteFile(".makercycle/state/VERIFY_REPORT.md", []byte(header+report.String()), 0644)
-	logEvent("ETAPA 4A: ALL_CHECKS_PASSED=%v", allPassed)
+	runlog.LogEvent("ETAPA 4A: ALL_CHECKS_PASSED=%v", allPassed)
 	return allPassed
 }

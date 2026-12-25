@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 const telemetryMDPath = telemetryDir + "/TELEMETRY.md" // ".makercycle/telemetry/TELEMETRY.md"
@@ -350,5 +352,5 @@ func refreshTelemetryMarkdown(out io.Writer, runsPath, eventsPath, mdPath string
 	if out != nil {
 		fmt.Fprintln(out, msg)
 	}
-	logEvent("%s", msg)
+	runlog.LogEvent("%s", msg)
 }

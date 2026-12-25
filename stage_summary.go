@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 var stageSummaryLabels = map[string]string{"S0": "E0 SCAN", "S1": "E1 PLAN", "S2": "E2 CHALLENGE", "S3": "E3 MAKE", "S4B": "E4 VERIFY", "S5": "E5 GATE"}
@@ -54,7 +55,7 @@ func (s *stageTracker) Finish(stageID string, d time.Duration, stats core.TokenS
 	if s.out != nil {
 		fmt.Fprintln(s.out, line)
 	}
-	logEvent("%s", line)
+	runlog.LogEvent("%s", line)
 	s.progress.StageDone(stageID, d, stats)
 	return line
 }

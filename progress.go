@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // progressPath é o estado em tempo real do ciclo, lido pelo -watch e por assistentes (sem gastar tokens de LLM).
@@ -88,7 +89,7 @@ func (p *progressReporter) persist() {
 	p.state.Elapsed = formatDurationShort(elapsed)
 	err := p.write()
 	if err != nil && p.err == nil {
-		logEvent("AVISO: não foi possível gravar %s: %v", p.cfg.Path, err)
+		runlog.LogEvent("AVISO: não foi possível gravar %s: %v", p.cfg.Path, err)
 	}
 	p.err = err
 }

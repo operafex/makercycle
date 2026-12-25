@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 func agentLabel(a core.AgentBinding) string {
@@ -35,15 +36,15 @@ func runAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode
 	runner := func(a core.AgentBinding, env []string, p string, tj bool) (core.TokenStats, string, error) {
 		label := agentLabel(a)
 		start := time.Now()
-		logBlock("PROMPT ENVIADO — "+label, p)
+		runlog.LogBlock("PROMPT ENVIADO — "+label, p)
 		stats, text, err := runAgentCore(a, label, p, tj, env)
-		logBlock("RESPOSTA RECEBIDA — "+label, text)
-		logEvent("%s concluído em %s (erro: %v)", label, core.FormatElapsed(time.Since(start)), err)
+		runlog.LogBlock("RESPOSTA RECEBIDA — "+label, text)
+		runlog.LogEvent("%s concluído em %s (erro: %v)", label, core.FormatElapsed(time.Since(start)), err)
 		return stats, text, err
 	}
-	holdIfInterrupted()
+	runlog.HoldIfInterrupted()
 	res := runAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, yellowWriter(os.Stdout))
-	holdIfInterrupted()
+	runlog.HoldIfInterrupted()
 	return res
 }
 
@@ -87,7 +88,7 @@ func runAgentCore(agent core.AgentBinding, label, prompt string, tryJSON bool, e
 			return core.ExtractOrEstimateTokens(prompt, rawOut), rawOut, err
 		}
 		// Flag --output-format não suportada pelo binário: fallback único para modo texto.
-		logEvent("%s: --output-format não suportado; fallback único para modo texto", label)
+		runlog.LogEvent("%s: --output-format não suportado; fallback único para modo texto", label)
 	}
 
 	rawOut, err := run(baseArgs)

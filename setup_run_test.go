@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -32,9 +33,9 @@ type scoutCall struct {
 func closeGlobalRunLog(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		if runLog != nil {
-			runLog.Close()
-			runLog = nil
+		if runlog.Current != nil {
+			runlog.Current.Close()
+			runlog.Current = nil
 		}
 	})
 }

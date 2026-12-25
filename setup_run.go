@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // scoutRunner abstrai runScoutAgent para testes.
@@ -33,7 +34,7 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	out = setupOutcome{RunID: tel.RunID, Stack: setupStackUnknown}
 	defer func() { out.Status = tel.Finish(out.Stack, err) }()
 
-	printBanner("ETAPA 0: SCAN — SETUP DE PROJETO EXISTENTE",
+	runlog.PrintBanner("ETAPA 0: SCAN — SETUP DE PROJETO EXISTENTE",
 		fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
 
 	fmt.Print("\nOnde está localizada a documentação atual do projeto? (ex: docs, wiki, README.md ou Enter para criar /docs): ")
@@ -55,10 +56,10 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	if e := core.EnsureDocsDirs(targetDocsDir); e != nil {
 		return out, fmt.Errorf("Erro ao criar estrutura de pastas em %s: %v", targetDocsDir, e)
 	}
-	startRunLog(targetDocsDir, "stage0")
-	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(core.StackConfig{Name: "(n/a — Etapa 0 Scan)"}, []core.AgentBinding{scout},
+	runlog.StartRunLog(targetDocsDir, "stage0")
+	runlog.LogBlock("CABEÇALHO DA EXECUÇÃO", runlog.BuildRunHeader(core.StackConfig{Name: "(n/a — Etapa 0 Scan)"}, []core.AgentBinding{scout},
 		"", "", 0, 0, targetDocsDir))
-	logEvent("RunID da Etapa 0: %s", tel.RunID)
+	runlog.LogEvent("RunID da Etapa 0: %s", tel.RunID)
 
 	detected, ok, envErr := confirmSetupStack(reader, os.Stdout, projectEnvPath, ".", targetDocsDir, existingDocs)
 	if envErr != nil {
@@ -68,25 +69,25 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	if ok {
 		detectedName = detected.Name
 		out.Stack = detected.Name
-		logEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
+		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
 	} else {
 		fmt.Println("[AVISO] Stack não detectada automaticamente. O SCOUT tentará identificá-la.")
-		logEvent("AVISO: stack não detectada automaticamente")
+		runlog.LogEvent("AVISO: stack não detectada automaticamente")
 	}
 
 	if shouldPromptDatabaseOnSetup(isGreenfieldProject("."), currentDatabase(projectEnvPath, os.Getenv)) {
 		if _, dbErr := chooseDatabase(reader, os.Stdout, projectEnvPath, detectedName, "", defaultPromptTimeout); dbErr != nil {
 			fmt.Printf("[AVISO] Não foi possível salvar MC_DATABASE: %v\n", dbErr)
-			logEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
+			runlog.LogEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
 		}
 	}
 
 	graphRes, graphErr := runGuidedGraphSetup(reader, os.Stdout, projectEnvPath, setupGraphDeps, defaultPromptTimeout)
 	if graphErr != nil {
 		fmt.Printf("[AVISO] Não foi possível salvar a configuração dos grafos: %v\n", graphErr)
-		logEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
+		runlog.LogEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
 	}
-	logEvent("GRAFOS: resposta=%v aceite=%v codegraph=%v graphify=%v", graphRes.Answered, graphRes.Accepted, graphRes.CodeGraph, graphRes.Graphify)
+	runlog.LogEvent("GRAFOS: resposta=%v aceite=%v codegraph=%v graphify=%v", graphRes.Answered, graphRes.Accepted, graphRes.CodeGraph, graphRes.Graphify)
 
 	scoutStart := now()
 	stats, scoutErr := runScout(scout, targetDocsDir, existingDocs, detectedName, jsonMetrics)
@@ -102,10 +103,10 @@ func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		bannerMsg += fmt.Sprintf("\nStack salva: %s", savedStack.Name)
 	} else {
 		fmt.Printf("[AVISO] Stack não configurada em project.env (motivo: %v). O menu manual será exibido no -task.\n", loadErr)
-		logEvent("AVISO: stack não configurada em project.env: %v", loadErr)
+		runlog.LogEvent("AVISO: stack não configurada em project.env: %v", loadErr)
 	}
 	bannerMsg += "\nDispare novas demandas com: makercycle -task \"...\""
-	printBanner("ETAPA 0 CONCLUÍDA", bannerMsg)
+	runlog.PrintBanner("ETAPA 0 CONCLUÍDA", bannerMsg)
 	return out, nil
 }
 
@@ -120,9 +121,9 @@ func runProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs 
 	if err != nil {
 		if errors.Is(err, errManualAborted) {
 			fmt.Println("[MANUAL] Execução abortada pelo usuário (ABORTED).")
-			finish(exitManualAbort)
+			runlog.Finish(exitManualAbort)
 			return
 		}
-		fatal("%v", err)
+		runlog.Fatal("%v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // ---------------------------------------------------------------------------
@@ -258,15 +259,15 @@ func TestRunAgentWithFallbackQuotaTextOnSuccessIsIgnored(t *testing.T) {
 func withTestRunLog(t *testing.T) func() string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "docs")
-	l, err := initRunLog(dir, "fallback")
+	l, err := runlog.InitRunLog(dir, "fallback")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := runLog
-	runLog = l
+	prev := runlog.Current
+	runlog.Current = l
 	return func() string {
 		l.Close()
-		runLog = prev
+		runlog.Current = prev
 		b, _ := os.ReadFile(filepath.Join(dir, "logs", l.Name))
 		return string(b)
 	}

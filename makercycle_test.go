@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -181,56 +182,6 @@ func TestUpdateIndexStatusRejectsBlankStatus(t *testing.T) {
 	}
 }
 
-func TestRunLogFileCreationAndContent(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "docs")
-	l, err := initRunLog(dir, "minha-demanda")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}_\d{6}-minha-demanda\.log$`).MatchString(l.Name) {
-		t.Errorf("nome de log inesperado: %s", l.Name)
-	}
-	if want := filepath.ToSlash(filepath.Join(dir, "logs", l.Name)); want != l.Path {
-		t.Errorf("Path = %s; want %s", l.Path, want)
-	}
-
-	prev := runLog
-	runLog = l
-	defer func() { runLog = prev }()
-
-	full := strings.Repeat("linha longa de resposta\n", 500)
-	logEvent("evento %d", 42)
-	logBlock("RESPOSTA", full)
-	logBlock("SEM-NEWLINE", "abc")
-	l.Close()
-
-	b, err := os.ReadFile(filepath.Join(dir, "logs", l.Name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(b)
-	if !regexp.MustCompile(`(?m)^\[\d{2}:\d{2}:\d{2}\] evento 42$`).MatchString(got) {
-		t.Errorf("evento sem timestamp:\n%s", got)
-	}
-	if !strings.Contains(got, full) {
-		t.Error("resposta completa deveria estar no log sem cortes")
-	}
-	if !strings.Contains(got, "INÍCIO: SEM-NEWLINE") || !strings.Contains(got, "FIM: SEM-NEWLINE") {
-		t.Errorf("delimitadores ausentes:\n%s", got)
-	}
-	if strings.Contains(got, "\033") {
-		t.Error("log não deve conter códigos ANSI")
-	}
-}
-
-func TestLogFunctionsNoopWithoutActiveLog(t *testing.T) {
-	prev := runLog
-	runLog = nil
-	defer func() { runLog = prev }()
-	logEvent("nada")
-	logBlock("nada", "nada")
-}
-
 func TestRegisterDemandLinksLog(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "docs")
 	logName := "2026-11-15_163000-criar-x.log"
@@ -305,7 +256,7 @@ func TestAgentLabelAndHeader(t *testing.T) {
 	if got := agentLabel(a); got != "ETAPA 1: PLAN — PLANNER | opus" {
 		t.Errorf("label = %q", got)
 	}
-	h := buildRunHeader(core.StackConfig{Name: "Go", TestCmd: "go test ./..."}, []core.AgentBinding{a}, "", "", 1, 3, "docs")
+	h := runlog.BuildRunHeader(core.StackConfig{Name: "Go", TestCmd: "go test ./..."}, []core.AgentBinding{a}, "", "", 1, 3, "docs")
 	for _, want := range []string{"Stack: Go", "go test ./...", `modelo="opus"`, `skill="superpowers"`, "Demanda: (sem demanda)"} {
 		if !strings.Contains(h, want) {
 			t.Errorf("cabeçalho sem %q:\n%s", want, h)
@@ -315,13 +266,13 @@ func TestAgentLabelAndHeader(t *testing.T) {
 
 func TestRunAgentLogsPromptAndFullResponse(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "docs")
-	l, err := initRunLog(dir, "stage3")
+	l, err := runlog.InitRunLog(dir, "stage3")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := runLog
-	runLog = l
-	defer func() { runLog = prev }()
+	prev := runlog.Current
+	runlog.Current = l
+	defer func() { runlog.Current = prev }()
 
 	// "echo" faz o papel do binário do agente: devolve os argumentos (inclui o prompt) como resposta.
 	a := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "echo", Model: "m1"}
@@ -499,13 +450,13 @@ func TestStageSkills(t *testing.T) {
 
 func TestPreflightSkillsWarnsAndLogs(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "docs")
-	l, err := initRunLog(dir, "pre")
+	l, err := runlog.InitRunLog(dir, "pre")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := runLog
-	runLog = l
-	defer func() { runLog = prev }()
+	prev := runlog.Current
+	runlog.Current = l
+	defer func() { runlog.Current = prev }()
 	preflightSkills([]string{"zzz/skill-que-nao-existe-xyz"})
 	l.Close()
 	b, _ := os.ReadFile(filepath.Join(dir, "logs", l.Name))
@@ -551,19 +502,6 @@ func TestSkillInstalledGlobalLockAndAliases(t *testing.T) {
 	}
 	if skillInstalled("google/elephant-goldfish-model", roots, "") {
 		t.Error("egm-review não está instalada")
-	}
-}
-
-func TestRunLogStripsANSI(t *testing.T) {
-	l, err := initRunLog(t.TempDir(), "ansi")
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.write("\x1b[32mverde\x1b[0m \x1b[?25l\x1b[2K sem cor\n")
-	l.Close()
-	b, _ := os.ReadFile(l.Path)
-	if got, want := string(b), "verde  sem cor\n"; got != want {
-		t.Errorf("log = %q; want %q", got, want)
 	}
 }
 

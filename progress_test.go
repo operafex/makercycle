@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -294,20 +295,20 @@ func TestProgressLinesWriter(t *testing.T) {
 // PG-H11: finish() roda os ganchos de encerramento na ordem de registro; o do progresso fecha o PROGRESS.json
 // pelo código de saída e um Finish explícito anterior (ex.: CHECKPOINT do -manual) prevalece.
 func TestExitHooksRunInOrderAndCloseProgress(t *testing.T) {
-	old := exitHooks
-	t.Cleanup(func() { exitHooks = old })
-	exitHooks = nil
+	old := runlog.ExitHooks
+	t.Cleanup(func() { runlog.ExitHooks = old })
+	runlog.ExitHooks = nil
 
-	runExitHooks(0) // sem ganchos: sem pânico
+	runlog.RunExitHooks(0) // sem ganchos: sem pânico
 
 	clock, _ := testClock()
 	var order []string
 	p := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
 	p.StageStart("S5", 1)
-	onExit(func(code int) { order = append(order, "antes") })
-	onExit(func(code int) { p.Finish(progressExitOutcome(code)) })
-	onExit(func(code int) { order = append(order, "depois") })
-	runExitHooks(4)
+	runlog.OnExit(func(code int) { order = append(order, "antes") })
+	runlog.OnExit(func(code int) { p.Finish(progressExitOutcome(code)) })
+	runlog.OnExit(func(code int) { order = append(order, "depois") })
+	runlog.RunExitHooks(4)
 	if strings.Join(order, ",") != "antes,depois" {
 		t.Errorf("ordem dos ganchos = %v; want antes,depois", order)
 	}
@@ -315,11 +316,11 @@ func TestExitHooksRunInOrderAndCloseProgress(t *testing.T) {
 		t.Errorf("estado = %s/%s; want error/ESCALATE_PLANNER", st.Status, st.Outcome)
 	}
 
-	exitHooks = nil
+	runlog.ExitHooks = nil
 	q := newProgressReporter(progressConfig{Path: filepath.Join(t.TempDir(), "PROGRESS.json"), Now: clock, MaxAttempts: 3})
 	q.Finish(progressPaused, "CHECKPOINT")
-	onExit(func(code int) { q.Finish(progressExitOutcome(code)) })
-	runExitHooks(0)
+	runlog.OnExit(func(code int) { q.Finish(progressExitOutcome(code)) })
+	runlog.RunExitHooks(0)
 	if st := q.State(); st.Status != progressPaused || st.Outcome != "CHECKPOINT" {
 		t.Errorf("estado = %s/%s; want paused/CHECKPOINT", st.Status, st.Outcome)
 	}

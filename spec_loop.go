@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 // exitSpecRejected é o código de saída quando o CRITIC reprova a especificação em todas as tentativas.
@@ -167,7 +168,7 @@ func runSpecLoop(cfg specLoopConfig, deps specLoopDeps) specLoopOutcome {
 		if deps.Out != nil {
 			fmt.Fprintln(deps.Out, msg)
 		}
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 	}
 
 	// Inalcançável: decideSpecLoop aborta na última tentativa.

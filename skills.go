@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 var skillEnvRe = regexp.MustCompile(`^MC_[A-Z0-9]+_SKILL$`)
@@ -191,5 +192,5 @@ func preflightSkills(skills []string) {
 	}
 	msg := fmt.Sprintf("Skills configuradas e não instaladas: %s. Rode `./makercycle -init` para instalá-las.", strings.Join(missing, ", "))
 	fmt.Printf("\n[AVISO] %s\n", msg)
-	logEvent("AVISO (pre-flight): %s", msg)
+	runlog.LogEvent("AVISO (pre-flight): %s", msg)
 }

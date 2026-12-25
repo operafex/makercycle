@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 var (
@@ -155,7 +156,7 @@ func runAgentWithFallback(
 	if notify != nil {
 		fmt.Fprintln(notify, notice)
 	}
-	logEvent("%s", notice)
+	runlog.LogEvent("%s", notice)
 
 	omniAgent := omniRouteBinding(agent, omni)
 	omniEnv := buildAgentEnv(base, authMode, omni, true)

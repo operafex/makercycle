@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -539,8 +540,8 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	repo := wtRepo(t)
 	wtChdir(t, repo)
 	closeGlobalRunLog(t)
-	startRunLog("docs", "x")
-	if runLog == nil {
+	runlog.StartRunLog("docs", "x")
+	if runlog.Current == nil {
 		t.Fatal("log não iniciado")
 	}
 	s := wtEntered(t, repo, worktreeConfig{})
@@ -560,8 +561,8 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	if !strings.Contains(testutil.ReadString(t, filepath.Join(repo, ".makercycle", "telemetry", "TELEMETRY.md")), "42") {
 		t.Error("TELEMETRY.md da main não foi regenerado")
 	}
-	if !filepath.IsAbs(runLog.Path) || !isFile(runLog.Path) || !isPathInside(runLog.Path, repo) {
-		t.Errorf("runLog.Path = %q; deve apontar para o log na main de qualquer diretório", runLog.Path)
+	if !filepath.IsAbs(runlog.Current.Path) || !isFile(runlog.Current.Path) || !isPathInside(runlog.Current.Path, repo) {
+		t.Errorf("runLog.Path = %q; deve apontar para o log na main de qualquer diretório", runlog.Current.Path)
 	}
 }
 

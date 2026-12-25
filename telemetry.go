@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/operafex/makercycle/internal/core"
+	"github.com/operafex/makercycle/internal/runlog"
 )
 
 const (
@@ -140,12 +141,12 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 	if err := migrateCSVHeader(runsPath, runsCSVHeader); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)
 		fmt.Println(msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 	}
 	if err := appendCSVRecord(runsPath, runsCSVHeader, record); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao gravar %s: %v", runsPath, err)
 		fmt.Println(msg)
-		logEvent("%s", msg)
+		runlog.LogEvent("%s", msg)
 		return
 	}
 	refreshTelemetryMarkdown(os.Stdout, runsPath, eventsPath, telemetryPath(telemetryMDPath))
