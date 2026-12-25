@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 var stageSummaryLabels = map[string]string{"S0": "E0 SCAN", "S1": "E1 PLAN", "S2": "E2 CHALLENGE", "S3": "E3 MAKE", "S4B": "E4 VERIFY", "S5": "E5 GATE"}
@@ -17,7 +19,7 @@ func stageSummaryLabel(stageID string) string {
 }
 
 // formatStageSummary monta a linha de resumo ao fim de uma etapa. Valores estimados levam o prefixo "~".
-func formatStageSummary(stage string, d time.Duration, stageTokens, cumulative TokenStats) string {
+func formatStageSummary(stage string, d time.Duration, stageTokens, cumulative core.TokenStats) string {
 	p, c := "", ""
 	if stageTokens.Estimated {
 		p = "~"
@@ -26,13 +28,13 @@ func formatStageSummary(stage string, d time.Duration, stageTokens, cumulative T
 		c = "~"
 	}
 	return fmt.Sprintf("✓ %s concluída em %s | Tokens: +%s%d (in: %s%d / out: %s%d) | Acumulado: %s%d",
-		stage, formatElapsed(d), p, stageTokens.Total, p, stageTokens.Input, p, stageTokens.Output, c, cumulative.Total)
+		stage, core.FormatElapsed(d), p, stageTokens.Total, p, stageTokens.Input, p, stageTokens.Output, c, cumulative.Total)
 }
 
 // stageTracker acumula os tokens das etapas concluídas e imprime o resumo de cada uma.
 type stageTracker struct {
 	out      io.Writer
-	total    TokenStats
+	total    core.TokenStats
 	progress *progressReporter // opcional (nil-safe): repassa cada etapa concluída ao PROGRESS.json
 }
 
@@ -46,7 +48,7 @@ func newStageTrackerWithProgress(out io.Writer, p *progressReporter) *stageTrack
 }
 
 // Finish registra a etapa concluída, imprime (se houver writer), loga e devolve a linha de resumo.
-func (s *stageTracker) Finish(stageID string, d time.Duration, stats TokenStats) string {
+func (s *stageTracker) Finish(stageID string, d time.Duration, stats core.TokenStats) string {
 	s.total.Add(stats)
 	line := formatStageSummary(stageSummaryLabel(stageID), d, stats, s.total)
 	if s.out != nil {
@@ -58,6 +60,6 @@ func (s *stageTracker) Finish(stageID string, d time.Duration, stats TokenStats)
 }
 
 // Total devolve os tokens acumulados das etapas concluídas.
-func (s *stageTracker) Total() TokenStats {
+func (s *stageTracker) Total() core.TokenStats {
 	return s.total
 }

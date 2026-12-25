@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
-func assertStack(t *testing.T, got, want StackConfig) {
+func assertStack(t *testing.T, got, want core.StackConfig) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("StackConfig divergente:\n got: %+v\nwant: %+v", got, want)
@@ -19,8 +20,8 @@ func assertStack(t *testing.T, got, want StackConfig) {
 }
 
 var (
-	wantGo = StackConfig{Name: "Go", TestCmd: "go test -v -race ./...", TypeCmd: "go vet ./..."}
-	wantTS = StackConfig{Name: "TypeScript + Node.js", TestCmd: "npm test", TypeCmd: "npx tsc --noEmit"}
+	wantGo = core.StackConfig{Name: "Go", TestCmd: "go test -v -race ./...", TypeCmd: "go vet ./..."}
+	wantTS = core.StackConfig{Name: "TypeScript + Node.js", TestCmd: "npm test", TypeCmd: "npx tsc --noEmit"}
 )
 
 // ---------------------------------------------------------------------------
@@ -63,7 +64,7 @@ func TestDetectStackRailsWithSpec(t *testing.T) {
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
-	assertStack(t, got, StackConfig{Name: "Ruby on Rails", TestCmd: "bundle exec rspec", LintCmd: "bundle exec rubocop"})
+	assertStack(t, got, core.StackConfig{Name: "Ruby on Rails", TestCmd: "bundle exec rspec", LintCmd: "bundle exec rubocop"})
 }
 
 func TestDetectStackRailsWithoutSpec(t *testing.T) {
@@ -73,7 +74,7 @@ func TestDetectStackRailsWithoutSpec(t *testing.T) {
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
-	assertStack(t, got, StackConfig{Name: "Ruby on Rails", TestCmd: "bin/rails test", LintCmd: "bundle exec rubocop"})
+	assertStack(t, got, core.StackConfig{Name: "Ruby on Rails", TestCmd: "bin/rails test", LintCmd: "bundle exec rubocop"})
 }
 
 func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
@@ -83,7 +84,7 @@ func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
 	if ok {
 		t.Fatalf("Gemfile sem rails não deveria ser detectado, veio %+v", got)
 	}
-	assertStack(t, got, StackConfig{})
+	assertStack(t, got, core.StackConfig{})
 }
 
 func TestDetectStackTypeScriptWithTsconfigAndLintScript(t *testing.T) {
@@ -120,7 +121,7 @@ func TestDetectStackNodeJavaScript(t *testing.T) {
 	if !ok {
 		t.Fatal("esperava stack detectada")
 	}
-	assertStack(t, got, StackConfig{Name: "Node.js", TestCmd: "npm test", LintCmd: "npm run lint"})
+	assertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test", LintCmd: "npm run lint"})
 }
 
 func TestDetectStackLintOnlyFromScripts(t *testing.T) {
@@ -143,7 +144,7 @@ func TestDetectStackInvalidPackageJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("package.json inválido ainda indica projeto Node.js")
 	}
-	assertStack(t, got, StackConfig{Name: "Node.js", TestCmd: "npm test"})
+	assertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test"})
 }
 
 func TestDetectStackPriorityGoOverRailsAndNode(t *testing.T) {
@@ -176,7 +177,7 @@ func TestDetectStackEmptyDir(t *testing.T) {
 	if ok {
 		t.Fatalf("diretório vazio não deveria ser detectado, veio %+v", got)
 	}
-	assertStack(t, got, StackConfig{})
+	assertStack(t, got, core.StackConfig{})
 }
 
 func TestDetectStackMissingRoot(t *testing.T) {
@@ -184,7 +185,7 @@ func TestDetectStackMissingRoot(t *testing.T) {
 	if ok {
 		t.Fatalf("raiz inexistente não deveria ser detectada, veio %+v", got)
 	}
-	assertStack(t, got, StackConfig{})
+	assertStack(t, got, core.StackConfig{})
 }
 
 func TestDetectStackIgnoresMarkerDirectory(t *testing.T) {
@@ -220,7 +221,7 @@ func TestLoadProjectStackHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", TypeCmd: "npx tsc --noEmit", LintCmd: "npm run lint"})
+	assertStack(t, got, core.StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", TypeCmd: "npx tsc --noEmit", LintCmd: "npm run lint"})
 }
 
 func TestLoadProjectStackQuotesCommentsAndCRLF(t *testing.T) {
@@ -232,7 +233,7 @@ func TestLoadProjectStackQuotesCommentsAndCRLF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "Go", TestCmd: "go test ./..."})
+	assertStack(t, got, core.StackConfig{Name: "Go", TestCmd: "go test ./..."})
 }
 
 func TestLoadProjectStackOptionalKeysAbsent(t *testing.T) {
@@ -241,7 +242,7 @@ func TestLoadProjectStackOptionalKeysAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "Python", TestCmd: "pytest"})
+	assertStack(t, got, core.StackConfig{Name: "Python", TestCmd: "pytest"})
 }
 
 func TestLoadProjectStackValueWithEquals(t *testing.T) {
@@ -272,7 +273,7 @@ func TestLoadProjectStackMalformedLinesIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatalf("linhas sem chave válida devem ser ignoradas: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "Go", TestCmd: "go test ./..."})
+	assertStack(t, got, core.StackConfig{Name: "Go", TestCmd: "go test ./..."})
 }
 
 func TestLoadProjectStackMissingFile(t *testing.T) {
@@ -303,7 +304,7 @@ func TestLoadProjectStackIncomplete(t *testing.T) {
 			if !errors.Is(err, errProjectStackIncomplete) {
 				t.Fatalf("esperava errProjectStackIncomplete, veio %v", err)
 			}
-			assertStack(t, got, StackConfig{})
+			assertStack(t, got, core.StackConfig{})
 		})
 	}
 }

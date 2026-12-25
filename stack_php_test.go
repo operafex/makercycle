@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -26,7 +27,7 @@ func TestDetectStackPHPWithoutUnitSuite(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteTestFile(t, filepath.Join(dir, "composer.json"), `{"name": "opencart/opencart"}`)
 	got, ok := detectStack(dir)
-	want := StackConfig{Name: "PHP", TestCmd: phpSyntaxCheckCmd, TypeCmd: "", LintCmd: ""}
+	want := core.StackConfig{Name: "PHP", TestCmd: phpSyntaxCheckCmd, TypeCmd: "", LintCmd: ""}
 	if !ok || got != want {
 		t.Errorf("detectStack = %+v, %v; want %+v", got, ok, want)
 	}
@@ -40,7 +41,7 @@ func TestDetectStackPHPWithPHPUnitAndPHPStan(t *testing.T) {
 		testutil.WriteTestFile(t, filepath.Join(dir, files[0]), "<phpunit/>")
 		testutil.WriteTestFile(t, filepath.Join(dir, files[1]), "parameters:\n")
 		got, ok := detectStack(dir)
-		want := StackConfig{Name: "PHP", TestCmd: "vendor/bin/phpunit", TypeCmd: "", LintCmd: "vendor/bin/phpstan analyse --no-progress"}
+		want := core.StackConfig{Name: "PHP", TestCmd: "vendor/bin/phpunit", TypeCmd: "", LintCmd: "vendor/bin/phpstan analyse --no-progress"}
 		if !ok || got != want {
 			t.Errorf("%v: detectStack = %+v, %v; want %+v", files, got, ok, want)
 		}

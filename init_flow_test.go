@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -244,7 +245,7 @@ func TestInitSkillsToInstall(t *testing.T) {
 
 // IF-H5: npx só é exigido quando há skills declaradas; git sempre; sem duplicatas nem vazios.
 func TestInitRequiredBinaries(t *testing.T) {
-	agents := []AgentBinding{{Bin: "claude"}, {Bin: " claude "}, {Bin: "agy"}, {Bin: ""}}
+	agents := []core.AgentBinding{{Bin: "claude"}, {Bin: " claude "}, {Bin: "agy"}, {Bin: ""}}
 	if got, want := initRequiredBinaries(agents, nil), []string{"claude", "agy", "git"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("sem skills = %v; want %v", got, want)
 	}
@@ -255,7 +256,7 @@ func TestInitRequiredBinaries(t *testing.T) {
 
 // IF-H6: rebind dos agentes a partir do models.env recém-provisionado.
 func TestRefreshBindingFromEnv(t *testing.T) {
-	a := AgentBinding{Alias: "SCOUT", Bin: "claude", Model: "opus", Args: "", Skill: ""}
+	a := core.AgentBinding{Alias: "SCOUT", Bin: "claude", Model: "opus", Args: "", Skill: ""}
 	env := fakeGetenv(map[string]string{
 		"MC_SCOUT_BIN":   "gemini",
 		"MC_SCOUT_MODEL": "  ",
@@ -263,7 +264,7 @@ func TestRefreshBindingFromEnv(t *testing.T) {
 		"MC_SCOUT_SKILL": "x/y",
 	})
 	got := refreshBindingFromEnv(a, env, map[string]bool{})
-	want := AgentBinding{Alias: "SCOUT", Bin: "gemini", Model: "opus", Args: "--yolo", Skill: "x/y"}
+	want := core.AgentBinding{Alias: "SCOUT", Bin: "gemini", Model: "opus", Args: "--yolo", Skill: "x/y"}
 	if got != want {
 		t.Errorf("refreshBindingFromEnv = %+v; want %+v", got, want)
 	}
@@ -271,7 +272,7 @@ func TestRefreshBindingFromEnv(t *testing.T) {
 
 // IF-E6: flags explícitas (-scout-bin etc.) prevalecem sobre o models.env.
 func TestRefreshBindingFromEnvRespectsExplicitFlags(t *testing.T) {
-	a := AgentBinding{Alias: "PLANNER", Bin: "meu-claude", Model: "opus", Skill: "obra/superpowers"}
+	a := core.AgentBinding{Alias: "PLANNER", Bin: "meu-claude", Model: "opus", Skill: "obra/superpowers"}
 	env := fakeGetenv(map[string]string{"MC_PLANNER_BIN": "agy", "MC_PLANNER_MODEL": "sonnet", "MC_PLANNER_SKILL": "outra/skill"})
 	got := refreshBindingFromEnv(a, env, map[string]bool{"planner-bin": true, "planner-skill": true})
 	if got.Bin != "meu-claude" || got.Skill != "obra/superpowers" {

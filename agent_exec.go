@@ -8,9 +8,11 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
-func agentLabel(a AgentBinding) string {
+func agentLabel(a core.AgentBinding) string {
 	stage := a.Label
 	if a.Stage != "" {
 		stage = a.Label + ": " + a.Stage
@@ -19,7 +21,7 @@ func agentLabel(a AgentBinding) string {
 }
 
 // runAgent executa o agente preservando a assinatura legada (utilizada no setup da Etapa 0 e testes legados).
-func runAgent(agent AgentBinding, prompt string, tryJSON bool) (TokenStats, error) {
+func runAgent(agent core.AgentBinding, prompt string, tryJSON bool) (core.TokenStats, error) {
 	mode, err := resolveAuthMode(os.Getenv("MC_AUTH_MODE"))
 	if err != nil {
 		mode = authModeAPIKey
@@ -29,14 +31,14 @@ func runAgent(agent AgentBinding, prompt string, tryJSON bool) (TokenStats, erro
 }
 
 // runAgentStep executa uma etapa de agente com telemetria, fallback OmniRoute e registro limpo de logs.
-func runAgentStep(agent AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
-	runner := func(a AgentBinding, env []string, p string, tj bool) (TokenStats, string, error) {
+func runAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
+	runner := func(a core.AgentBinding, env []string, p string, tj bool) (core.TokenStats, string, error) {
 		label := agentLabel(a)
 		start := time.Now()
 		logBlock("PROMPT ENVIADO — "+label, p)
 		stats, text, err := runAgentCore(a, label, p, tj, env)
 		logBlock("RESPOSTA RECEBIDA — "+label, text)
-		logEvent("%s concluído em %s (erro: %v)", label, formatElapsed(time.Since(start)), err)
+		logEvent("%s concluído em %s (erro: %v)", label, core.FormatElapsed(time.Since(start)), err)
 		return stats, text, err
 	}
 	holdIfInterrupted()
@@ -45,7 +47,7 @@ func runAgentStep(agent AgentBinding, prompt string, tryJSON bool, authMode stri
 	return res
 }
 
-func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []string) (TokenStats, string, error) {
+func runAgentCore(agent core.AgentBinding, label, prompt string, tryJSON bool, env []string) (core.TokenStats, string, error) {
 	if env == nil {
 		// Nunca deixar o subprocesso herdar o ambiente cru: aplica a mesma montagem de autenticação.
 		env = agentEnvFromProcess()
@@ -60,7 +62,7 @@ func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []
 	// A saída do agente é sempre capturada (nunca transmitida ao vivo) enquanto o spinner redesenha a linha;
 	// ela só é impressa depois que o spinner limpa a linha.
 	run := func(args []string) (out string, err error) {
-		withSpinner(label, func() { out, err = execCaptureEnv(agent.Bin, args, env) })
+		core.WithSpinner(label, func() { out, err = execCaptureEnv(agent.Bin, args, env) })
 		return out, err
 	}
 
@@ -69,20 +71,20 @@ func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []
 		rawOut, err := run(jsonArgs)
 		if err == nil {
 			// Comando executou com sucesso: NUNCA reexecutar (evita trabalho duplicado e efeitos colaterais).
-			text, stats, hasUsage, ok := parseJSONUsage(rawOut)
+			text, stats, hasUsage, ok := core.ParseJSONUsage(rawOut)
 			if !ok || text == "" {
 				text = rawOut
 			}
 			fmt.Println(text)
 			if !ok || !hasUsage {
-				stats = extractOrEstimateTokens(prompt, text)
+				stats = core.ExtractOrEstimateTokens(prompt, text)
 			}
 			return stats, text, nil
 		}
 		if !isUnsupportedFlagError(rawOut) {
 			// Falha real do agente (não é incompatibilidade de flag): não reexecutar.
 			fmt.Print(rawOut)
-			return extractOrEstimateTokens(prompt, rawOut), rawOut, err
+			return core.ExtractOrEstimateTokens(prompt, rawOut), rawOut, err
 		}
 		// Flag --output-format não suportada pelo binário: fallback único para modo texto.
 		logEvent("%s: --output-format não suportado; fallback único para modo texto", label)
@@ -90,7 +92,7 @@ func runAgentCore(agent AgentBinding, label, prompt string, tryJSON bool, env []
 
 	rawOut, err := run(baseArgs)
 	fmt.Print(rawOut)
-	return extractOrEstimateTokens(prompt, rawOut), rawOut, err
+	return core.ExtractOrEstimateTokens(prompt, rawOut), rawOut, err
 }
 
 var unsupportedFlagRe = regexp.MustCompile(`(?i)(unknown|unrecognized|invalid|unexpected)\s+(option|flag|argument)|flag provided but not defined|no such option`)

@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // modelsEnvPath é o models.env do projeto (versionado, sem segredos).
@@ -331,7 +333,7 @@ func initSkillsToInstall(environ []string) []string {
 }
 
 // initRequiredBinaries lista os binários exigidos: os dos agentes (únicos), npx (só com skills) e git.
-func initRequiredBinaries(agents []AgentBinding, skills []string) []string {
+func initRequiredBinaries(agents []core.AgentBinding, skills []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(n string) {
@@ -353,7 +355,7 @@ func initRequiredBinaries(agents []AgentBinding, skills []string) []string {
 
 // refreshBindingFromEnv aplica MC_<ALIAS>_{BIN,MODEL,ARGS,SKILL} não vazios sobre o binding,
 // exceto os campos cujas flags (<alias>-bin|-model|-args|-skill) foram passadas explicitamente.
-func refreshBindingFromEnv(a AgentBinding, getenv func(string) string, setFlags map[string]bool) AgentBinding {
+func refreshBindingFromEnv(a core.AgentBinding, getenv func(string) string, setFlags map[string]bool) core.AgentBinding {
 	prefix := "MC_" + strings.ToUpper(a.Alias) + "_"
 	flagPrefix := strings.ToLower(a.Alias) + "-"
 	apply := func(suffix string, field *string) {

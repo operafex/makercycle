@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 type initOptions struct {
 	DocsDir     string
-	Agents      []AgentBinding // scout, planner, critic, maker, auditor, gatekeeper
+	Agents      []core.AgentBinding // scout, planner, critic, maker, auditor, gatekeeper
 	Force       bool
 	ForceSkills bool
 	InitSkills  bool // provisiona a skill do makercycle nas três ferramentas, mesmo sem as pastas
@@ -61,12 +63,12 @@ func buildScoutPromptFor(existingDocs, docsDir, detectedName, database string, g
 }
 
 // runScoutAgent executa o SCOUT e valida que <docs>/PROJECT_CONTEXT.md foi gerado.
-func runScoutAgent(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (TokenStats, error) {
+func runScoutAgent(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
 	return runScoutAgentWithFeedback(scout, docsDir, existingDocs, detectedName, jsonMetrics, "")
 }
 
 // runScoutAgentWithFeedback é o runScoutAgent com o feedback do revisor humano (modo -manual) anexado ao prompt.
-func runScoutAgentWithFeedback(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (TokenStats, error) {
+func runScoutAgentWithFeedback(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
 	start := time.Now()
 	prompt := appendManualFeedback(buildScoutPromptFor(existingDocs, docsDir, detectedName, currentDatabase(projectEnvPath, os.Getenv), isGreenfieldProject(".")), feedback)
 	stats, err := runAgent(scout, prompt, jsonMetrics)
@@ -80,7 +82,7 @@ func runScoutAgentWithFeedback(scout AgentBinding, docsDir, existingDocs, detect
 	if info, statErr := os.Stat(contextPath); statErr != nil || info.IsDir() {
 		return stats, fmt.Errorf("Etapa 0 terminou sem gerar %s. O SCOUT pode ter sido bloqueado por permissões (veja MC_SCOUT_ARGS em .makercycle/config/models.env) ou falhou ao gravar o arquivo.", contextPath)
 	}
-	if err := ensureDocsStructureSection(contextPath, docsDir); err != nil {
+	if err := core.EnsureDocsStructureSection(contextPath, docsDir); err != nil {
 		fmt.Printf("[AVISO] Não foi possível documentar a estrutura de pastas em %s: %v\n", contextPath, err)
 		logEvent("AVISO: falha ao documentar estrutura em %s: %v", contextPath, err)
 	}
@@ -111,7 +113,7 @@ func installInitSkills(skills []string, npxOK, force bool) int {
 		args := skillInstallArgs(skill)
 		fmt.Printf("  -> npx %s\n", strings.Join(args, " "))
 		logEvent("Executando: npx %s", strings.Join(args, " "))
-		withSpinner("npx "+strings.Join(args, " "), func() { out, err = execCapture("npx", args) })
+		core.WithSpinner("npx "+strings.Join(args, " "), func() { out, err = execCapture("npx", args) })
 		fmt.Print(out)
 		logBlock("npx "+strings.Join(args, " "), out)
 		return out, err
@@ -188,7 +190,7 @@ func runInit(opts initOptions) {
 	if err := loadEnvLayers(envLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
 	}
-	agents := make([]AgentBinding, len(opts.Agents))
+	agents := make([]core.AgentBinding, len(opts.Agents))
 	for i, a := range opts.Agents {
 		agents[i] = refreshBindingFromEnv(a, os.Getenv, opts.SetFlags)
 	}
@@ -196,7 +198,7 @@ func runInit(opts initOptions) {
 	skills := initSkillsToInstall(os.Environ())
 	fmt.Println("\nBinários:")
 	npxOK := false
-	for _, b := range checkBinaries(initRequiredBinaries(agents, skills), exec.LookPath) {
+	for _, b := range core.CheckBinaries(initRequiredBinaries(agents, skills), exec.LookPath) {
 		if b.Found {
 			fmt.Printf("  [OK]     %s (%s)\n", b.Name, b.Path)
 			logEvent("[OK] binário %s (%s)", b.Name, b.Path)

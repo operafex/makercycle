@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 const (
@@ -107,12 +109,12 @@ func migrateCSVHeader(path string, header []string) error {
 }
 
 // recordRunTelemetry registra uma execução sem telemetria de plano (ex.: -setup): as colunas do plano ficam vazias.
-func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string) {
+func recordRunTelemetry(runID string, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string) {
 	recordRunTelemetryPlan(runID, stack, demandFile, maxAttempts, attempts, tokens, status, note, planTelemetry{})
 }
 
 // experimentHook é definido pelo main no modo A/B e chamado por recordRunTelemetryPlan.
-var experimentHook func(status string, tokens TokenStats, plan planTelemetry)
+var experimentHook func(status string, tokens core.TokenStats, plan planTelemetry)
 
 // telemetryPath resolve o caminho de um arquivo de telemetria. Por padrão é a identidade; numa execução isolada
 // em worktree o main o aponta para o repositório principal, para que a telemetria sobreviva ao worktree.
@@ -120,7 +122,7 @@ var telemetryPath = func(p string) string { return p }
 
 // recordRunTelemetryPlan registra em .makercycle/telemetry/runs.csv o consolidado de uma execução do MakerCycle
 // (uma linha por demanda completa), com as métricas estruturais do plano. Falhas de escrita não interrompem o MakerCycle.
-func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens TokenStats, status, note string, plan planTelemetry) {
+func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attempts int, tokens core.TokenStats, status, note string, plan planTelemetry) {
 	if experimentHook != nil {
 		experimentHook(status, tokens, plan)
 	}
@@ -151,7 +153,7 @@ func recordRunTelemetryPlan(runID, stack, demandFile string, maxAttempts, attemp
 
 // recordEventTelemetry registra em .makercycle/telemetry/events.csv uma linha por etapa/agente executado.
 // duration é o tempo de execução da etapa, em segundos.
-func recordEventTelemetry(runID, stage, agent, model string, attempt int, tokens TokenStats, duration float64) {
+func recordEventTelemetry(runID, stage, agent, model string, attempt int, tokens core.TokenStats, duration float64) {
 	record := []string{
 		runID, time.Now().Format(time.RFC3339), stage, agent, model, strconv.Itoa(attempt),
 		strconv.Itoa(tokens.Input), strconv.Itoa(tokens.Output), strconv.Itoa(tokens.Total),

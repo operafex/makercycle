@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // referencesLine devolve a linha "- **Referências:**" da demanda (vazia quando não há referências).
@@ -25,7 +27,7 @@ func registerDemandInDocs(docsDir, stackName, task, modelsSummary, logName strin
 	_ = os.MkdirAll(demandsDir, 0755)
 
 	datePrefix := time.Now().Format("2006-01-02")
-	slug := slugify(task)
+	slug := core.Slugify(task)
 	fileName := fmt.Sprintf("%s-%s.md", datePrefix, slug)
 	fullPath := filepath.Join(demandsDir, fileName)
 
@@ -90,7 +92,7 @@ func registerDemandInDocs(docsDir, stackName, task, modelsSummary, logName strin
 	return filepath.ToSlash(fullPath)
 }
 
-func updateDemandStatus(demandPath, status string, attempts int, tokens TokenStats) {
+func updateDemandStatus(demandPath, status string, attempts int, tokens core.TokenStats) {
 	if demandPath == "" {
 		return
 	}

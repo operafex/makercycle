@@ -6,28 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
 // Task 5 — resolveStage aceita 1..5 (ver também TestResolveStage em makercycle_test.go)
 // ---------------------------------------------------------------------------
-
-func TestResolveStageAcceptsOneToFive(t *testing.T) {
-	for v := 1; v <= 5; v++ {
-		got, err := resolveStage(v)
-		if err != nil || got != v {
-			t.Fatalf("RS-H%d: resolveStage(%d) = %d, %v", v, v, got, err)
-		}
-	}
-	for _, v := range []int{0, 6, -1} {
-		if _, err := resolveStage(v); err == nil {
-			t.Fatalf("RS-X: etapa %d deveria ser rejeitada", v)
-		} else if !strings.Contains(err.Error(), "1 a 5") {
-			t.Fatalf("mensagem deve orientar \"1 a 5\": %v", err)
-		}
-	}
-}
 
 // ---------------------------------------------------------------------------
 // Task 5 — shouldRunStage(stage, startStage, attempt, firstAttempt int) bool
@@ -184,7 +169,7 @@ func TestResumeStack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RK-H1: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", LintCmd: "npm run lint"})
+	assertStack(t, got, core.StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", LintCmd: "npm run lint"})
 
 	got, err = resumeStack("Go", envPath, root)
 	if err != nil {

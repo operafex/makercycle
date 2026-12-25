@@ -6,6 +6,8 @@ import (
 	"io"
 	"regexp"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 var (
@@ -38,11 +40,11 @@ func formatResetETA(now time.Time, d time.Duration, hasReset bool) string {
 }
 
 // agentRunner abstrai a execução de um comando de agente.
-type agentRunner func(agent AgentBinding, env []string, prompt string, tryJSON bool) (TokenStats, string, error)
+type agentRunner func(agent core.AgentBinding, env []string, prompt string, tryJSON bool) (core.TokenStats, string, error)
 
 // AgentResult consolida a resposta de execução de um agente com suporte a fallback e cota.
 type AgentResult struct {
-	Stats         TokenStats
+	Stats         core.TokenStats
 	Output        string
 	Err           error
 	Quota         bool // true => interrupção por cota (sem fallback bem-sucedido)
@@ -53,7 +55,7 @@ type AgentResult struct {
 }
 
 // omniRouteBinding cria uma cópia do binding do agente adaptada para o OmniRoute (binário claude e modelo do OmniRoute).
-func omniRouteBinding(agent AgentBinding, omni OmniRouteConfig) AgentBinding {
+func omniRouteBinding(agent core.AgentBinding, omni OmniRouteConfig) core.AgentBinding {
 	c := agent
 	c.Bin = "claude"
 	c.Model = omni.Model
@@ -96,7 +98,7 @@ func yellowWriter(w io.Writer) io.Writer {
 
 // runAgentWithFallback executa o agente primário e realiza fallback transparente para OmniRoute se houver erro de cota.
 func runAgentWithFallback(
-	agent AgentBinding,
+	agent core.AgentBinding,
 	prompt string,
 	tryJSON bool,
 	authMode string,
@@ -159,7 +161,7 @@ func runAgentWithFallback(
 	omniEnv := buildAgentEnv(base, authMode, omni, true)
 	stats2, out2, err2 := run(omniAgent, omniEnv, prompt, tryJSON)
 
-	combinedStats := TokenStats{
+	combinedStats := core.TokenStats{
 		Input:  stats1.Input + stats2.Input,
 		Output: stats1.Output + stats2.Output,
 		Total:  stats1.Total + stats2.Total,

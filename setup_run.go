@@ -7,10 +7,12 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // scoutRunner abstrai runScoutAgent para testes.
-type scoutRunner func(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (TokenStats, error)
+type scoutRunner func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error)
 
 // setupOutcome resume uma execução do -setup.
 type setupOutcome struct {
@@ -22,7 +24,7 @@ type setupOutcome struct {
 
 // runProjectSetupWith executa o -setup (Etapa 0 / SCAN) registrando telemetria em sucesso e erro.
 // Devolve error em vez de chamar fatal para que a execução seja gravada antes de qualquer os.Exit.
-func runProjectSetupWith(reader *bufio.Reader, scout AgentBinding, defaultDocs string, jsonMetrics bool,
+func runProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics bool,
 	runScout scoutRunner, now func() time.Time) (out setupOutcome, err error) {
 	if now == nil {
 		now = time.Now
@@ -47,14 +49,14 @@ func runProjectSetupWith(reader *bufio.Reader, scout AgentBinding, defaultDocs s
 	}
 	out.DocsDir = targetDocsDir
 
-	if e := ensureMakerCycleDirs(); e != nil {
+	if e := core.EnsureMakerCycleDirs(); e != nil {
 		return out, fmt.Errorf("Erro ao criar estrutura .makercycle/: %v", e)
 	}
-	if e := ensureDocsDirs(targetDocsDir); e != nil {
+	if e := core.EnsureDocsDirs(targetDocsDir); e != nil {
 		return out, fmt.Errorf("Erro ao criar estrutura de pastas em %s: %v", targetDocsDir, e)
 	}
 	startRunLog(targetDocsDir, "stage0")
-	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(StackConfig{Name: "(n/a — Etapa 0 Scan)"}, []AgentBinding{scout},
+	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(core.StackConfig{Name: "(n/a — Etapa 0 Scan)"}, []core.AgentBinding{scout},
 		"", "", 0, 0, targetDocsDir))
 	logEvent("RunID da Etapa 0: %s", tel.RunID)
 
@@ -107,7 +109,7 @@ func runProjectSetupWith(reader *bufio.Reader, scout AgentBinding, defaultDocs s
 	return out, nil
 }
 
-func runProjectSetup(reader *bufio.Reader, scout AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
+func runProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
 	var err error
 	if manual {
 		runner := manualScoutRunner(manualReviewer{Enabled: true, In: reader, Out: os.Stdout}, runScoutAgentWithFeedback)

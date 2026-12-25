@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func parseJSONUsage(raw string) (text string, stats TokenStats, hasUsage bool, ok bool) {
+func ParseJSONUsage(raw string) (text string, stats TokenStats, hasUsage bool, ok bool) {
 	var candidatePayload map[string]any
 	var firstValidPayload map[string]any
 
@@ -89,7 +89,7 @@ var (
 	tokenOutRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_])(?:output|completion|candidates)[_\s-]*tokens["'\s:=]+(\d{1,3}(?:,\d{3})+|\d+)`)
 )
 
-func extractOrEstimateTokens(prompt, output string) TokenStats {
+func ExtractOrEstimateTokens(prompt, output string) TokenStats {
 	mIn := tokenInRe.FindStringSubmatch(output)
 	mOut := tokenOutRe.FindStringSubmatch(output)
 	if mIn != nil && mOut != nil {

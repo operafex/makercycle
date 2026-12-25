@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -14,7 +15,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestStackEnvValues(t *testing.T) {
-	got := stackEnvValues(StackConfig{Name: "Go", TestCmd: "go test ./...", TypeCmd: "go vet ./...", LintCmd: ""})
+	got := stackEnvValues(core.StackConfig{Name: "Go", TestCmd: "go test ./...", TypeCmd: "go vet ./...", LintCmd: ""})
 	want := map[string]string{
 		"MC_STACK_NAME": "Go",
 		"MC_TEST_CMD":   "go test ./...",
@@ -136,7 +137,7 @@ func TestWriteProjectEnvMissingFileNotCreatedOnError(t *testing.T) {
 
 func TestWriteThenLoadProjectStackRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "project.env")
-	want := StackConfig{Name: "TypeScript + Node.js", TestCmd: "npm test -- --runInBand", TypeCmd: "npx tsc --noEmit", LintCmd: "npm run lint"}
+	want := core.StackConfig{Name: "TypeScript + Node.js", TestCmd: "npm test -- --runInBand", TypeCmd: "npx tsc --noEmit", LintCmd: "npm run lint"}
 	if err := writeProjectEnv(p, stackEnvValues(want)); err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -187,7 +188,7 @@ func TestSetupProjectEnvUndetectedPreservesManualStack(t *testing.T) {
 	if ok {
 		t.Fatalf("diretório vazio não deveria detectar stack, veio %+v", got)
 	}
-	assertStack(t, got, StackConfig{})
+	assertStack(t, got, core.StackConfig{})
 
 	content := testutil.ReadString(t, p)
 	if !strings.Contains(content, "MC_DOCS_DIR=\"docs\"\n") || !strings.Contains(content, "MC_EXISTING_DOCS=\"\"\n") {
@@ -197,7 +198,7 @@ func TestSetupProjectEnvUndetectedPreservesManualStack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stack manual deve ser preservada: %v", err)
 	}
-	assertStack(t, loaded, StackConfig{Name: "Python", TestCmd: "pytest"})
+	assertStack(t, loaded, core.StackConfig{Name: "Python", TestCmd: "pytest"})
 }
 
 func TestSetupProjectEnvDetectedOverridesStackKeepsCustomKeys(t *testing.T) {

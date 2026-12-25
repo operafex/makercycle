@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -65,9 +66,9 @@ func runSetupFlow(t *testing.T, input string) (setupOutcome, string, []string, e
 	defaultPromptTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { defaultPromptTimeout = orig })
 	var detected []string
-	runScout := func(_ AgentBinding, _, _, detectedName string, _ bool) (TokenStats, error) {
+	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
 		detected = append(detected, detectedName)
-		return TokenStats{Input: 1, Output: 1, Total: 2}, nil
+		return core.TokenStats{Input: 1, Output: 1, Total: 2}, nil
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome

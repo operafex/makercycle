@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -411,13 +412,13 @@ var _ scoutFeedbackRunner = runScoutAgentWithFeedback
 type fakeScoutCall struct{ docsDir, feedback string }
 
 func fakeScoutBase(calls *[]fakeScoutCall, errs ...error) scoutFeedbackRunner {
-	return func(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (TokenStats, error) {
+	return func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error) {
 		*calls = append(*calls, fakeScoutCall{docsDir, feedback})
 		var err error
 		if i := len(*calls) - 1; i < len(errs) {
 			err = errs[i]
 		}
-		return TokenStats{Input: 10, Output: 5, Total: 15}, err
+		return core.TokenStats{Input: 10, Output: 5, Total: 15}, err
 	}
 }
 
@@ -439,7 +440,7 @@ func TestManualScoutRunner(t *testing.T) {
 			var out strings.Builder
 			m := manualReviewer{Enabled: true, In: bufio.NewReader(strings.NewReader(c.input)), Out: &out}
 			run := manualScoutRunner(m, fakeScoutBase(&calls))
-			stats, err := run(AgentBinding{}, "wiki", "", "Go", true)
+			stats, err := run(core.AgentBinding{}, "wiki", "", "Go", true)
 			if c.abort != errors.Is(err, errManualAborted) || (!c.abort && err != nil) {
 				t.Fatalf("erro = %v (abort esperado: %v)", err, c.abort)
 			}
@@ -462,7 +463,7 @@ func TestManualScoutRunnerPropagatesScoutError(t *testing.T) {
 	var out strings.Builder
 	boom := errors.New("scout falhou")
 	m := manualReviewer{Enabled: true, In: bufio.NewReader(strings.NewReader("q\n")), Out: &out}
-	_, err := manualScoutRunner(m, fakeScoutBase(&calls, boom))(AgentBinding{}, "docs", "", "", true)
+	_, err := manualScoutRunner(m, fakeScoutBase(&calls, boom))(core.AgentBinding{}, "docs", "", "", true)
 	if !errors.Is(err, boom) {
 		t.Errorf("erro = %v; want %v", err, boom)
 	}

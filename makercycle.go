@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // activeWorktree é o worktree da execução em curso (nil = sem isolamento).
@@ -48,9 +50,9 @@ func main() {
 	versionFlag := flag.Bool("version", false, "Imprime a versão do makercycle e sai")
 	selectStackFlag := flag.Bool("select-stack", false, "Abre o menu de seleção de stack mesmo com .makercycle/config/project.env válido e salva a escolha")
 	stageFlag := flag.Int("stage", 1, "Etapa inicial do MakerCycle: 1 a 5 (1: Plan, 2: Challenge, 3: Make, 4: Verify, 5: Gate)")
-	maxAttempts := flag.Int("max-attempts", getEnvInt("MC_MAX_ATTEMPTS", 3), "Limite máximo de tentativas no loop (Circuit Breaker)")
-	docsDirFlag := flag.String("docs-dir", getEnv("MC_DOCS_DIR", getEnv("MC_DEFAULT_DOCS_DIR", "docs")), "Diretório de documentação")
-	var refFlags stringList
+	maxAttempts := flag.Int("max-attempts", core.GetEnvInt("MC_MAX_ATTEMPTS", 3), "Limite máximo de tentativas no loop (Circuit Breaker)")
+	docsDirFlag := flag.String("docs-dir", core.GetEnv("MC_DOCS_DIR", core.GetEnv("MC_DEFAULT_DOCS_DIR", "docs")), "Diretório de documentação")
+	var refFlags core.StringList
 	flag.Var(&refFlags, "ref", "Arquivo de referência para enriquecer a demanda (repetível; caminho direto ou nome dentro de <DOCS_DIR>/references/)")
 	manualFlag := flag.Bool("manual", false, "Pausa ao fim de cada etapa para revisão humana: [Enter]/c continua, r refaz com feedback, s salva checkpoint, q aborta")
 	watchFlag := flag.Bool("watch", false, "Acompanha .makercycle/state/PROGRESS.json em tempo real (Go puro, sem LLM) até o fim da execução")
@@ -59,34 +61,34 @@ func main() {
 	jsonMetrics := flag.Bool("json-metrics", true, "Extrai contagem exata de tokens via --output-format json quando suportado")
 
 	// Bindings desacoplados: troque via .makercycle/config/models.env ou flags CLI
-	onbBin := flag.String("scout-bin", getEnv("MC_SCOUT_BIN", "claude"), "Binário da Etapa 0 (SCOUT)")
-	onbModel := flag.String("scout-model", getEnv("MC_SCOUT_MODEL", "opus"), "Modelo da Etapa 0 (SCOUT)")
-	onbArgs := flag.String("scout-args", getEnv("MC_SCOUT_ARGS", ""), "Argumentos extras do CLI da Etapa 0 (SCOUT)")
+	onbBin := flag.String("scout-bin", core.GetEnv("MC_SCOUT_BIN", "claude"), "Binário da Etapa 0 (SCOUT)")
+	onbModel := flag.String("scout-model", core.GetEnv("MC_SCOUT_MODEL", "opus"), "Modelo da Etapa 0 (SCOUT)")
+	onbArgs := flag.String("scout-args", core.GetEnv("MC_SCOUT_ARGS", ""), "Argumentos extras do CLI da Etapa 0 (SCOUT)")
 
-	archBin := flag.String("planner-bin", getEnv("MC_PLANNER_BIN", "claude"), "Binário da Etapa 1 (PLANNER)")
-	archModel := flag.String("planner-model", getEnv("MC_PLANNER_MODEL", "opus"), "Modelo da Etapa 1 (PLANNER)")
-	archSkill := flag.String("planner-skill", getEnv("MC_PLANNER_SKILL", "obra/superpowers"), "Skill da Etapa 1 (PLANNER)")
-	archArgs := flag.String("planner-args", getEnv("MC_PLANNER_ARGS", ""), "Argumentos extras do CLI da Etapa 1 (PLANNER)")
+	archBin := flag.String("planner-bin", core.GetEnv("MC_PLANNER_BIN", "claude"), "Binário da Etapa 1 (PLANNER)")
+	archModel := flag.String("planner-model", core.GetEnv("MC_PLANNER_MODEL", "opus"), "Modelo da Etapa 1 (PLANNER)")
+	archSkill := flag.String("planner-skill", core.GetEnv("MC_PLANNER_SKILL", "obra/superpowers"), "Skill da Etapa 1 (PLANNER)")
+	archArgs := flag.String("planner-args", core.GetEnv("MC_PLANNER_ARGS", ""), "Argumentos extras do CLI da Etapa 1 (PLANNER)")
 
-	skepBin := flag.String("critic-bin", getEnv("MC_CRITIC_BIN", "agy"), "Binário da Etapa 2 (CRITIC)")
-	skepModel := flag.String("critic-model", getEnv("MC_CRITIC_MODEL", "GPT-OSS 120B (Medium)"), "Modelo da Etapa 2 (CRITIC)")
-	skepSkill := flag.String("critic-skill", getEnv("MC_CRITIC_SKILL", "google/elephant-goldfish-model"), "Skill da Etapa 2 (CRITIC)")
-	skepArgs := flag.String("critic-args", getEnv("MC_CRITIC_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 2 (CRITIC)")
+	skepBin := flag.String("critic-bin", core.GetEnv("MC_CRITIC_BIN", "agy"), "Binário da Etapa 2 (CRITIC)")
+	skepModel := flag.String("critic-model", core.GetEnv("MC_CRITIC_MODEL", "GPT-OSS 120B (Medium)"), "Modelo da Etapa 2 (CRITIC)")
+	skepSkill := flag.String("critic-skill", core.GetEnv("MC_CRITIC_SKILL", "google/elephant-goldfish-model"), "Skill da Etapa 2 (CRITIC)")
+	skepArgs := flag.String("critic-args", core.GetEnv("MC_CRITIC_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 2 (CRITIC)")
 
-	buildBin := flag.String("maker-bin", getEnv("MC_MAKER_BIN", "agy"), "Binário da Etapa 3 (MAKER)")
-	buildModel := flag.String("maker-model", getEnv("MC_MAKER_MODEL", "Gemini 3.8 Flash (High)"), "Modelo da Etapa 3 (MAKER)")
-	buildArgs := flag.String("maker-args", getEnv("MC_MAKER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 3 (MAKER)")
-	buildSkill := flag.String("maker-skill", getEnv("MC_MAKER_SKILL", ""), "Skill(s) da Etapa 3 (MAKER), separadas por vírgula")
+	buildBin := flag.String("maker-bin", core.GetEnv("MC_MAKER_BIN", "agy"), "Binário da Etapa 3 (MAKER)")
+	buildModel := flag.String("maker-model", core.GetEnv("MC_MAKER_MODEL", "Gemini 3.8 Flash (High)"), "Modelo da Etapa 3 (MAKER)")
+	buildArgs := flag.String("maker-args", core.GetEnv("MC_MAKER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 3 (MAKER)")
+	buildSkill := flag.String("maker-skill", core.GetEnv("MC_MAKER_SKILL", ""), "Skill(s) da Etapa 3 (MAKER), separadas por vírgula")
 
-	sentBin := flag.String("auditor-bin", getEnv("MC_AUDITOR_BIN", "agy"), "Binário da Etapa 4B (AUDITOR)")
-	sentModel := flag.String("auditor-model", getEnv("MC_AUDITOR_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 4B (AUDITOR)")
-	sentSkill := flag.String("auditor-skill", getEnv("MC_AUDITOR_SKILL", "cloudflare/security-audit-skill"), "Skill da Etapa 4B (AUDITOR)")
-	sentArgs := flag.String("auditor-args", getEnv("MC_AUDITOR_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 4B (AUDITOR)")
+	sentBin := flag.String("auditor-bin", core.GetEnv("MC_AUDITOR_BIN", "agy"), "Binário da Etapa 4B (AUDITOR)")
+	sentModel := flag.String("auditor-model", core.GetEnv("MC_AUDITOR_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 4B (AUDITOR)")
+	sentSkill := flag.String("auditor-skill", core.GetEnv("MC_AUDITOR_SKILL", "cloudflare/security-audit-skill"), "Skill da Etapa 4B (AUDITOR)")
+	sentArgs := flag.String("auditor-args", core.GetEnv("MC_AUDITOR_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 4B (AUDITOR)")
 
-	arbBin := flag.String("gatekeeper-bin", getEnv("MC_GATEKEEPER_BIN", "agy"), "Binário da Etapa 5 (GATEKEEPER)")
-	arbModel := flag.String("gatekeeper-model", getEnv("MC_GATEKEEPER_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 5 (GATEKEEPER)")
-	arbArgs := flag.String("gatekeeper-args", getEnv("MC_GATEKEEPER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 5 (GATEKEEPER)")
-	arbSkill := flag.String("gatekeeper-skill", getEnv("MC_GATEKEEPER_SKILL", ""), "Skill(s) da Etapa 5 (GATEKEEPER), separadas por vírgula")
+	arbBin := flag.String("gatekeeper-bin", core.GetEnv("MC_GATEKEEPER_BIN", "agy"), "Binário da Etapa 5 (GATEKEEPER)")
+	arbModel := flag.String("gatekeeper-model", core.GetEnv("MC_GATEKEEPER_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 5 (GATEKEEPER)")
+	arbArgs := flag.String("gatekeeper-args", core.GetEnv("MC_GATEKEEPER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 5 (GATEKEEPER)")
+	arbSkill := flag.String("gatekeeper-skill", core.GetEnv("MC_GATEKEEPER_SKILL", ""), "Skill(s) da Etapa 5 (GATEKEEPER), separadas por vírgula")
 
 	uiSkill := flag.String("ui-skill", uiSkillFromEnv(os.Getenv), "Skill de UI anexada ao MAKER/GATEKEEPER quando o PLAN.md marca UI_SKILL: REQUIRED (MC_UI_SKILL)")
 	noUI := flag.Bool("no-ui", false, "Desliga a injeção da skill de UI nesta execução, ignorando o UI_SKILL do PLAN.md")
@@ -121,7 +123,7 @@ func main() {
 	// Monitor local (PRD 4, A3): Go puro, sem LLM e sem chave de API; roda antes de validar flags e de criar .makercycle/.
 	if *watchFlag {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-		st, werr := runWatch(ctx, watchConfig{Path: progressPath, Out: os.Stdout, TTY: isTerminal(os.Stdout), Interval: time.Second, Now: time.Now})
+		st, werr := runWatch(ctx, watchConfig{Path: progressPath, Out: os.Stdout, TTY: core.IsTerminal(os.Stdout), Interval: time.Second, Now: time.Now})
 		stop()
 		if werr != nil && !errors.Is(werr, context.Canceled) {
 			fmt.Fprintln(os.Stderr, werr)
@@ -163,16 +165,16 @@ func main() {
 		fatal("%v", err)
 	}
 
-	if err := ensureMakerCycleDirs(); err != nil {
+	if err := core.EnsureMakerCycleDirs(); err != nil {
 		fatal("Erro ao criar estrutura .makercycle/: %v", err)
 	}
 
-	scout := AgentBinding{Label: "ETAPA 0", Stage: "SCAN", Alias: "SCOUT", Bin: *onbBin, Model: *onbModel, Args: *onbArgs}
-	planner := AgentBinding{Label: "ETAPA 1", Stage: "PLAN", Alias: "PLANNER", Bin: *archBin, Model: *archModel, Skill: *archSkill, Args: *archArgs}
-	critic := AgentBinding{Label: "ETAPA 2", Stage: "CHALLENGE", Alias: "CRITIC", Bin: *skepBin, Model: *skepModel, Skill: *skepSkill, Args: *skepArgs}
-	maker := AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: *buildBin, Model: *buildModel, Skill: *buildSkill, Args: *buildArgs}
-	auditor := AgentBinding{Label: "ETAPA 4B", Stage: "VERIFY: HARDEN", Alias: "AUDITOR", Bin: *sentBin, Model: *sentModel, Skill: *sentSkill, Args: *sentArgs}
-	gatekeeper := AgentBinding{Label: "ETAPA 5", Stage: "GATE", Alias: "GATEKEEPER", Bin: *arbBin, Model: *arbModel, Skill: *arbSkill, Args: *arbArgs}
+	scout := core.AgentBinding{Label: "ETAPA 0", Stage: "SCAN", Alias: "SCOUT", Bin: *onbBin, Model: *onbModel, Args: *onbArgs}
+	planner := core.AgentBinding{Label: "ETAPA 1", Stage: "PLAN", Alias: "PLANNER", Bin: *archBin, Model: *archModel, Skill: *archSkill, Args: *archArgs}
+	critic := core.AgentBinding{Label: "ETAPA 2", Stage: "CHALLENGE", Alias: "CRITIC", Bin: *skepBin, Model: *skepModel, Skill: *skepSkill, Args: *skepArgs}
+	maker := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: *buildBin, Model: *buildModel, Skill: *buildSkill, Args: *buildArgs}
+	auditor := core.AgentBinding{Label: "ETAPA 4B", Stage: "VERIFY: HARDEN", Alias: "AUDITOR", Bin: *sentBin, Model: *sentModel, Skill: *sentSkill, Args: *sentArgs}
+	gatekeeper := core.AgentBinding{Label: "ETAPA 5", Stage: "GATE", Alias: "GATEKEEPER", Bin: *arbBin, Model: *arbModel, Skill: *arbSkill, Args: *arbArgs}
 
 	reader := bufio.NewReader(os.Stdin)
 
@@ -186,7 +188,7 @@ func main() {
 		}
 		runInit(initOptions{
 			DocsDir:     initDocs,
-			Agents:      []AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
+			Agents:      []core.AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
 			Force:       *force,
 			ForceSkills: *forceSkills,
 			InitSkills:  *initSkillsFlag,
@@ -241,7 +243,7 @@ func main() {
 	var (
 		startStage   int
 		firstAttempt = 1
-		stack        StackConfig
+		stack        core.StackConfig
 		demandFile   string
 		task         = strings.TrimSpace(*taskFlag)
 	)
@@ -275,7 +277,7 @@ func main() {
 		}
 	} else {
 		var stageErr error
-		startStage, stageErr = resolveStage(*stageFlag)
+		startStage, stageErr = core.ResolveStage(*stageFlag)
 		if stageErr != nil {
 			fatal("%v", stageErr)
 		}
@@ -328,7 +330,7 @@ func main() {
 		refiner := resolveRefineBinding(planner, os.Getenv)
 		printBanner("REFINAMENTO — -refine", fmt.Sprintf("Modelo: %s (%s) | até %d perguntas", refiner.Model, refiner.Bin, refineMaxQuestions))
 		res, rerr := runRefine(task, docsDir, refineDeps{
-			Run: func(p string) (string, TokenStats, error) {
+			Run: func(p string) (string, core.TokenStats, error) {
 				start := time.Now()
 				r := runAgentStep(refiner, p, *jsonMetrics, authMode, omni)
 				recordEventTelemetry(runID, "S1R", refiner.Alias, r.Model, 1, r.Stats, time.Since(start).Seconds())
@@ -373,7 +375,7 @@ func main() {
 	// Log completo da execução em <DOCS_DIR>/logs/ (um arquivo por execução).
 	logSuffix := fmt.Sprintf("stage%d", startStage)
 	if task != "" {
-		logSuffix = slugify(task)
+		logSuffix = core.Slugify(task)
 	}
 	startRunLog(docsDir, logSuffix)
 	logName := ""
@@ -386,14 +388,14 @@ func main() {
 		fmt.Printf("\n[DOCS] Demanda registrada em: %s\n", demandFile)
 	}
 
-	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(stack, []AgentBinding{planner, critic, maker, auditor, gatekeeper},
+	logBlock("CABEÇALHO DA EXECUÇÃO", buildRunHeader(stack, []core.AgentBinding{planner, critic, maker, auditor, gatekeeper},
 		task, demandFile, startStage, *maxAttempts, docsDir))
 	if len(refs) > 0 {
 		fmt.Printf("[DOCS] Referências anexadas à demanda: %s\n", strings.Join(refs, ", "))
 		logEvent("Referências anexadas à demanda: %s", strings.Join(refs, ", "))
 	}
 
-	var totalTokens TokenStats
+	var totalTokens core.TokenStats
 	notifyEnabled, err := resolveNotifyEnabled(os.Getenv)
 	if err != nil {
 		fatal("%v", err)
@@ -402,7 +404,7 @@ func main() {
 	if runLog != nil {
 		progressLog = runLog.Path
 	}
-	progress := newProgressReporter(progressConfig{Path: wt.MainPath(progressPath), Lines: progressLinesWriter(isTerminal(os.Stdout), os.Stderr),
+	progress := newProgressReporter(progressConfig{Path: wt.MainPath(progressPath), Lines: progressLinesWriter(core.IsTerminal(os.Stdout), os.Stderr),
 		Notify: newNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, startDetached), Now: time.Now,
 		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
 	onExit(func(code int) { progress.Finish(progressExitOutcome(code)) })
@@ -521,7 +523,7 @@ func main() {
 		finish(exitManualAbort)
 	}
 	// pending = tokens ainda não somados a totalTokens (só não-zero nas E1/E2, cujo total é somado pelo runSpecLoop).
-	handleManualAction := func(stageCode, action string, err error, attempt int, specApproved bool, pending TokenStats) {
+	handleManualAction := func(stageCode, action string, err error, attempt int, specApproved bool, pending core.TokenStats) {
 		if err != nil {
 			fatal("%v", err)
 		}
@@ -557,7 +559,7 @@ func main() {
 				if res.Err != nil {
 					return nil, res.Err
 				}
-				content, readErr := readFile(impactTargetsPath)
+				content, readErr := core.ReadFile(impactTargetsPath)
 				if readErr != nil {
 					return nil, readErr
 				}
@@ -576,11 +578,11 @@ func main() {
 				if wErr := writeImpactReport(impactReportPath, impactOut.Report); wErr != nil {
 					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", impactReportPath, wErr)
 					logEvent("AVISO: falha ao gravar %s: %v", impactReportPath, wErr)
-				} else if content, rErr := readFile(impactReportPath); rErr == nil {
+				} else if content, rErr := core.ReadFile(impactReportPath); rErr == nil {
 					logBlock(impactReportPath, content)
 				}
 			}
-			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, TokenStats{}, impactOut.Duration.Seconds())
+			recordEventTelemetry(runID, "S1G", "GRAPH", graphCfg.Bin, 1, core.TokenStats{}, impactOut.Duration.Seconds())
 		}
 
 		// Grafo de conhecimento (PRD 3): independente do CodeGraph; qualquer falha vira [AVISO] e o ciclo segue.
@@ -601,11 +603,11 @@ func main() {
 				if wErr := writeKnowledgeReport(knowledgeImpactPath, knowledgeOut.Report, docsDir); wErr != nil {
 					fmt.Printf("[AVISO] Não foi possível gravar %s: %v\n", knowledgeImpactPath, wErr)
 					logEvent("AVISO: falha ao gravar %s: %v", knowledgeImpactPath, wErr)
-				} else if content, rErr := readFile(knowledgeImpactPath); rErr == nil {
+				} else if content, rErr := core.ReadFile(knowledgeImpactPath); rErr == nil {
 					logBlock(knowledgeImpactPath, content)
 				}
 			}
-			recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, TokenStats{}, knowledgeOut.Duration.Seconds())
+			recordEventTelemetry(runID, "S1K", "KNOWLEDGE_GRAPH", knowledgeCfg.Bin, 1, core.TokenStats{}, knowledgeOut.Duration.Seconds())
 		}
 	} else {
 		if graphCfg.Enabled {
@@ -636,7 +638,7 @@ func main() {
 				"GATEKEEPER": gatekeeper.Bin + "/" + gatekeeper.Model,
 			},
 		}
-		experimentHook = func(status string, tokens TokenStats, plan planTelemetry) {
+		experimentHook = func(status string, tokens core.TokenStats, plan planTelemetry) {
 			experimentHook = nil // finaliza uma vez só
 			res := experimentResult{
 				Status: status, Tokens: tokens, Plan: plan, Duration: time.Since(runStart),
@@ -644,17 +646,17 @@ func main() {
 			}
 			res.Changed, _ = gitChangedFiles()
 			res.Diff, _ = execCapture("git", []string{"diff", "HEAD"})
-			if planContent, rErr := readFile(planFilePath); rErr == nil {
+			if planContent, rErr := core.ReadFile(planFilePath); rErr == nil {
 				res.Tasks = parsePlanTasks(planContent)
 			}
 			if impactAvailable(impactReportPath) {
-				if impactContent, rErr := readFile(impactReportPath); rErr == nil {
+				if impactContent, rErr := core.ReadFile(impactReportPath); rErr == nil {
 					res.ImpactAvailable = true
 					res.ImpactFiles = parseImpactFiles(impactContent)
 				}
 			}
 			if knowledgeAvailable(knowledgeImpactPath) {
-				if knowledgeContent, rErr := readFile(knowledgeImpactPath); rErr == nil {
+				if knowledgeContent, rErr := core.ReadFile(knowledgeImpactPath); rErr == nil {
 					res.KnowledgeAvailable = true
 					res.KnowledgeFiles = parseKnowledgeFiles(knowledgeContent)
 				}
@@ -700,11 +702,11 @@ func main() {
 	// =========================================================================
 	if startStage <= 2 {
 		criticAttempt := 1
-		var specTokens TokenStats // tokens de todas as execuções das E1/E2 (inclui os [r] do modo -manual)
+		var specTokens core.TokenStats // tokens de todas as execuções das E1/E2 (inclui os [r] do modo -manual)
 		deps := specLoopDeps{
 			RunPlanner: func(a int) AgentResult {
 				var res AgentResult
-				var acc TokenStats
+				var acc core.TokenStats
 				action, err := reviewer.Review("E1", func(fb string) bool {
 					printBanner(fmt.Sprintf("ETAPA 1: PLAN — PLANNER (Tentativa %d/%d)", a, *maxAttempts),
 						fmt.Sprintf("Skill: %s | Modelo: %s (%s)%s", planner.Skill, planner.Model, planner.Bin, planEffortBannerSuffix(planEffortLevel, planMaxFiles)))
@@ -729,7 +731,7 @@ func main() {
 			RunCritic: func(a int) AgentResult {
 				criticAttempt = a
 				var res AgentResult
-				var acc TokenStats
+				var acc core.TokenStats
 				action, err := reviewer.Review("E2", func(fb string) bool {
 					_ = os.Remove(specReviewPath) // um [r] não pode ler o parecer da execução anterior
 					printBanner(fmt.Sprintf("ETAPA 2: CHALLENGE — CRITIC (Tentativa %d/%d)", a, *maxAttempts),
@@ -751,7 +753,7 @@ func main() {
 				res.Stats = acc
 				specApproved := false
 				if action == manualActionSave {
-					review, _ := readFile(specReviewPath)
+					review, _ := core.ReadFile(specReviewPath)
 					specApproved = strings.Contains(review, specApprovedMarker)
 				}
 				handleManualAction("E2", action, err, 1, specApproved, specTokens)
@@ -759,7 +761,7 @@ func main() {
 			},
 			ClearReview: func() { _ = os.Remove(specReviewPath) }, // evita ler um parecer de rodada anterior
 			ReadReview: func() (string, error) {
-				c, err := readFile(specReviewPath)
+				c, err := core.ReadFile(specReviewPath)
 				if err == nil {
 					logBlock(specReviewPath+" (tentativa "+strconv.Itoa(criticAttempt)+")", c)
 				}
@@ -832,7 +834,7 @@ func main() {
 			if res.Err != nil {
 				fatal("Falha na Etapa 3 (MAKER): %v (verifique MC_MAKER_MODEL/MC_MAKER_BIN em .makercycle/config/models.env)", res.Err)
 			}
-			handleManualAction("E3", action, err, attempt, false, TokenStats{})
+			handleManualAction("E3", action, err, attempt, false, core.TokenStats{})
 		}
 
 		// ETAPA 4A & 4B — VERIFY
@@ -867,7 +869,7 @@ func main() {
 				verifyDur += time.Since(vStart)
 				return true
 			})
-			handleManualAction("E4A", action, err, attempt, false, TokenStats{})
+			handleManualAction("E4A", action, err, attempt, false, core.TokenStats{})
 			if reviewer.Enabled {
 				checksPassed = verifyReportPassed(".makercycle/state/VERIFY_REPORT.md", checksPassed) // vale a edição manual
 			}
@@ -896,7 +898,7 @@ func main() {
 					fmt.Printf("[AVISO] AUDITOR (AppSec) retornou erro de processo: %v\n", res.Err)
 					logEvent("AVISO: AUDITOR retornou erro de processo: %v", res.Err)
 				}
-				if secContent, readErr := readFile(secReportPath); readErr == nil {
+				if secContent, readErr := core.ReadFile(secReportPath); readErr == nil {
 					logBlock(".makercycle/state/SECURITY_REPORT.md (tentativa "+strconv.Itoa(attempt)+")", secContent)
 				}
 				if fi, statErr := os.Stat(secReportPath); statErr != nil {
@@ -911,13 +913,13 @@ func main() {
 			if res.Quota {
 				handleQuotaPause(4, auditor.Label+": "+auditor.Stage, res, attempt)
 			}
-			handleManualAction("E4B", action, err, attempt, false, TokenStats{})
+			handleManualAction("E4B", action, err, attempt, false, core.TokenStats{})
 		}
 
 		// ETAPA 5 — GATE: GATEKEEPER
 		if shouldRunStage(5, startStage, attempt, firstAttempt) {
 			if startStage == 5 && attempt == firstAttempt {
-				if content, err := readFile(".makercycle/state/VERIFY_REPORT.md"); err == nil {
+				if content, err := core.ReadFile(".makercycle/state/VERIFY_REPORT.md"); err == nil {
 					checksPassed = strings.Contains(content, "ALL_CHECKS_PASSED")
 				}
 			}
@@ -951,7 +953,7 @@ func main() {
 			fmt.Printf("[TOKENS ACUMULADOS NO MAKERCYCLE] %s\n", totalTokens.Format())
 			logEvent("TOKENS ACUMULADOS NO MAKERCYCLE: %s", totalTokens.Format())
 
-			decisionContent, err := readFile(".makercycle/state/DECISION.md")
+			decisionContent, err := core.ReadFile(".makercycle/state/DECISION.md")
 			if err != nil {
 				fatal("Não foi possível ler .makercycle/state/DECISION.md: %v", err)
 			}

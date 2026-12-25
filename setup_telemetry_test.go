@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -40,15 +41,15 @@ func TestSetupStackLabel(t *testing.T) {
 	cases := []struct {
 		id       string
 		detected string
-		saved    StackConfig
+		saved    core.StackConfig
 		err      error
 		want     string
 	}{
-		{"ST-H1 stack salva prevalece", "Go", StackConfig{Name: "Ruby on Rails"}, nil, "Ruby on Rails"},
-		{"ST-H2 sem project.env usa a detectada", "Go", StackConfig{}, loadErr, "Go"},
-		{"ST-E1 nome salvo em branco usa a detectada", "Go", StackConfig{Name: "   "}, nil, "Go"},
-		{"ST-E2 nada detectado nem salvo", "", StackConfig{}, loadErr, "(não detectada)"},
-		{"ST-E3 detectada em branco", "  ", StackConfig{}, loadErr, "(não detectada)"},
+		{"ST-H1 stack salva prevalece", "Go", core.StackConfig{Name: "Ruby on Rails"}, nil, "Ruby on Rails"},
+		{"ST-H2 sem project.env usa a detectada", "Go", core.StackConfig{}, loadErr, "Go"},
+		{"ST-E1 nome salvo em branco usa a detectada", "Go", core.StackConfig{Name: "   "}, nil, "Go"},
+		{"ST-E2 nada detectado nem salvo", "", core.StackConfig{}, loadErr, "(não detectada)"},
+		{"ST-E3 detectada em branco", "  ", core.StackConfig{}, loadErr, "(não detectada)"},
 	}
 	for _, c := range cases {
 		t.Run(c.id, func(t *testing.T) {
@@ -134,7 +135,7 @@ func TestSetupTelemetryRecordScoutSuccessWritesS0Event(t *testing.T) {
 	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
-	status := tel.RecordScout(TokenStats{Input: 100, Output: 20, Total: 120}, 42.5, nil)
+	status := tel.RecordScout(core.TokenStats{Input: 100, Output: 20, Total: 120}, 42.5, nil)
 	if status != "SUCCESS" {
 		t.Errorf("status do evento = %q; want SUCCESS", status)
 	}
@@ -161,7 +162,7 @@ func TestSetupTelemetryRecordScoutErrorStillWritesEvent(t *testing.T) {
 	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
-	if status := tel.RecordScout(TokenStats{Input: 10, Output: 5, Total: 15}, 7, errors.New("boom")); status != "ERROR" {
+	if status := tel.RecordScout(core.TokenStats{Input: 10, Output: 5, Total: 15}, 7, errors.New("boom")); status != "ERROR" {
 		t.Errorf("status do evento = %q; want ERROR", status)
 	}
 	rows := testutil.ReadCSV(t, eventsPathT())
@@ -174,7 +175,7 @@ func TestSetupTelemetryRecordScoutNegativeDurationIsZero(t *testing.T) {
 	testutil.ChdirTemp(t)
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("m", now)
-	tel.RecordScout(TokenStats{}, -3, nil)
+	tel.RecordScout(core.TokenStats{}, -3, nil)
 	rows := testutil.ReadCSV(t, eventsPathT())
 	if rows[1][9] != "0.000" {
 		t.Errorf("duração negativa deve virar 0.000, veio %q", rows[1][9])
@@ -186,7 +187,7 @@ func TestSetupTelemetryFinishSuccessWritesRunAndTelemetryMD(t *testing.T) {
 	now, advance := fakeClock(setupT0)
 	tel := newSetupTelemetry("opus", now)
 	advance(42 * time.Second)
-	tel.RecordScout(TokenStats{Input: 100, Output: 20, Total: 120}, 42, nil)
+	tel.RecordScout(core.TokenStats{Input: 100, Output: 20, Total: 120}, 42, nil)
 	advance(1 * time.Second)
 	if got := tel.Finish("Go", nil); got != "SETUP_OK" {
 		t.Errorf("Finish = %q; want SETUP_OK", got)
@@ -225,7 +226,7 @@ func TestSetupTelemetryFinishErrorAfterScout(t *testing.T) {
 	tel := newSetupTelemetry("opus", now)
 	scoutErr := errors.New("Falha na Etapa 0 (SCOUT): boom")
 	advance(7 * time.Second)
-	tel.RecordScout(TokenStats{Input: 10, Output: 5, Total: 15}, 7, scoutErr)
+	tel.RecordScout(core.TokenStats{Input: 10, Output: 5, Total: 15}, 7, scoutErr)
 	if got := tel.Finish("Go", scoutErr); got != "ERROR" {
 		t.Errorf("Finish = %q; want ERROR", got)
 	}
@@ -291,7 +292,7 @@ func TestSetupTelemetryWriteFailureOnlyWarns(t *testing.T) {
 	}
 	now, _ := fakeClock(setupT0)
 	tel := newSetupTelemetry("m", now)
-	if got := tel.RecordScout(TokenStats{Total: 1}, 1, nil); got != "SUCCESS" {
+	if got := tel.RecordScout(core.TokenStats{Total: 1}, 1, nil); got != "SUCCESS" {
 		t.Errorf("RecordScout = %q", got)
 	}
 	if got := tel.Finish("Go", nil); got != "SETUP_OK" {

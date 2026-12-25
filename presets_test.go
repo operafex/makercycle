@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -86,7 +87,7 @@ func TestStackPresetsContract(t *testing.T) {
 // PR-H2: o preset vira StackConfig com MC_BUILD_CMD no papel de MC_TYPE_CMD (executado na Etapa 4A).
 func TestStackPresetToStackConfig(t *testing.T) {
 	p := StackPreset{Name: "Rust", BuildCmd: "cargo build", TestCmd: "cargo test", LintCmd: "cargo clippy"}
-	assertStack(t, p.StackConfig(), StackConfig{Name: "Rust", TestCmd: "cargo test", TypeCmd: "cargo build", LintCmd: "cargo clippy"})
+	assertStack(t, p.StackConfig(), core.StackConfig{Name: "Rust", TestCmd: "cargo test", TypeCmd: "cargo build", LintCmd: "cargo clippy"})
 }
 
 // PR-H3: chaves gravadas em project.env (MC_STACK_NAME = MC_STACK da referência).
@@ -209,7 +210,7 @@ func TestConfirmSetupStackGreenfieldShowsPresets(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v\n%s", ok, err, out)
 	}
-	assertStack(t, s, StackConfig{Name: "Go", TestCmd: "go test -race ./...", TypeCmd: "go build ./...", LintCmd: "go vet ./..."})
+	assertStack(t, s, core.StackConfig{Name: "Go", TestCmd: "go test -race ./...", TypeCmd: "go build ./...", LintCmd: "go vet ./..."})
 	if !strings.Contains(out, stackPresetMenuTitle) {
 		t.Errorf("menu de presets não exibido:\n%s", out)
 	}

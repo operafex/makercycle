@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -30,7 +31,7 @@ type fakeRefineRunner struct {
 	prompts []string
 }
 
-func (f *fakeRefineRunner) run(prompt string) (string, TokenStats, error) {
+func (f *fakeRefineRunner) run(prompt string) (string, core.TokenStats, error) {
 	i := len(f.prompts)
 	f.prompts = append(f.prompts, prompt)
 	var err error
@@ -41,7 +42,7 @@ func (f *fakeRefineRunner) run(prompt string) (string, TokenStats, error) {
 	if i < len(f.outs) {
 		out = f.outs[i]
 	}
-	return out, TokenStats{Input: 100, Output: 10, Total: 110}, err
+	return out, core.TokenStats{Input: 100, Output: 10, Total: 110}, err
 }
 
 func refineDepsFor(f *fakeRefineRunner, stdin string, out *bytes.Buffer, ctxPath string) refineDeps {
@@ -162,8 +163,8 @@ func TestRunRefineHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPath := filepath.Join(docs, "references", slugify("Exportar relatório CSV")+".md")
-	if res.Path != wantPath || res.RefName != slugify("Exportar relatório CSV")+".md" || !res.Start {
+	wantPath := filepath.Join(docs, "references", core.Slugify("Exportar relatório CSV")+".md")
+	if res.Path != wantPath || res.RefName != core.Slugify("Exportar relatório CSV")+".md" || !res.Start {
 		t.Errorf("resultado = %+v; want %s, Start=true", res, wantPath)
 	}
 	if got := testutil.ReadString(t, wantPath); got != refineValidMD {
@@ -236,7 +237,7 @@ func TestRunRefineErrors(t *testing.T) {
 
 // RF-H8: binding econômico: herda o PLANNER e aceita MC_REFINE_BIN/MODEL/ARGS.
 func TestResolveRefineBinding(t *testing.T) {
-	planner := AgentBinding{Label: "ETAPA 1", Stage: "PLAN", Alias: "PLANNER", Bin: "claude", Model: "opus", Skill: "obra/superpowers", Args: "--x"}
+	planner := core.AgentBinding{Label: "ETAPA 1", Stage: "PLAN", Alias: "PLANNER", Bin: "claude", Model: "opus", Skill: "obra/superpowers", Args: "--x"}
 	b := resolveRefineBinding(planner, func(string) string { return "" })
 	if b.Bin != "claude" || b.Model != "opus" || b.Args != "--x" || b.Skill != "" || b.Alias != "REFINE" {
 		t.Errorf("sem env = %+v", b)

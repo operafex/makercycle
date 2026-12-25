@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -176,9 +177,9 @@ func TestRunProjectSetupAsksGraphsAfterDatabase(t *testing.T) {
 	host := newFakeGraphHost("codegraph", "graphify")
 	stubSetupGraphDeps(t, host)
 	callsBeforeScout := -1
-	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		callsBeforeScout = len(host.calls)
-		return TokenStats{Total: 1}, nil
+		return core.TokenStats{Total: 1}, nil
 	}
 	out, stdout, err := runSetupFlowWithScout(t, "\n\n6\n\n", runScout) // docs; confirma Go; sem banco; aceita grafos
 	if err != nil || out.Status != "SETUP_OK" {

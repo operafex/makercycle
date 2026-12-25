@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -15,9 +16,9 @@ import (
 
 const nestEnv = "MC_STACK_NAME=\"NestJS + Jest\"\nMC_TEST_CMD=\"npm run test\"\nMC_LINT_CMD=\"npm run lint\"\n"
 
-var wantNest = StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", LintCmd: "npm run lint"}
+var wantNest = core.StackConfig{Name: "NestJS + Jest", TestCmd: "npm run test", LintCmd: "npm run lint"}
 
-func runSelect(t *testing.T, envPath, input string) (StackConfig, string, error) {
+func runSelect(t *testing.T, envPath, input string) (core.StackConfig, string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	got, err := selectStack(bufio.NewReader(strings.NewReader(input)), &out, envPath)
@@ -89,7 +90,7 @@ func TestSelectStackDetectedCustom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	assertStack(t, got, StackConfig{Name: "Personalizada", TestCmd: "pytest", TypeCmd: "mypy .", LintCmd: "ruff check"})
+	assertStack(t, got, core.StackConfig{Name: "Personalizada", TestCmd: "pytest", TypeCmd: "mypy .", LintCmd: "ruff check"})
 }
 
 func TestSelectStackDetectedInvalidOption(t *testing.T) {
@@ -102,7 +103,7 @@ func TestSelectStackDetectedInvalidOption(t *testing.T) {
 		if !strings.Contains(err.Error(), "1 e 5") {
 			t.Fatalf("erro deve indicar o intervalo 1 e 5: %v", err)
 		}
-		assertStack(t, got, StackConfig{})
+		assertStack(t, got, core.StackConfig{})
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -26,7 +27,7 @@ func goProjectRoot(t *testing.T) (root, envPath string) {
 	return root, filepath.Join(root, ".makercycle", "config", "project.env")
 }
 
-func runConfirm(t *testing.T, root, envPath, input string) (StackConfig, bool, string, error) {
+func runConfirm(t *testing.T, root, envPath, input string) (core.StackConfig, bool, string, error) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(envPath), 0o755); err != nil {
 		t.Fatal(err)
@@ -111,7 +112,7 @@ func TestConfirmSetupStackWithoutDetectionDoesNotAsk(t *testing.T) {
 	}
 }
 
-func runResolve(t *testing.T, envPath, input string, force bool) (StackConfig, string, error) {
+func runResolve(t *testing.T, envPath, input string, force bool) (core.StackConfig, string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	s, err := resolveRunStack(bufio.NewReader(strings.NewReader(input)), &out, envPath, force)

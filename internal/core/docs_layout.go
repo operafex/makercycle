@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 )
 
 // ensureMakerCycleDirs cria .makercycle/{agents,config,state,telemetry}.
-func ensureMakerCycleDirs() error {
+func EnsureMakerCycleDirs() error {
 	for _, sub := range []string{"agents", "config", "state", "telemetry"} {
 		if err := os.MkdirAll(filepath.Join(".makercycle", sub), 0755); err != nil {
 			return err
@@ -18,7 +18,7 @@ func ensureMakerCycleDirs() error {
 }
 
 // ensureDocsDirs cria <docs>/demands, <docs>/logs e <docs>/references (com .gitkeep).
-func ensureDocsDirs(docsDir string) error {
+func EnsureDocsDirs(docsDir string) error {
 	for _, sub := range []string{"demands", "logs", "references"} {
 		if err := os.MkdirAll(filepath.Join(docsDir, sub), 0755); err != nil {
 			return err
@@ -34,7 +34,7 @@ func ensureDocsDirs(docsDir string) error {
 const docsStructureMarker = "## Estrutura de Documentação do makercycle"
 
 // ensureDocsStructureSection acrescenta ao PROJECT_CONTEXT.md a descrição da estrutura de pastas (idempotente).
-func ensureDocsStructureSection(contextPath, docsDir string) error {
+func EnsureDocsStructureSection(contextPath, docsDir string) error {
 	b, err := os.ReadFile(contextPath)
 	if err != nil {
 		return err

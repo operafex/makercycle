@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -546,8 +547,8 @@ func TestWorktreeTelemetryAndLogGoToMain(t *testing.T) {
 	oldPath := telemetryPath
 	telemetryPath = s.MainPath
 	t.Cleanup(func() { telemetryPath = oldPath })
-	recordEventTelemetry("42", "S1", "PLANNER", "m", 1, TokenStats{}, 1)
-	recordRunTelemetry("42", "Go", wtDemand, 3, 1, TokenStats{}, "APPROVED", "ok")
+	recordEventTelemetry("42", "S1", "PLANNER", "m", 1, core.TokenStats{}, 1)
+	recordRunTelemetry("42", "Go", wtDemand, 3, 1, core.TokenStats{}, "APPROVED", "ok")
 	for _, name := range []string{"runs.csv", "events.csv"} {
 		if rows := testutil.ReadCSV(t, filepath.Join(repo, ".makercycle", "telemetry", name)); len(rows) != 2 || rows[1][0] != "42" {
 			t.Errorf("%s na main = %v", name, rows)

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 func printBanner(title, subtitle string) {
@@ -67,7 +69,7 @@ func finish(code int) {
 	os.Exit(code)
 }
 
-func reportTokens(a AgentBinding, s TokenStats) {
+func reportTokens(a core.AgentBinding, s core.TokenStats) {
 	fmt.Printf("[TOKENS %s - %s] %s\n", a.Label, a.Alias, s.Format())
 	logEvent("TOKENS %s - %s: %s", a.Label, a.Alias, s.Format())
 }
@@ -144,11 +146,11 @@ func logBlock(title, content string) {
 	runLog.write(fmt.Sprintf("[%s] ----- INÍCIO: %s -----\n%s[%s] ----- FIM: %s -----\n", stamp(), title, content, stamp(), title))
 }
 
-func describeBinding(a AgentBinding) string {
+func describeBinding(a core.AgentBinding) string {
 	return fmt.Sprintf("%s (%s) bin=%q modelo=%q skill=%q args=%q", a.Label, a.Alias, a.Bin, a.Model, a.Skill, a.Args)
 }
 
-func buildRunHeader(stack StackConfig, agents []AgentBinding, task, demandFile string, startStage, maxAttempts int, docsDir string) string {
+func buildRunHeader(stack core.StackConfig, agents []core.AgentBinding, task, demandFile string, startStage, maxAttempts int, docsDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Data/Hora: %s\n", time.Now().Format(time.RFC3339))
 	fmt.Fprintf(&b, "Stack: %s\n", stack.Name)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -360,7 +361,7 @@ func TestAgentEnvFromModelsEnvReachesSubprocess(t *testing.T) {
 	t.Setenv("LLM_API_KEY", "")
 	t.Setenv("MC_API_KEY", "")
 	t.Setenv("MC_AUTH_MODE", "api_key")
-	loadEnvFile(envFile)
+	core.LoadEnvFile(envFile)
 
 	env := agentEnvFromProcess()
 	assertEnvSingle(t, env, "ANTHROPIC_API_KEY", "sk-from-file")

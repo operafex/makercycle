@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // ---------------------------------------------------------------------------
@@ -37,7 +39,7 @@ func TestRefineGeraReferenciaEInjetaNaDemanda(t *testing.T) {
 	if got := joinRoles(h.Roles()); got != want {
 		t.Errorf("sequência = %s; want %s (MC_REFINE_BIN entrevista; o ciclo roda a seguir)", got, want)
 	}
-	name := slugify("ideia de teste") + ".md"
+	name := core.Slugify("ideia de teste") + ".md"
 	ref := h.ReadFile("docs/references/" + name)
 	if !strings.Contains(ref, "## Critérios de aceite") {
 		t.Errorf("referência não gravada em docs/references/%s:\n%s", name, ref)
@@ -76,7 +78,7 @@ func TestRefineRecusarInicioNaoRodaOCiclo(t *testing.T) {
 	if got := joinRoles(h.Roles()); got != "planner,planner" {
 		t.Errorf("sequência = %s; want planner,planner (binding do PLANNER; sem ciclo)", got)
 	}
-	name := slugify("ideia sem ciclo") + ".md"
+	name := core.Slugify("ideia sem ciclo") + ".md"
 	if h.ReadFile("docs/references/"+name) == "" {
 		t.Errorf("a referência deve ser gravada mesmo sem iniciar o ciclo")
 	}
@@ -99,7 +101,7 @@ func TestRefinePerguntaAIdeiaSemTask(t *testing.T) {
 	if c := h.CallsOf("planner"); len(c) != 2 || !strings.Contains(c[0].Prompt, "minha ideia solta") {
 		t.Errorf("a entrevista deve partir da ideia digitada: %v", c)
 	}
-	if h.ReadFile("docs/references/"+slugify("minha ideia solta")+".md") == "" {
+	if h.ReadFile("docs/references/"+core.Slugify("minha ideia solta")+".md") == "" {
 		t.Errorf("referência não gravada a partir da ideia digitada")
 	}
 }

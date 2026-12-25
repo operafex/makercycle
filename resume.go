@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 const (
@@ -133,14 +135,14 @@ func clearResumeState(path string) error {
 }
 
 // resumeStack resolve a configuração da stack para a retomada a partir do nome salvo.
-func resumeStack(name, envPath, root string) (StackConfig, error) {
+func resumeStack(name, envPath, root string) (core.StackConfig, error) {
 	if strings.TrimSpace(name) == "" {
-		return StackConfig{}, errors.New("nome da stack vazio")
+		return core.StackConfig{}, errors.New("nome da stack vazio")
 	}
 	if proj, err := loadProjectStack(envPath); err == nil && proj.Name == name {
 		return proj, nil
 	}
-	candidates := []StackConfig{
+	candidates := []core.StackConfig{
 		goStack(root),
 		railsStack(root),
 		tsStack(root),
@@ -151,7 +153,7 @@ func resumeStack(name, envPath, root string) (StackConfig, error) {
 			return c, nil
 		}
 	}
-	return StackConfig{}, fmt.Errorf("stack %q não encontrada; selecione uma stack manualmente usando -stage N -demand <arquivo>", name)
+	return core.StackConfig{}, fmt.Errorf("stack %q não encontrada; selecione uma stack manualmente usando -stage N -demand <arquivo>", name)
 }
 
 // quotaInterruptionReport gera o relatório de interrupção por cota em português.
@@ -326,7 +328,7 @@ func (s *worktreeSession) WithResume(st ResumeState) ResumeState {
 // clearOwnResume apaga o RESUME.env da main somente se ele apontar para este worktree.
 func (s *worktreeSession) clearOwnResume() {
 	p := s.MainPath(resumeEnvPath)
-	if content, err := readFile(p); err == nil && parseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
+	if content, err := core.ReadFile(p); err == nil && parseEnvContent(content)["MC_RESUME_WORKTREE"] == s.Path {
 		_ = clearResumeState(p)
 	}
 }

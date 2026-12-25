@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // ---------------------------------------------------------------------------
@@ -84,7 +86,7 @@ func TestFormatResetETA(t *testing.T) {
 
 func TestOmniRouteBinding(t *testing.T) {
 	// OB-H1: usa o binário claude e o modelo do OmniRoute, preservando identidade/args da etapa.
-	in := AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "agy",
+	in := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "agy",
 		Model: "Gemini 3.8 Flash (High)", Skill: "x/y", Args: "--dangerously-skip-permissions"}
 	got := omniRouteBinding(in, testOmni)
 	want := in
@@ -117,37 +119,37 @@ func TestOmniRouteNotice(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 type fakeCall struct {
-	agent AgentBinding
+	agent core.AgentBinding
 	env   []string
 }
 
 type fakeReply struct {
-	stats TokenStats
+	stats core.TokenStats
 	out   string
 	err   error
 }
 
 func fakeRunner(replies []fakeReply, calls *[]fakeCall) agentRunner {
-	return func(agent AgentBinding, env []string, prompt string, tryJSON bool) (TokenStats, string, error) {
+	return func(agent core.AgentBinding, env []string, prompt string, tryJSON bool) (core.TokenStats, string, error) {
 		i := len(*calls)
 		*calls = append(*calls, fakeCall{agent: agent, env: env})
 		if i >= len(replies) {
-			return TokenStats{}, "", errors.New("chamada inesperada")
+			return core.TokenStats{}, "", errors.New("chamada inesperada")
 		}
 		r := replies[i]
 		return r.stats, r.out, r.err
 	}
 }
 
-var fbAgent = AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "agy", Model: "gem"}
+var fbAgent = core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "agy", Model: "gem"}
 
-var quotaReply = fakeReply{TokenStats{Input: 10, Output: 0, Total: 10}, "RESOURCE_EXHAUSTED. Resets in 45m10s", errors.New("exit status 1")}
+var quotaReply = fakeReply{core.TokenStats{Input: 10, Output: 0, Total: 10}, "RESOURCE_EXHAUSTED. Resets in 45m10s", errors.New("exit status 1")}
 
 func TestRunAgentWithFallbackSuccessNoFallback(t *testing.T) {
 	// FB-H1: sucesso primário => uma única chamada, modelo original, sem aviso.
 	var calls []fakeCall
 	var notify bytes.Buffer
-	run := fakeRunner([]fakeReply{{TokenStats{Input: 5, Output: 7, Total: 12}, "ok", nil}}, &calls)
+	run := fakeRunner([]fakeReply{{core.TokenStats{Input: 5, Output: 7, Total: 12}, "ok", nil}}, &calls)
 	res := runAgentWithFallback(fbAgent, "p", true, "api_key", testOmni, []string{"ANTHROPIC_API_KEY=k"}, run, &notify)
 	if res.Err != nil || res.Quota || res.UsedOmniRoute || res.Model != "gem" || res.Stats.Total != 12 || res.Output != "ok" {
 		t.Fatalf("resultado inesperado: %+v", res)
@@ -165,7 +167,7 @@ func TestRunAgentWithFallbackQuotaWithOmniSuccess(t *testing.T) {
 	// FB-H2: cota + OmniRoute ativo => aviso, reexecução via claude com env do OmniRoute.
 	var calls []fakeCall
 	var notify bytes.Buffer
-	run := fakeRunner([]fakeReply{quotaReply, {TokenStats{Input: 3, Output: 4, Total: 7}, "done", nil}}, &calls)
+	run := fakeRunner([]fakeReply{quotaReply, {core.TokenStats{Input: 3, Output: 4, Total: 7}, "done", nil}}, &calls)
 	res := runAgentWithFallback(fbAgent, "p", true, "another", testOmni, []string{"LLM_API_KEY=k"}, run, &notify)
 	if res.Err != nil || res.Quota || !res.UsedOmniRoute {
 		t.Fatalf("fallback deveria ter sucesso: %+v", res)
@@ -211,7 +213,7 @@ func TestRunAgentWithFallbackOmniAlsoFails(t *testing.T) {
 	var calls []fakeCall
 	var notify bytes.Buffer
 	omniErr := errors.New("connection refused")
-	run := fakeRunner([]fakeReply{quotaReply, {TokenStats{Total: 1}, "dial tcp: connection refused", omniErr}}, &calls)
+	run := fakeRunner([]fakeReply{quotaReply, {core.TokenStats{Total: 1}, "dial tcp: connection refused", omniErr}}, &calls)
 	res := runAgentWithFallback(fbAgent, "p", true, "api_key", testOmni, nil, run, &notify)
 	if !res.Quota || !errors.Is(res.Err, omniErr) || !res.UsedOmniRoute || len(calls) != 2 {
 		t.Fatalf("resultado inesperado: %+v", res)
@@ -229,7 +231,7 @@ func TestRunAgentWithFallbackNonQuotaError(t *testing.T) {
 	var calls []fakeCall
 	var notify bytes.Buffer
 	boom := errors.New("exit status 2")
-	run := fakeRunner([]fakeReply{{TokenStats{}, "segfault", boom}}, &calls)
+	run := fakeRunner([]fakeReply{{core.TokenStats{}, "segfault", boom}}, &calls)
 	res := runAgentWithFallback(fbAgent, "p", true, "api_key", testOmni, nil, run, &notify)
 	if res.Quota || res.UsedOmniRoute || !errors.Is(res.Err, boom) || len(calls) != 1 {
 		t.Fatalf("resultado inesperado: %+v", res)
@@ -241,7 +243,7 @@ func TestRunAgentWithFallbackQuotaTextOnSuccessIsIgnored(t *testing.T) {
 	// quando o agente apenas discute "429"/RESOURCE_EXHAUSTED no conteúdo).
 	var calls []fakeCall
 	var notify bytes.Buffer
-	run := fakeRunner([]fakeReply{{TokenStats{Total: 2}, "trate RESOURCE_EXHAUSTED e code 429", nil}}, &calls)
+	run := fakeRunner([]fakeReply{{core.TokenStats{Total: 2}, "trate RESOURCE_EXHAUSTED e code 429", nil}}, &calls)
 	res := runAgentWithFallback(fbAgent, "p", true, "api_key", testOmni, nil, run, &notify)
 	if res.Quota || res.UsedOmniRoute || res.Err != nil || len(calls) != 1 {
 		t.Fatalf("resultado inesperado: %+v", res)
@@ -275,7 +277,7 @@ func TestRunAgentWithFallbackNoticeIsPlainTextInNotifyAndLog(t *testing.T) {
 	closeLog := withTestRunLog(t)
 	var calls []fakeCall
 	var notify bytes.Buffer
-	run := fakeRunner([]fakeReply{quotaReply, {TokenStats{Total: 1}, "ok", nil}}, &calls)
+	run := fakeRunner([]fakeReply{quotaReply, {core.TokenStats{Total: 1}, "ok", nil}}, &calls)
 	_ = runAgentWithFallback(fbAgent, "p", true, "api_key", testOmni, nil, run, &notify)
 	logged := closeLog()
 	notice := omniRouteNotice("ETAPA 3: MAKE", testOmni)
@@ -296,7 +298,7 @@ func TestRunAgentWithFallbackStageLabelWithoutStage(t *testing.T) {
 	var notify bytes.Buffer
 	a := fbAgent
 	a.Stage = ""
-	run := fakeRunner([]fakeReply{quotaReply, {TokenStats{Total: 1}, "ok", nil}}, &calls)
+	run := fakeRunner([]fakeReply{quotaReply, {core.TokenStats{Total: 1}, "ok", nil}}, &calls)
 	_ = runAgentWithFallback(a, "p", true, "api_key", testOmni, nil, run, &notify)
 	if !strings.Contains(notify.String(), "atingido na ETAPA 3. Entrando") {
 		t.Fatalf("rótulo inesperado: %q", notify.String())
@@ -341,13 +343,13 @@ func TestExecCaptureEnvNilInherits(t *testing.T) {
 
 func TestRunAgentKeepsLegacySignature(t *testing.T) {
 	// RA-H1: runAgent mantém (TokenStats, error) — usado por runProjectSetup e TestRunAgentLogsPromptAndFullResponse.
-	var _ func(AgentBinding, string, bool) (TokenStats, error) = runAgent
+	var _ func(core.AgentBinding, string, bool) (core.TokenStats, error) = runAgent
 }
 
 func TestRunAgentStepReturnsAgentResultAndLogs(t *testing.T) {
 	// RA-H2: runAgentStep executa o binding real, devolve AgentResult e registra prompt/resposta sem ANSI.
 	closeLog := withTestRunLog(t)
-	a := AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "echo", Model: "m1"}
+	a := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "echo", Model: "m1"}
 	off := testOmni
 	off.Enabled = false
 	res := runAgentStep(a, "PROMPT-STEP-456", false, "api_key", off)
@@ -372,7 +374,7 @@ func TestRunAgentStepNonQuotaFailure(t *testing.T) {
 	// RA-X1: binário que falha sem marcador de cota => Err preenchido, Quota=false, sem OmniRoute.
 	closeLog := withTestRunLog(t)
 	defer closeLog()
-	a := AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "false", Model: "m1"}
+	a := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: "false", Model: "m1"}
 	res := runAgentStep(a, "p", false, "api_key", testOmni)
 	if res.Err == nil || res.Quota || res.UsedOmniRoute {
 		t.Fatalf("resultado inesperado: %+v", res)

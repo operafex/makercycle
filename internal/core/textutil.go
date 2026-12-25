@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"os"
@@ -6,7 +6,7 @@ import (
 	"unicode"
 )
 
-func slugify(s string) string {
+func Slugify(s string) string {
 	var b strings.Builder
 	lastDash := false
 	for _, r := range strings.ToLower(s) {
@@ -28,7 +28,7 @@ func slugify(s string) string {
 	return res
 }
 
-func readFile(path string) (string, error) {
+func ReadFile(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

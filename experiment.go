@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Modo de experimento A/B (PRD 2 v2.1, L8): configuração e métricas. Os registros são gravados
@@ -39,7 +41,7 @@ type experimentRun struct {
 
 type experimentResult struct {
 	Status                          string
-	Tokens                          TokenStats
+	Tokens                          core.TokenStats
 	Plan                            planTelemetry
 	Duration, GraphDuration         time.Duration
 	ImpactAvailable                 bool

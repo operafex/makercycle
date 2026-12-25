@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 const (
@@ -30,7 +32,7 @@ var refineQuestionRe = regexp.MustCompile(`^\s*Q[1-9]\s*[:.)\-]\s*(.*)$`)
 type refineQA struct{ Question, Answer string }
 
 type refineDeps struct {
-	Run         func(prompt string) (output string, stats TokenStats, err error)
+	Run         func(prompt string) (output string, stats core.TokenStats, err error)
 	In          *bufio.Reader
 	Out         io.Writer
 	Timeout     time.Duration // por pergunta; <= 0 → defaultPromptTimeout
@@ -41,7 +43,7 @@ type refineResult struct {
 	Path    string // <docs>/references/<slug>.md
 	RefName string // <slug>.md (argumento do -ref)
 	Start   bool
-	Tokens  TokenStats
+	Tokens  core.TokenStats
 }
 
 // buildRefineQuestionsPrompt pede ao agente até 3 perguntas objetivas (ou NO_QUESTIONS).
@@ -220,7 +222,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 	if err := os.MkdirAll(refDir, 0o755); err != nil {
 		return res, fmt.Errorf("Falha no -refine: %w", err)
 	}
-	res.Path, res.RefName = uniqueReferencePath(refDir, slugify(task))
+	res.Path, res.RefName = uniqueReferencePath(refDir, core.Slugify(task))
 	if err := writeFileAtomic(res.Path, []byte(md), 0o644); err != nil {
 		return res, fmt.Errorf("Falha no -refine: %w", err)
 	}
@@ -240,7 +242,7 @@ func runRefine(task, docsDir string, deps refineDeps) (refineResult, error) {
 }
 
 // resolveRefineBinding herda o binding do PLANNER (sem skill) e aceita MC_REFINE_BIN/MODEL/ARGS.
-func resolveRefineBinding(planner AgentBinding, getenv func(string) string) AgentBinding {
+func resolveRefineBinding(planner core.AgentBinding, getenv func(string) string) core.AgentBinding {
 	b := planner
 	b.Label, b.Stage, b.Alias, b.Skill = "ETAPA 1 (PRÉ)", "REFINE", "REFINE", ""
 	if v := strings.TrimSpace(getenv("MC_REFINE_BIN")); v != "" {

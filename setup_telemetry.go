@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Literais de contrato da telemetria da Etapa 0 (-setup).
@@ -21,7 +23,7 @@ const (
 
 // setupStackLabel escolhe a stack registrada na telemetria: a salva em project.env
 // (o SCOUT pode ajustá-la) > a detectada/confirmada > "(não detectada)".
-func setupStackLabel(detectedName string, saved StackConfig, loadErr error) string {
+func setupStackLabel(detectedName string, saved core.StackConfig, loadErr error) string {
 	if loadErr == nil && strings.TrimSpace(saved.Name) != "" {
 		return saved.Name
 	}
@@ -50,7 +52,7 @@ type setupTelemetry struct {
 	Model       string           // modelo do SCOUT (scout.Model)
 	now         func() time.Time // relógio injetável
 	start       time.Time        // now() na criação
-	tokens      TokenStats       // soma dos tokens do SCOUT
+	tokens      core.TokenStats  // soma dos tokens do SCOUT
 	scoutStatus string           // "", scoutEventSuccess ou scoutEventError
 	finished    bool
 	status      string // status gravado em runs.csv
@@ -65,7 +67,7 @@ func newSetupTelemetry(model string, now func() time.Time) *setupTelemetry {
 }
 
 // RecordScout grava o evento S0 (também em erro, pois os tokens consumidos contam) e devolve o status do SCOUT.
-func (s *setupTelemetry) RecordScout(tokens TokenStats, durationSeconds float64, err error) string {
+func (s *setupTelemetry) RecordScout(tokens core.TokenStats, durationSeconds float64, err error) string {
 	if durationSeconds < 0 {
 		durationSeconds = 0
 	}

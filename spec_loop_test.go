@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // ---------------------------------------------------------------------------
@@ -192,7 +194,9 @@ func (h *specHarness) deps() specLoopDeps {
 	}
 }
 
-func tok(in, out int) TokenStats { return TokenStats{Input: in, Output: out, Total: in + out} }
+func tok(in, out int) core.TokenStats {
+	return core.TokenStats{Input: in, Output: out, Total: in + out}
+}
 
 func equalInts(a, b []int) bool {
 	if len(a) != len(b) {

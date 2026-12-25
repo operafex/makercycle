@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // exitSpecRejected é o código de saída quando o CRITIC reprova a especificação em todas as tentativas.
@@ -94,12 +96,12 @@ type specLoopDeps struct {
 
 type specLoopOutcome struct {
 	Status   specLoopStatus
-	Attempts int         // última specAttempt executada (1..max)
-	Tokens   TokenStats  // soma de TODAS as rodadas, inclusive a interrompida
-	Stage    int         // 1 ou 2: etapa onde parou (Quota/Failed)
-	Result   AgentResult // AgentResult que causou Quota/Failed
-	Review   string      // último parecer lido
-	Err      error       // Failed: erro (envolve res.Err via %w, ou cita SPEC_REVIEW.md)
+	Attempts int             // última specAttempt executada (1..max)
+	Tokens   core.TokenStats // soma de TODAS as rodadas, inclusive a interrompida
+	Stage    int             // 1 ou 2: etapa onde parou (Quota/Failed)
+	Result   AgentResult     // AgentResult que causou Quota/Failed
+	Review   string          // último parecer lido
+	Err      error           // Failed: erro (envolve res.Err via %w, ou cita SPEC_REVIEW.md)
 }
 
 // runSpecLoop executa o loop PLAN (PLANNER) <-> CHALLENGE (CRITIC) até a aprovação ou o limite de tentativas.

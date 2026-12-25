@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"os"
@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func loadEnvFile(path string) {
+func LoadEnvFile(path string) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -29,14 +29,14 @@ func loadEnvFile(path string) {
 	}
 }
 
-func getEnv(key, fallback string) string {
+func GetEnv(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
 	}
 	return fallback
 }
 
-func getEnvInt(key string, fallback int) int {
+func GetEnvInt(key string, fallback int) int {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		if i, err := strconv.Atoi(v); err == nil {
 			return i

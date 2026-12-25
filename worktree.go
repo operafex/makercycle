@@ -14,6 +14,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 const (
@@ -352,7 +354,7 @@ func (s *worktreeSession) preserve() error {
 	if err := copyRegularFile(src, dst); err != nil {
 		return err
 	}
-	content, err := readFile(dst)
+	content, err := core.ReadFile(dst)
 	if err != nil {
 		return err
 	}

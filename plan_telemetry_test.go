@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -32,7 +33,7 @@ func TestRunsCSVHeaderExtendedAtTheEnd(t *testing.T) {
 // PT-H2: recordRunTelemetryPlan grava as colunas do plano.
 func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 	testutil.ChdirTemp(t)
-	recordRunTelemetryPlan("7", "Go", "docs/demands/x.md", 3, 1, TokenStats{Total: 9}, "APPROVED", "ok",
+	recordRunTelemetryPlan("7", "Go", "docs/demands/x.md", 3, 1, core.TokenStats{Total: 9}, "APPROVED", "ok",
 		planTelemetry{Effort: planEffortHigh, Tasks: 6, TasksOverLimit: 1, SpecRounds: 2})
 	rows := testutil.ReadCSV(t, runsCSVPath)
 	if len(rows) != 2 {
@@ -49,7 +50,7 @@ func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 // PT-H3: recordRunTelemetry (sem plano: -setup e chamadas legadas) deixa as colunas do plano vazias.
 func TestRecordRunTelemetryLeavesPlanColumnsEmpty(t *testing.T) {
 	testutil.ChdirTemp(t)
-	recordRunTelemetry("8", "Go", setupDemandLabel, 1, 1, TokenStats{Total: 1}, "SETUP_OK", "n")
+	recordRunTelemetry("8", "Go", setupDemandLabel, 1, 1, core.TokenStats{Total: 1}, "SETUP_OK", "n")
 	rows := testutil.ReadCSV(t, runsCSVPath)
 	if len(rows[1]) != 15 || strings.Join(rows[1][11:], ",") != ",,," {
 		t.Errorf("linha sem plano deve ter 15 colunas e as 4 últimas vazias: %#v", rows[1])
@@ -63,7 +64,7 @@ func TestRecordRunTelemetryMigratesLegacyRunsCSV(t *testing.T) {
 		"100,2026-11-19T22:02:08-03:00,Go,d.md,3,1,10,5,15,APPROVED,\"nota, com vírgula\"\n"
 	testutil.WriteTestFile(t, runsCSVPath, legacy)
 
-	recordRunTelemetryPlan("200", "Go", "e.md", 3, 1, TokenStats{Total: 2}, "APPROVED", "ok",
+	recordRunTelemetryPlan("200", "Go", "e.md", 3, 1, core.TokenStats{Total: 2}, "APPROVED", "ok",
 		planTelemetry{Effort: planEffortMedium, Tasks: 2, SpecRounds: 1})
 
 	rows := testutil.ReadCSV(t, runsCSVPath) // valida mesmo nº de colunas em todas as linhas

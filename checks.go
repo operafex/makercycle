@@ -5,9 +5,11 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
-func runDeterministicChecks(stack StackConfig) bool {
+func runDeterministicChecks(stack core.StackConfig) bool {
 	var report strings.Builder
 	allPassed := true
 
@@ -30,7 +32,7 @@ func runDeterministicChecks(stack StackConfig) bool {
 		var err error
 		holdIfInterrupted()
 		t0 := time.Now()
-		withSpinner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK | %s", c.cmd), func() {
+		core.WithSpinner(fmt.Sprintf("ETAPA 4A: VERIFY: CHECK | %s", c.cmd), func() {
 			output, err = runShellCommand(c.cmd)
 		})
 		fmt.Print(output)
@@ -39,7 +41,7 @@ func runDeterministicChecks(stack StackConfig) bool {
 			status = "FAILED"
 			allPassed = false
 		}
-		logBlock(fmt.Sprintf("ETAPA 4A — %s (%s) — %s [%s]", c.label, c.cmd, status, formatElapsed(time.Since(t0))), output)
+		logBlock(fmt.Sprintf("ETAPA 4A — %s (%s) — %s [%s]", c.label, c.cmd, status, core.FormatElapsed(time.Since(t0))), output)
 		report.WriteString(fmt.Sprintf("## %s (`%s`) — %s\n\n```text\n%s\n```\n\n", c.label, c.cmd, status, output))
 	}
 

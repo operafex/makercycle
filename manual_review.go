@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // Ações devolvidas pela pausa do modo -manual, status gravados e código de saída do abort.
@@ -237,14 +239,14 @@ func (m manualReviewer) Review(stageCode string, run func(feedback string) bool)
 }
 
 // scoutFeedbackRunner é o runner do SCOUT que aceita o feedback do revisor humano.
-type scoutFeedbackRunner func(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (TokenStats, error)
+type scoutFeedbackRunner func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool, feedback string) (core.TokenStats, error)
 
 // manualScoutRunner adapta a pausa da E0 ao scoutRunner do -setup, somando os tokens de todas as execuções.
 func manualScoutRunner(m manualReviewer, base scoutFeedbackRunner) scoutRunner {
-	return func(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (TokenStats, error) {
+	return func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
 		rev := m
 		rev.DocsDir = docsDir
-		var total TokenStats
+		var total core.TokenStats
 		var lastErr error
 		action, err := rev.Review("E0", func(feedback string) bool {
 			stats, runErr := base(scout, docsDir, existingDocs, detectedName, jsonMetrics, feedback)

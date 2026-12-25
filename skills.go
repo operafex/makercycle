@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 var skillEnvRe = regexp.MustCompile(`^MC_[A-Z0-9]+_SKILL$`)
@@ -149,7 +151,7 @@ func skillInstallArgs(skill string) []string {
 }
 
 // stageSkills devolve as skills realmente necessárias a partir da etapa inicial.
-func stageSkills(startStage int, planner, critic, auditor AgentBinding) []string {
+func stageSkills(startStage int, planner, critic, auditor core.AgentBinding) []string {
 	var list []string
 	if startStage <= 1 {
 		list = append(list, planner.Skill)

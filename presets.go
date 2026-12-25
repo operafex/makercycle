@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // greenfieldManifests são manifestos de linguagem que indicam projeto existente.
@@ -72,8 +74,8 @@ var stackPresets = []StackPreset{
 }
 
 // StackConfig converte o preset para a configuração usada pelo ciclo (a Etapa 4A executa TypeCmd).
-func (p StackPreset) StackConfig() StackConfig {
-	return StackConfig{Name: p.Name, TestCmd: p.TestCmd, TypeCmd: p.BuildCmd, LintCmd: p.LintCmd}
+func (p StackPreset) StackConfig() core.StackConfig {
+	return core.StackConfig{Name: p.Name, TestCmd: p.TestCmd, TypeCmd: p.BuildCmd, LintCmd: p.LintCmd}
 }
 
 // presetEnvValues devolve as chaves de project.env do preset (as 4 de stack + MC_BUILD_CMD).

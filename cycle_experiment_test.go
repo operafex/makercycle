@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -190,15 +191,15 @@ func TestRecordRunTelemetryPlanCallsExperimentHook(t *testing.T) {
 			t.Cleanup(func() { experimentHook = prev })
 
 			var gotStatus string
-			var gotTokens TokenStats
+			var gotTokens core.TokenStats
 			var gotPlan planTelemetry
 			calls := 0
-			experimentHook = func(s string, tokens TokenStats, plan planTelemetry) {
+			experimentHook = func(s string, tokens core.TokenStats, plan planTelemetry) {
 				calls++
 				gotStatus, gotTokens, gotPlan = s, tokens, plan
 			}
 			plan := planTelemetry{Effort: planEffortHigh, Tasks: 5, TasksOverLimit: 1, SpecRounds: 2}
-			recordRunTelemetryPlan("run-1", "Go", "docs/demands/x.md", 3, 2, TokenStats{Input: 4, Output: 5, Total: 9}, status, "nota", plan)
+			recordRunTelemetryPlan("run-1", "Go", "docs/demands/x.md", 3, 2, core.TokenStats{Input: 4, Output: 5, Total: 9}, status, "nota", plan)
 
 			if calls != 1 || gotStatus != status || gotTokens.Total != 9 || gotPlan != plan {
 				t.Errorf("gancho: chamadas=%d status=%q tokens=%+v plano=%+v", calls, gotStatus, gotTokens, gotPlan)
@@ -217,7 +218,7 @@ func TestRecordRunTelemetryPlanWithoutExperimentHook(t *testing.T) {
 	prev := experimentHook
 	t.Cleanup(func() { experimentHook = prev })
 	experimentHook = nil
-	recordRunTelemetryPlan("run-2", "Go", "", 3, 1, TokenStats{Total: 1}, "APPROVED", "", planTelemetry{})
+	recordRunTelemetryPlan("run-2", "Go", "", 3, 1, core.TokenStats{Total: 1}, "APPROVED", "", planTelemetry{})
 	if rows := testutil.ReadCSV(t, runsCSVPath); len(rows) != 2 {
 		t.Errorf("runs.csv deveria ter cabeçalho + 1 linha: %v", rows)
 	}

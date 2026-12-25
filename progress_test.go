@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -82,11 +83,11 @@ func TestProgressStartLine(t *testing.T) {
 
 // PG-H4: linha de conclusão (exemplo do PRD); estimativa leva "~".
 func TestProgressDoneLine(t *testing.T) {
-	if got, want := progressDoneLine("S1", 134*time.Second, TokenStats{Input: 40000, Output: 2100, Total: 42100}),
+	if got, want := progressDoneLine("S1", 134*time.Second, core.TokenStats{Input: 40000, Output: 2100, Total: 42100}),
 		"✓ E1 PLAN concluído em 02m14s | +42.1k tokens"; got != want {
 		t.Errorf("got %q; want %q", got, want)
 	}
-	if got, want := progressDoneLine("S4B", 45*time.Second, TokenStats{Total: 1500, Estimated: true}),
+	if got, want := progressDoneLine("S4B", 45*time.Second, core.TokenStats{Total: 1500, Estimated: true}),
 		"✓ E4 VERIFY concluído em 00m45s | +~1.5k tokens"; got != want {
 		t.Errorf("got %q; want %q", got, want)
 	}
@@ -158,10 +159,10 @@ func TestProgressReporterLifecycle(t *testing.T) {
 	}
 
 	advance(134 * time.Second)
-	p.StageDone("S1", 134*time.Second, TokenStats{Input: 40000, Output: 2100, Total: 42100})
+	p.StageDone("S1", 134*time.Second, core.TokenStats{Input: 40000, Output: 2100, Total: 42100})
 	p.StageStart("S2", 1)
 	advance(10 * time.Second)
-	p.StageDone("S2", 10*time.Second, TokenStats{Input: 1000, Output: 500, Total: 1500})
+	p.StageDone("S2", 10*time.Second, core.TokenStats{Input: 1000, Output: 500, Total: 1500})
 	var onDisk ProgressState
 	if err := json.Unmarshal([]byte(testutil.ReadString(t, path)), &onDisk); err != nil {
 		t.Fatal(err)
@@ -213,7 +214,7 @@ func TestProgressReporterWithoutLines(t *testing.T) {
 func TestProgressReporterNilSafe(t *testing.T) {
 	var p *progressReporter
 	p.StageStart("S1", 1)
-	p.StageDone("S1", time.Second, TokenStats{Total: 1})
+	p.StageDone("S1", time.Second, core.TokenStats{Total: 1})
 	p.Finish(progressDone, "APPROVE_MERGE")
 	if p.Err() != nil || p.State() != (ProgressState{}) {
 		t.Error("reporter nil deve ser inerte")
@@ -245,7 +246,7 @@ func TestProgressReporterNotifies(t *testing.T) {
 		Notify: func(title, msg string) { got = append(got, title+"|"+msg) }})
 	p.StageStart("S1", 1)
 	advance(134 * time.Second)
-	p.StageDone("S1", 134*time.Second, TokenStats{Total: 42100})
+	p.StageDone("S1", 134*time.Second, core.TokenStats{Total: 42100})
 	p.Finish(progressError, "ESCALATE_PLANNER")
 	want := []string{"MakerCycle|E1 PLAN concluído em 02m14s | +42.1k tokens", "MakerCycle|ESCALATE_PLANNER em 02m14s"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -267,7 +268,7 @@ func TestProgressCycleLineBudget(t *testing.T) {
 	for _, s := range stages {
 		p.StageStart(s.id, 1)
 		advance(s.d)
-		p.StageDone(s.id, s.d, TokenStats{Total: s.tok})
+		p.StageDone(s.id, s.d, core.TokenStats{Total: s.tok})
 	}
 	p.Finish(progressDone, "APPROVE_MERGE")
 	out := lines.String()
@@ -332,29 +333,14 @@ func TestStageTrackerForwardsToProgress(t *testing.T) {
 	var out bytes.Buffer
 	tr := newStageTrackerWithProgress(&out, p)
 	p.StageStart("S3", 1)
-	line := tr.Finish("S3", 5*time.Second, TokenStats{Input: 700, Output: 300, Total: 1000})
+	line := tr.Finish("S3", 5*time.Second, core.TokenStats{Input: 700, Output: 300, Total: 1000})
 	if st := p.State(); st.TokensIn != 700 || st.TokensOut != 300 {
 		t.Errorf("tokens no PROGRESS = %d/%d; want 700/300", st.TokensIn, st.TokensOut)
 	}
 	if !strings.Contains(out.String(), line) || !strings.Contains(line, "E3 MAKE concluída") {
 		t.Errorf("o resumo do stdout deve continuar igual: %q", out.String())
 	}
-	if newStageTracker(&out).Total() != (TokenStats{}) {
+	if newStageTracker(&out).Total() != (core.TokenStats{}) {
 		t.Error("newStageTracker continua sem reporter")
-	}
-}
-
-// PG-E3 (guarda de regressão): fora do TTY o spinner não emite frames, \r nem ANSI.
-func TestSpinnerNonTTYHasNoFrames(t *testing.T) {
-	var buf bytes.Buffer
-	withSpinnerTo(&buf, false, "ETAPA 1", func() { time.Sleep(250 * time.Millisecond) })
-	out := buf.String()
-	if strings.ContainsAny(out, "\r\x1b") {
-		t.Errorf("saída não-TTY com \\r/ANSI: %q", out)
-	}
-	for _, f := range spinnerFrames {
-		if strings.Contains(out, f) {
-			t.Errorf("saída não-TTY contém frame %q", f)
-		}
 	}
 }

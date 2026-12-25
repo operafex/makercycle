@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -20,7 +21,7 @@ import (
 // Garante em tempo de compilação que runScoutAgent devolve os tokens do SCOUT.
 var _ scoutRunner = runScoutAgent
 
-var setupScout = AgentBinding{Label: "ETAPA 0: SCAN", Alias: "SCOUT", Bin: "claude", Model: "opus"}
+var setupScout = core.AgentBinding{Label: "ETAPA 0: SCAN", Alias: "SCOUT", Bin: "claude", Model: "opus"}
 
 type scoutCall struct {
 	docsDir, existingDocs, detectedName string
@@ -72,10 +73,10 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 	writeGoMod(t)
 	now, advance := fakeClock(setupT0)
 	var calls []scoutCall
-	runScout := func(scout AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (TokenStats, error) {
+	runScout := func(scout core.AgentBinding, docsDir, existingDocs, detectedName string, jsonMetrics bool) (core.TokenStats, error) {
 		calls = append(calls, scoutCall{docsDir, existingDocs, detectedName, jsonMetrics})
 		advance(42 * time.Second)
-		return TokenStats{Input: 100, Output: 20, Total: 120}, nil
+		return core.TokenStats{Input: 100, Output: 20, Total: 120}, nil
 	}
 	reader := bufio.NewReader(strings.NewReader("\n\n")) // Enter = docs padrão; Enter = confirma a stack Go
 
@@ -135,9 +136,9 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	now, advance := fakeClock(setupT0)
-	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		advance(7 * time.Second)
-		return TokenStats{Input: 10, Output: 5, Total: 15}, errors.New("Falha na Etapa 0 (SCOUT): boom")
+		return core.TokenStats{Input: 10, Output: 5, Total: 15}, errors.New("Falha na Etapa 0 (SCOUT): boom")
 	}
 	var out setupOutcome
 	var err error
@@ -171,9 +172,9 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		called = true
-		return TokenStats{}, nil
+		return core.TokenStats{}, nil
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome
@@ -208,9 +209,9 @@ func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
 	closeGlobalRunLog(t)
 	writeGoMod(t)
 	called := false
-	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		called = true
-		return TokenStats{}, nil
+		return core.TokenStats{}, nil
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome
@@ -234,9 +235,9 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	var gotDetected = "sentinela"
-	runScout := func(_ AgentBinding, _, _, detectedName string, _ bool) (TokenStats, error) {
+	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
 		gotDetected = detectedName
-		return TokenStats{Total: 3}, nil
+		return core.TokenStats{Total: 3}, nil
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome
@@ -261,11 +262,11 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	testutil.ChdirTemp(t)
 	closeGlobalRunLog(t)
 	writeGoMod(t)
-	runScout := func(AgentBinding, string, string, string, bool) (TokenStats, error) {
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
 		err := writeProjectEnv(projectEnvPath, map[string]string{
 			"MC_STACK_NAME": "Go Custom", "MC_TEST_CMD": "go test ./...", "MC_TYPE_CMD": "", "MC_LINT_CMD": "",
 		})
-		return TokenStats{Total: 1}, err
+		return core.TokenStats{Total: 1}, err
 	}
 	now, _ := fakeClock(setupT0)
 	var out setupOutcome

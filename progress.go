@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // progressPath é o estado em tempo real do ciclo, lido pelo -watch e por assistentes (sem gastar tokens de LLM).
@@ -135,7 +137,7 @@ func (p *progressReporter) StageStart(stageID string, attempt int) {
 }
 
 // StageDone soma os tokens da etapa concluída, grava e notifica.
-func (p *progressReporter) StageDone(stageID string, d time.Duration, stageTokens TokenStats) {
+func (p *progressReporter) StageDone(stageID string, d time.Duration, stageTokens core.TokenStats) {
 	if p == nil {
 		return
 	}
@@ -206,7 +208,7 @@ func progressStartLine(stageID string, attempt, maxAttempts int) string {
 	return fmt.Sprintf("[E%s/%d] %s iniciado...", num, progressTotalStages, name)
 }
 
-func progressDoneLine(stageID string, d time.Duration, stageTokens TokenStats) string {
+func progressDoneLine(stageID string, d time.Duration, stageTokens core.TokenStats) string {
 	est := ""
 	if stageTokens.Estimated {
 		est = "~"

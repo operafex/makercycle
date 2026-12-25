@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -213,7 +214,7 @@ func sampleExperiment(t *testing.T) (experimentConfig, experimentRun, experiment
 		WorkspaceClean: true, DocsDir: "docs",
 	}
 	res := experimentResult{
-		Status: "APPROVED", Tokens: TokenStats{Input: 1000, Output: 200, Total: 1200},
+		Status: "APPROVED", Tokens: core.TokenStats{Input: 1000, Output: 200, Total: 1200},
 		Plan:     planTelemetry{Effort: planEffortHigh, Tasks: 3, SpecRounds: 2},
 		Duration: 125 * time.Second, GraphDuration: 1500 * time.Millisecond,
 		ImpactAvailable: true, ImpactFiles: []string{"app/a.rb", "app/c.rb"},

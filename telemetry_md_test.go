@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/testutil"
 )
 
@@ -452,8 +453,8 @@ func TestTelemetryMDPathConstant(t *testing.T) {
 
 func TestRecordRunTelemetryRegeneratesTelemetryMarkdown(t *testing.T) {
 	testutil.ChdirTemp(t)
-	recordEventTelemetry("42", "S1", "PLANNER", "opus", 1, TokenStats{Input: 10, Output: 5, Total: 15}, 3)
-	recordRunTelemetry("42", "Go", "docs/demands/x.md", 3, 1, TokenStats{Input: 10, Output: 5, Total: 15}, "APPROVED", "ok")
+	recordEventTelemetry("42", "S1", "PLANNER", "opus", 1, core.TokenStats{Input: 10, Output: 5, Total: 15}, 3)
+	recordRunTelemetry("42", "Go", "docs/demands/x.md", 3, 1, core.TokenStats{Input: 10, Output: 5, Total: 15}, "APPROVED", "ok")
 	md := testutil.ReadString(t, telemetryMDPath)
 	for _, want := range []string{"| 42 | APPROVED | x.md | Go | 1/3 | 3s | 15 | 15 |", "| Total de Execuções | 1 |"} {
 		if !strings.Contains(md, want) {
@@ -461,7 +462,7 @@ func TestRecordRunTelemetryRegeneratesTelemetryMarkdown(t *testing.T) {
 		}
 	}
 
-	recordRunTelemetry("43", "Go", "", 3, 0, TokenStats{Total: 7}, "SPEC_REVISION_REQUIRED", "n")
+	recordRunTelemetry("43", "Go", "", 3, 0, core.TokenStats{Total: 7}, "SPEC_REVISION_REQUIRED", "n")
 	md = testutil.ReadString(t, telemetryMDPath)
 	if !strings.Contains(md, "| Total de Execuções | 2 |") || !strings.Contains(md, "| 43 | SPEC_REVISION_REQUIRED |") {
 		t.Errorf("TELEMETRY.md deve ser regenerado a cada execução:\n%s", md)

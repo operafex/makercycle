@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"strings"
@@ -11,7 +11,7 @@ type BinStatus struct {
 }
 
 // checkBinaries verifica a disponibilidade de cada binário (sem duplicatas, na ordem informada).
-func checkBinaries(names []string, lookPath func(string) (string, error)) []BinStatus {
+func CheckBinaries(names []string, lookPath func(string) (string, error)) []BinStatus {
 	seen := map[string]bool{}
 	var res []BinStatus
 	for _, n := range names {
