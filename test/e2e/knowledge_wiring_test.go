@@ -113,6 +113,7 @@ func TestReadmesDocumentKnowledgeGraph(t *testing.T) {
 
 // KW-E2E: `makercycle -graphify-adapter <alvo>` roda sem chave de API e imprime o JSON canônico.
 func TestE2EGraphifyAdapterMode(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	dir, home := t.TempDir(), t.TempDir()
 	fake := filepath.Join(t.TempDir(), "graphify")

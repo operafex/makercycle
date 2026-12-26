@@ -59,6 +59,7 @@ func TestReadmesDocumentManualMode(t *testing.T) {
 
 // MR-T9-H1: -version -manual não é recusado pelo parser.
 func TestE2EManualFlagAcceptedWithVersion(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	r := runE2E(t, bin, t.TempDir(), t.TempDir(), "", "-version", "-manual")
 	if r.Code != 0 || strings.TrimSpace(r.Out) != "makercycle v0.1.0" {
@@ -68,6 +69,7 @@ func TestE2EManualFlagAcceptedWithVersion(t *testing.T) {
 
 // MR-T9-H2: -manual depois do valor de -task e junto de -resume não gera "flag provided but not defined".
 func TestE2EManualFlagAcceptedAfterTaskAndResume(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	for _, args := range [][]string{
 		{"-task", "fazer x", "-manual"},

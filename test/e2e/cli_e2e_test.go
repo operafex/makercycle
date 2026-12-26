@@ -39,6 +39,14 @@ func skipE2E(t *testing.T) {
 	}
 }
 
+// parallelE2E libera o teste para rodar em paralelo. Só vale para quem executa o binário em subprocesso
+// com diretórios e ambiente próprios; quem usa t.Setenv, os.Chdir ou cycletest.IsolateGit não pode chamá-lo.
+func parallelE2E(t *testing.T) {
+	t.Helper()
+	skipE2E(t)
+	t.Parallel()
+}
+
 // buildE2EBinary compila ./cmd/makercycle uma vez (sem ldflags) e devolve o caminho do binário.
 func buildE2EBinary(t *testing.T) string {
 	t.Helper()
@@ -93,6 +101,7 @@ func runE2E(t *testing.T, bin, dir, home, stdin string, args ...string) e2eResul
 
 // E2E-H1: -version imprime GetVersion() e sai com 0.
 func TestE2EVersionFlag(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	r := runE2E(t, bin, t.TempDir(), t.TempDir(), "", "-version")
 	if r.Code != 0 {
@@ -105,6 +114,7 @@ func TestE2EVersionFlag(t *testing.T) {
 
 // E2E-H2: a versão é injetável pelas mesmas ldflags do release.yml (tag "v9.8.7" → sem "v" duplicado).
 func TestE2EVersionInjectedByReleaseLdflags(t *testing.T) {
+	parallelE2E(t)
 	skipE2E(t)
 	bin := filepath.Join(t.TempDir(), "makercycle")
 	build := exec.Command("go", "build", "-ldflags=-s -w -X main.Version=v9.8.7", "-o", bin, "./cmd/makercycle")
@@ -121,6 +131,7 @@ func TestE2EVersionInjectedByReleaseLdflags(t *testing.T) {
 
 // E2E-H3: -save-global copia o models.env do projeto para ~/.makercycle/config/models.env e sai com 0.
 func TestE2ESaveGlobal(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	testutil.WriteFiles(t, proj, map[string]string{".makercycle/config/models.env": "MC_MAX_ATTEMPTS=7\n"})
@@ -138,6 +149,7 @@ func TestE2ESaveGlobal(t *testing.T) {
 
 // E2E-X1: -save-global sem models.env no projeto falha (código != 0) e não cria o global.
 func TestE2ESaveGlobalWithoutProjectFileFails(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	r := runE2E(t, bin, proj, home, "", "-save-global")
@@ -152,6 +164,7 @@ func TestE2ESaveGlobalWithoutProjectFileFails(t *testing.T) {
 // E2E-H4: -init num projeto novo herda o models.env global, extrai agentes, cria .gitkeep,
 // atualiza .gitignore, confirma a stack e NÃO instala skills (global sem MC_*_SKILL) nem roda o SCOUT (sem código).
 func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n"})
@@ -198,6 +211,7 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 // E2E-H5: sem global → template embutido idêntico ao models.env do repositório;
 // -init repetido preserva agentes customizados; -force restaura o template.
 func TestE2EInitTemplateAndForce(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 
@@ -227,6 +241,7 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 // E2E-H8: -init herda ~/.makercycle/config/secrets.env (0600), a chave passa a valer na mesma execução
 // (o SCAN deixa de ser pulado por falta de chave) e o valor nunca aparece na saída nem nos logs.
 func TestE2EInitInheritsGlobalSecretsEnv(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})
@@ -261,6 +276,7 @@ func TestE2EInitInheritsGlobalSecretsEnv(t *testing.T) {
 
 // E2E-E5: sem secrets.env na home, nada é criado e o comportamento anterior (SCAN pulado sem chave) se mantém.
 func TestE2EInitWithoutGlobalSecretsEnv(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	testutil.WriteFiles(t, proj, map[string]string{"go.mod": "module exemplo\n\ngo 1.22\n", "main.go": "package main\n\nfunc main() {}\n"})

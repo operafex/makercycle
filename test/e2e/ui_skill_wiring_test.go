@@ -22,6 +22,7 @@ import (
 
 // UI-T7-H2 (E2E): -h lista as novas flags.
 func TestE2EHelpListsUISkillFlags(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	r := runE2E(t, bin, t.TempDir(), t.TempDir(), "", "-h")
 	for _, f := range []string{"-no-ui", "-ui-skill", "-maker-skill", "-gatekeeper-skill"} {

@@ -56,6 +56,7 @@ func TestReadmesDocumentAssistantSkillAndProgress(t *testing.T) {
 
 // PW-E2E1: -init provisiona a skill nas ferramentas presentes; -init -init-skills cobre as três.
 func TestE2EInitProvisionsAssistantSkill(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	if err := os.Mkdir(filepath.Join(proj, ".claude"), 0o755); err != nil {
@@ -79,6 +80,7 @@ func TestE2EInitProvisionsAssistantSkill(t *testing.T) {
 
 // PW-E2E2: -init-skills sem -init falha com mensagem clara (antes de exigir chave de API).
 func TestE2EInitSkillsRequiresInit(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	r := runE2E(t, bin, t.TempDir(), t.TempDir(), "", "-init-skills")
 	if r.Code != 1 || !strings.Contains(r.Out, "-init-skills") || strings.Contains(r.Out, "flag provided but not defined") {
@@ -91,6 +93,7 @@ func TestE2EInitSkillsRequiresInit(t *testing.T) {
 
 // PW-E2E3: -watch lê o PROGRESS.json sem chave de API e sai com 0 (done) ou 1 (error).
 func TestE2EWatchReadsProgress(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	for status, code := range map[string]int{cycle.ProgressDone: 0, cycle.ProgressError: 1} {
 		proj := t.TempDir()

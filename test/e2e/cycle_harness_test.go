@@ -103,6 +103,9 @@ type cycleResult struct {
 // newCycleHarness monta o projeto, os agentes falsos e um ciclo "feliz" (tudo aprovado na 1ª tentativa).
 func newCycleHarness(t *testing.T) *cycleHarness {
 	t.Helper()
+	// Cada harness tem projeto, HOME e ambiente próprios e roda o binário em subprocesso (sem os.Chdir nem
+	// t.Setenv no processo de teste), então os testes que o usam podem rodar em paralelo.
+	t.Parallel()
 	bin := buildE2EBinary(t) // compila uma vez; pula em -short e no Windows
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git indisponível")
