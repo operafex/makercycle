@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"runtime/debug"
 	"testing"
 )
 
@@ -79,6 +80,55 @@ func TestGetVersionStripsLeadingV(t *testing.T) {
 		Version = in
 		if got := GetVersion(); got != want {
 			t.Errorf("Version=%q: GetVersion() = %q; want %q", in, got, want)
+		}
+	}
+}
+
+// VB-H1: instalado por `go install ...@v1.2.3` (sem -ldflags), a versão vem do módulo gravado no binário.
+func TestGetVersionFallsBackToInstalledModuleVersion(t *testing.T) {
+	origInfo, origVersion := readBuildInfo, Version
+	t.Cleanup(func() { readBuildInfo, Version = origInfo, origVersion })
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v1.2.3", Sum: "h1:abc"}}, true
+	}
+	if got := GetVersion(); got != "makercycle v1.2.3" {
+		t.Errorf("GetVersion() = %q; want %q", got, "makercycle v1.2.3")
+	}
+}
+
+// VB-E1: -ldflags tem prioridade sobre a versão do módulo.
+func TestGetVersionLdflagsBeatBuildInfo(t *testing.T) {
+	origInfo, origVersion := readBuildInfo, Version
+	t.Cleanup(func() { readBuildInfo, Version = origInfo, origVersion })
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v1.2.3", Sum: "h1:abc"}}, true
+	}
+	Version = "v2.0.0"
+	if got := GetVersion(); got != "makercycle v2.0.0" {
+		t.Errorf("GetVersion() = %q; want %q", got, "makercycle v2.0.0")
+	}
+}
+
+// VB-E2: builds locais ((devel), pseudo-versão sem Sum, outro módulo ou sem build info) mantêm a versão padrão.
+func TestGetVersionIgnoresNonInstalledBuildInfo(t *testing.T) {
+	origInfo, origVersion := readBuildInfo, Version
+	t.Cleanup(func() { readBuildInfo, Version = origInfo, origVersion })
+	cases := map[string]func() (*debug.BuildInfo, bool){
+		"devel": func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "(devel)"}}, true
+		},
+		"sem Sum": func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.0.0-2026-abc+dirty"}}, true
+		},
+		"outro módulo": func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: "example.com/x", Version: "v1.0.0", Sum: "h1:x"}}, true
+		},
+		"sem info": func() (*debug.BuildInfo, bool) { return nil, false },
+	}
+	for name, fn := range cases {
+		readBuildInfo = fn
+		if got := GetVersion(); got != "makercycle v"+defaultVersion {
+			t.Errorf("%s: GetVersion() = %q; want a versão padrão", name, got)
 		}
 	}
 }

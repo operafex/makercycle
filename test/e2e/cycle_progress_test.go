@@ -236,6 +236,7 @@ func TestNotifyInvalidoEhRecusado(t *testing.T) {
 // (A leitura do PROGRESS.json e os códigos de saída já são provados por TestE2EWatchReadsProgress,
 // que roda sem chave de API.)
 func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj := t.TempDir()
 	st := sampleProgressState(cycle.ProgressDone)
@@ -262,6 +263,7 @@ func TestWatchNaoCriaEstruturaDoProjeto(t *testing.T) {
 // PW-H1b: sem nenhuma pasta de ferramenta (.claude, .gemini, .agents) o -init orienta a provisionar a skill
 // (-init-skills ou npx skills add); com uma pasta presente, a skill é provisionada e a dica não aparece.
 func TestInitSugereSkillQuandoNaoHaFerramenta(t *testing.T) {
+	parallelE2E(t)
 	bin := buildE2EBinary(t)
 	proj, home := t.TempDir(), t.TempDir()
 	r := runE2E(t, bin, proj, home, "\n", "-init")

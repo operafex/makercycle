@@ -29,6 +29,7 @@ make build    # compila ./makercycle
 ## Convenções
 
 - Teste comportamento, não texto do código-fonte. Para a fiação entre etapas, use o harness em `test/e2e`.
+- Em `test/e2e`, testes que rodam o binário em subprocesso com diretórios e ambiente próprios (`newCycleHarness`, `parallelE2E`) rodam em paralelo. Quem usa `t.Setenv`, `os.Chdir`/`ChdirTemp` ou `cycletest.IsolateGit` mexe no processo de teste e fica serial.
 - Teste unitário fica no pacote que ele cobre. Helpers de vários pacotes ficam em `internal/testutil`.
 - Arquivos `.go` com no máximo ~500 linhas; divida por tema.
 - Ao mudar um contrato de agente, perfil ou `models.env`, altere `internal/assets/` e rode `make check`.
