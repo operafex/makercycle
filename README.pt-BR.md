@@ -33,7 +33,7 @@ As Etapas 3 → 4 → 5 rodam em loop fechado até o GATEKEEPER aprovar, pedir c
 **Com Go (recomendado)** *(requer Go 1.22+)*
 
 ```bash
-go install github.com/operafex/makercycle@latest
+go install github.com/operafex/makercycle/cmd/makercycle@latest
 ```
 
 O binário é instalado em `$(go env GOPATH)/bin` (normalmente `~/go/bin`). Adicione essa pasta ao seu `PATH` (exemplo em zsh; no bash use `~/.bashrc`), valide o binário e inicialize o projeto:
@@ -645,10 +645,10 @@ As Etapas 1 e 2 rodam como um loop autônomo (veja [Loop autônomo de especifica
 ## Testes
 
 ```bash
-go test -v -race ./... && go vet ./... && go build -o makercycle .
+go test -v -race ./... && go vet ./... && go build -o makercycle ./cmd/makercycle
 ```
 
-O código é um único `package main` na raiz do repositório, e cada arquivo `*_test.go` fica ao lado do código que cobre. O Go exige isso: testes que usam símbolos não exportados precisam estar na mesma pasta do pacote, então não podem ir para uma pasta `tests/`. Arquivos como `*_wiring_test.go`, `cli_e2e_test.go` e `regression_contracts_test.go` verificam como as peças se encaixam, não um único arquivo de código. Os arquivos `cycle_*_test.go` rodam o binário real contra agentes falsos (veja `cycle_harness_test.go`) e verificam comportamento (prompts enviados, ordem das etapas, código de saída, arquivos gerados) em vez de procurar texto no código-fonte. Arquivos temporários ficam fora do repositório (use `mktemp -d`).
+O código está dividido em pacotes dentro de `internal/`, com o ponto de entrada em `cmd/makercycle` e os assets embutidos (contratos dos agentes, templates, skill) em `assets.go` na raiz do repositório (o `go:embed` só alcança arquivos abaixo do pacote que o declara). Os testes unitários ficam ao lado do código que cobrem, dentro de cada pacote. Os testes que precisam do binário inteiro ficam em `test/e2e`: os arquivos `cycle_*_test.go` rodam o binário real contra agentes falsos (veja `cycle_harness_test.go`) e verificam comportamento (prompts enviados, ordem das etapas, código de saída, arquivos gerados) em vez de procurar texto no código-fonte, e arquivos como `*_wiring_test.go`, `installers_test.go` e `regression_contracts_test.go` verificam os contratos do repositório (READMEs, `.gitignore`, workflows, templates). Helpers usados por vários pacotes ficam em `internal/testutil`. Arquivos temporários ficam fora do repositório (use `mktemp -d`).
 
 ## Licença
 

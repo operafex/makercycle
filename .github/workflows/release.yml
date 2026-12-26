@@ -38,7 +38,7 @@ jobs:
             GOARCH="${target#*/}"
             ext=""
             [ "$GOOS" = windows ] && ext=".exe"
-            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w -X main.Version=${{ github.ref_name }}" -o "dist/makercycle-${GOOS}-${GOARCH}${ext}" .
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w -X main.Version=${{ github.ref_name }}" -o "dist/makercycle-${GOOS}-${GOARCH}${ext}" ./cmd/makercycle
           done
 
       - name: Gerar checksums
