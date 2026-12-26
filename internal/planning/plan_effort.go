@@ -17,7 +17,7 @@ const (
 	planEffortEnvKey    = "MC_PLAN_EFFORT"
 	planMaxFilesEnvKey  = "MC_PLAN_MAX_FILES"
 	DefaultMaxFiles     = 5
-	EmbeddedProfilesDir = ".makercycle/profiles"
+	EmbeddedProfilesDir = "profiles"
 	MaxFilesPlaceholder = "{{MC_PLAN_MAX_FILES}}"
 )
 

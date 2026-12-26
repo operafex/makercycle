@@ -37,7 +37,7 @@ func TestE2EHelpListsUISkillFlags(t *testing.T) {
 
 // UI-T8-H1: o PLANNER manda gravar o marcador como primeira linha do PLAN.md.
 func TestPlannerContractRequiresUISkillMarker(t *testing.T) {
-	c := testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md")
+	c := testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md")
 	for _, want := range []string{"UI_SKILL: REQUIRED", "UI_SKILL: NONE", "primeira linha", ".makercycle/state/PLAN.md", "backend", "interface"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("01_PLANNER.md deve conter %q", want)
@@ -47,14 +47,14 @@ func TestPlannerContractRequiresUISkillMarker(t *testing.T) {
 
 // UI-T8-H2: CLAUDE.md continua espelho exato de 01_PLANNER.md.
 func TestClaudeMdMirrorsPlannerContract(t *testing.T) {
-	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md") {
+	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md") {
 		t.Error("CLAUDE.md deve ser idêntico a .makercycle/agents/01_PLANNER.md")
 	}
 }
 
 // UI-T8-H3: o CRITIC audita o marcador e reprova classificação errada.
 func TestCriticContractAuditsUISkillMarker(t *testing.T) {
-	c := testutil.ReadRepoFile(t, ".makercycle/agents/02_CRITIC.md")
+	c := testutil.ReadRepoFile(t, "internal/assets/agents/02_CRITIC.md")
 	for _, want := range []string{"UI_SKILL: REQUIRED", "UI_SKILL: NONE", "SPEC_STATUS: REVISION_REQUIRED", "primeira linha", "backend", "frontend"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("02_CRITIC.md deve conter %q", want)

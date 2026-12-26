@@ -54,7 +54,7 @@ func TestAuthModeConstants(t *testing.T) {
 }
 
 func TestModelsEnvDeclaresAuthAndOmniRoute(t *testing.T) {
-	env := ParseEnvContent(testutil.ReadRepoFile(t, ".makercycle/config/models.env"))
+	env := ParseEnvContent(testutil.ReadRepoFile(t, "internal/assets/config/models.env"))
 	want := map[string]string{
 		"MC_AUTH_MODE":         "api_key",
 		"MC_OMNIROUTE_ENABLED": "false",

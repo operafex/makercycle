@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/operafex/makercycle"
+	"github.com/operafex/makercycle/internal/assets"
 
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/testutil"
@@ -24,7 +24,7 @@ import (
 
 func embeddedAgent(t *testing.T, name string) string {
 	t.Helper()
-	b, err := makercycle.AgentsFS.ReadFile(projectsetup.EmbeddedAgentsDir + "/" + name)
+	b, err := assets.AgentsFS.ReadFile(projectsetup.EmbeddedAgentsDir + "/" + name)
 	if err != nil {
 		t.Fatalf("lendo %s embutido: %v", name, err)
 	}

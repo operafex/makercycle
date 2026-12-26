@@ -166,7 +166,7 @@ func TestSelectStackCustomRequiresTestCommand(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestScoutContractDocumentsStackKeys(t *testing.T) {
-	c := testutil.ReadRepoFile(t, ".makercycle/agents/00_SCOUT.md")
+	c := testutil.ReadRepoFile(t, "internal/assets/agents/00_SCOUT.md")
 	for _, s := range []string{".makercycle/config/project.env", "MC_STACK_NAME", "MC_TEST_CMD", "MC_TYPE_CMD", "MC_LINT_CMD"} {
 		if !strings.Contains(c, s) {
 			t.Fatalf("00_SCOUT.md deve mencionar %q", s)

@@ -17,7 +17,7 @@ func TestPlanEffortConstants(t *testing.T) {
 	if DefaultMaxFiles != 5 {
 		t.Errorf("defaultPlanMaxFiles = %d; want 5", DefaultMaxFiles)
 	}
-	if EmbeddedProfilesDir != ".makercycle/profiles" {
+	if EmbeddedProfilesDir != "profiles" {
 		t.Errorf("embeddedProfilesDir = %q", EmbeddedProfilesDir)
 	}
 	if MaxFilesPlaceholder != "{{MC_PLAN_MAX_FILES}}" {
@@ -64,7 +64,7 @@ func TestParsePlanEffortInvalid(t *testing.T) {
 // PE-H8: planEffortProfile lê o arquivo do nível no FS informado.
 func TestPlanEffortProfile(t *testing.T) {
 	fsys := fstest.MapFS{
-		".makercycle/profiles/medium.md": {Data: []byte("guia medium")},
+		"profiles/medium.md": {Data: []byte("guia medium")},
 	}
 	got, err := planEffortProfile(fsys, EffortMedium)
 	if err != nil || got != "guia medium" {
@@ -77,7 +77,7 @@ func TestPlanEffortProfile(t *testing.T) {
 
 // PE-H10: medium injeta o cabeçalho do nível e o guia embutido integral.
 func TestPlannerEffortInstructionMedium(t *testing.T) {
-	fsys := fstest.MapFS{".makercycle/profiles/medium.md": {Data: []byte("GUIA MEDIUM\nArquivos: obrigatório")}}
+	fsys := fstest.MapFS{"profiles/medium.md": {Data: []byte("GUIA MEDIUM\nArquivos: obrigatório")}}
 	got, err := PlannerEffortInstruction(fsys, EffortMedium, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestPlannerEffortInstructionMedium(t *testing.T) {
 
 // PE-H11: high injeta o limite no cabeçalho e substitui todas as ocorrências do placeholder.
 func TestPlannerEffortInstructionHigh(t *testing.T) {
-	fsys := fstest.MapFS{".makercycle/profiles/high.md": {Data: []byte("máx {{MC_PLAN_MAX_FILES}} arquivos; repito {{MC_PLAN_MAX_FILES}}")}}
+	fsys := fstest.MapFS{"profiles/high.md": {Data: []byte("máx {{MC_PLAN_MAX_FILES}} arquivos; repito {{MC_PLAN_MAX_FILES}}")}}
 	got, err := PlannerEffortInstruction(fsys, EffortHigh, 4)
 	if err != nil {
 		t.Fatal(err)
