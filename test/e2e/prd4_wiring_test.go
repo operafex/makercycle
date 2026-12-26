@@ -44,7 +44,7 @@ func TestReadmesDocumentAssistantSkillAndProgress(t *testing.T) {
 		"README.md":       {"## Knowledge graph (Graphify)", "## AI assistants & live progress", "## Output layout"},
 		"README.pt-BR.md": {"## Grafo de conhecimento (Graphify)", "## Assistentes de IA e progresso em tempo real", "## Estrutura gerada"},
 	} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)

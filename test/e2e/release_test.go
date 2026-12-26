@@ -119,7 +119,7 @@ func TestReadmesDocumentDistribution(t *testing.T) {
 		"makercycle -version",
 	}
 	for _, f := range []string{"README.md", "README.pt-BR.md"} {
-		c := testutil.ReadRepoFile(t, f)
+		c := testutil.ReadDocs(t, f)
 		for _, s := range must {
 			if !strings.Contains(c, s) {
 				t.Errorf("%s sem %q", f, s)

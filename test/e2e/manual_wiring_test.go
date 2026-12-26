@@ -32,7 +32,7 @@ func TestReadmesDocumentManualMode(t *testing.T) {
 	}
 	for file, h := range heads {
 		t.Run(file, func(t *testing.T) {
-			c := testutil.ReadRepoFile(t, file)
+			c := testutil.ReadDocs(t, file)
 			start, next := strings.Index(c, h[0]), strings.Index(c, h[1])
 			if start < 0 || next < 0 || start > next {
 				t.Fatalf("%s: a seção %q deve existir antes de %q", file, h[0], h[1])

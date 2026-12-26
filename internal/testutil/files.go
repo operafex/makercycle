@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -106,4 +107,27 @@ func WriteFiles(t *testing.T, root string, files map[string]string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// ReadDocs devolve a documentação de usuário de um idioma como um texto só: o README informado
+// ("README.md" ou "README.pt-BR.md") seguido dos guias de docs/guides/<idioma>/ em ordem de nome.
+// Serve aos testes que conferem o que a documentação promete, sem depender de qual arquivo a abriga.
+func ReadDocs(t *testing.T, readme string) string {
+	t.Helper()
+	lang := "en"
+	if strings.Contains(readme, "pt-BR") {
+		lang = "pt-BR"
+	}
+	parts := []string{ReadRepoFile(t, readme)}
+	dir := filepath.Join(RepoRoot(t), "docs", "guides", lang)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("lendo %s: %v", dir, err)
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			parts = append(parts, ReadRepoFile(t, filepath.Join(dir, e.Name())))
+		}
+	}
+	return strings.Join(parts, "\n")
 }

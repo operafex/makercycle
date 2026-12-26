@@ -98,7 +98,7 @@ func TestReadmesDocumentKnowledgeGraph(t *testing.T) {
 		"README.md":       {"## Impact graph & legacy protection", "## Knowledge graph (Graphify)", "## Output layout"},
 		"README.pt-BR.md": {"## Grafo de impacto e proteção de legado", "## Grafo de conhecimento (Graphify)", "## Estrutura gerada"},
 	} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)

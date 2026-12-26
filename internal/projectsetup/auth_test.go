@@ -287,7 +287,7 @@ func TestBuildAgentEnvAPIKeyWithoutAnyKey(t *testing.T) {
 
 func TestReadmesHaveNoForbiddenAuthTerms(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := strings.ToLower(testutil.ReadRepoFile(t, file))
+		c := strings.ToLower(testutil.ReadDocs(t, file))
 		for _, term := range []string{"oauth", "another"} {
 			if strings.Contains(c, term) {
 				t.Fatalf("%s não pode mencionar %q", file, term)
@@ -298,7 +298,7 @@ func TestReadmesHaveNoForbiddenAuthTerms(t *testing.T) {
 
 func TestReadmesDocumentAPIKeyOmniRouteAndResume(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		for _, s := range []string{
 			"ANTHROPIC_API_KEY", ".makercycle/config/project.env", ".makercycle/config/models.env", "OmniRoute",
 			"MC_OMNIROUTE_ENABLED", "MC_OMNIROUTE_URL", "MC_OMNIROUTE_MODEL",

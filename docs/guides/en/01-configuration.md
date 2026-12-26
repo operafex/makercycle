@@ -1,0 +1,111 @@
+# Configuration
+
+[Back to the README](../../../README.md)
+
+## Model Customization
+
+Default CLI clients, models, and parameters for each agent are centralized and customized in:
+
+📁 **`.makercycle/config/models.env`**
+
+This file is automatically loaded on `makercycle` startup and can be committed to the repository to share project defaults.
+
+### Configuration Variables per Agent
+
+Each agent has dedicated environment variables to configure its CLI binary (`_BIN`), model (`_MODEL`), extra CLI arguments (`_ARGS`), and skill (`_SKILL` when applicable):
+
+| Stage | Agent | Client / Binary | Model | Extra Arguments | Skill |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 0 | `SCOUT` | `MC_SCOUT_BIN` | `MC_SCOUT_MODEL` | `MC_SCOUT_ARGS` | — |
+| 1 | `PLANNER` | `MC_PLANNER_BIN` | `MC_PLANNER_MODEL` | `MC_PLANNER_ARGS` | `MC_PLANNER_SKILL` |
+| 2 | `CRITIC` | `MC_CRITIC_BIN` | `MC_CRITIC_MODEL` | `MC_CRITIC_ARGS` | `MC_CRITIC_SKILL` |
+| 3 | `MAKER` | `MC_MAKER_BIN` | `MC_MAKER_MODEL` | `MC_MAKER_ARGS` | — |
+| 4B | `AUDITOR` | `MC_AUDITOR_BIN` | `MC_AUDITOR_MODEL` | `MC_AUDITOR_ARGS` | `MC_AUDITOR_SKILL` |
+| 5 | `GATEKEEPER` | `MC_GATEKEEPER_BIN` | `MC_GATEKEEPER_MODEL` | `MC_GATEKEEPER_ARGS` | — |
+
+In addition to agents, `.makercycle/config/models.env` manages global loop settings:
+- `MC_MAX_ATTEMPTS`: Maximum attempts in the correction loop before circuit breaker trips (default: `3`).
+- `MC_DEFAULT_DOCS_DIR`: Default documentation directory (default: `docs`).
+
+### Authentication & OmniRoute Fallback
+
+By default (`MC_AUTH_MODE="api_key"`, set in `.makercycle/config/models.env`), agents authenticate with provider API keys that live **exclusively** in `.makercycle/config/secrets.env` (git-ignored, written with `0600` permissions), isolating costs per project:
+- `ANTHROPIC_API_KEY`: Anthropic key (`MC_API_KEY` is accepted as an alias).
+- `OPENAI_API_KEY`: OpenAI key.
+- `GEMINI_API_KEY`: Google Gemini key.
+
+All configured keys are injected into every agent subprocess. The `api_key` pre-flight check requires at least one of them (environment variables take precedence over the file). `makercycle` prints a warning if any API key is found in the versioned `.makercycle/config/models.env`.
+
+When token or quota limits are reached, `makercycle` can transparently route requests through `OmniRoute`:
+- `MC_OMNIROUTE_ENABLED`: Enables automatic OmniRoute fallback when set to `true` (default: `false`).
+- `MC_OMNIROUTE_URL`: OmniRoute server address (default: `http://localhost:20128`).
+- `MC_OMNIROUTE_MODEL`: Model routed via OmniRoute (default: `claude-sonnet-4-6`).
+
+### Secrets & configuration precedence
+
+Configuration lives in three files under `.makercycle/config/`:
+
+| File | Versioned? | Holds |
+| :--- | :--- | :--- |
+| `project.env` | yes | Stack and commands (`MC_STACK_NAME`, `MC_TEST_CMD`, …) and docs settings |
+| `models.env` | yes | Agent models, binaries, args and skills (`MC_<AGENT>_*`) |
+| `secrets.env` | **no** (git-ignored, `0600`) | API keys only |
+
+On `makercycle -init`, `~/.makercycle/config/secrets.env` is copied into the project when the project has none, so a key configured once in your home directory works in every new project. Values are never printed or logged — only variable names appear in warnings.
+
+Variables are loaded in this order, each layer overriding the previous ones: `project.env -> models.env -> secrets.env -> exported OS variables`. A non-empty variable already exported in your shell always wins, and an empty value never erases one from a lower layer. If a versioned file still contains API keys, `makercycle` warns you on every run and asks you to move them to `secrets.env`.
+
+### Cross-Auditing (Multi-LLM)
+
+Use up to 5 different models across the stages. It is strongly recommended to use at least 2 distinct providers — e.g. Anthropic for the MAKER and OpenAI/Gemini for the GATEKEEPER — to avoid confirmation bias when auditing the code. Configure each stage through `MC_<AGENT>_BIN` / `MC_<AGENT>_MODEL` in `.makercycle/config/models.env`, and store the matching provider keys in `.makercycle/config/secrets.env` (git-ignored, `0600`).
+
+### How to Customize
+
+Configuration precedence is: **CLI Flags > Environment Variables > `.makercycle/config/models.env` > Hardcoded defaults**.
+
+1. **Edit `.makercycle/config/models.env` directly** (recommended for persistent project defaults):
+   ```env
+   # Example: customize Stage 3 and Stage 5 models
+   MC_MAKER_MODEL="Gemini 3.8 Flash (High)"
+   MC_GATEKEEPER_MODEL="Gemini 3.8 Flash (High)"
+   ```
+
+2. **Override via environment variables** (ideal for a single run without touching config files):
+   ```bash
+   MC_MAKER_MODEL="GPT-OSS 120B (Medium)" makercycle -task "Add cursor pagination"
+   ```
+
+3. **Override via CLI flags**:
+   ```bash
+   makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Add cursor pagination"
+   ```
+
+## Planning effort (MC_PLAN_EFFORT)
+
+By default the PLANNER writes the plan the same way for every project. `MC_PLAN_EFFORT` lets you ask for more structure when the change is bigger.
+
+| Level | What changes |
+| :--- | :--- |
+| `low` (default) | Nothing. Same flow and same prompts as before. |
+| `medium` | The `PLAN.md` follows a fixed outline (Metadata, Motivation and Context, Requirements and Scenarios, Technical Approach, Regression Impact, Tasks), and every Task lists the files it will create or modify under `Arquivos:`. |
+| `high` | Everything in `medium`, plus a cap on how many files one Task may list. The CRITIC rejects any plan that goes over the cap. |
+
+`MC_PLAN_MAX_FILES` sets that cap. It only applies to `high`, defaults to `5`, and must be an integer greater than zero. A bad value for it, or an unknown `MC_PLAN_EFFORT`, stops the run before Stage 1.
+
+With `medium` or `high`, the `Arquivos:` list becomes the MAKER's write scope. The MAKER can read any file in the repository, but it may only create or modify the files listed for the Task it is working on. The AUDITOR and the GATEKEEPER compare the `git diff` against those lists and flag anything outside them.
+
+There is no CLI flag for this. Set it in `.makercycle/config/models.env`, or override it for a single run with an environment variable, which always wins over the file:
+
+```bash
+MC_PLAN_EFFORT=high MC_PLAN_MAX_FILES=4 makercycle -task "Add cursor pagination"
+```
+
+### Editorial review (Humanizer)
+
+The second line of `PLAN.md` is `HUMANIZER: REQUIRED` when the delivery has end-user text (interface copy, messages, READMEs, docs), or `HUMANIZER: NONE` for code-only work. Only when it is `REQUIRED` does the GATEKEEPER also review that text for clarity, rhythm and natural wording in PT-BR, without changing facts, numbers, links, requirements or code behavior. It records the result in `DECISION.md`. A style-only suggestion never blocks the merge. A plan from an older version, without that line, is treated as `NONE`.
+
+The guidelines come from `.makercycle/skills/humanizer/SKILL.md`, a pinned copy of [blader/humanizer](https://github.com/blader/humanizer) v4.0.0 (MIT). If the file is missing, the GATEKEEPER still does the review, just without the reference to it.
+
+### Plan telemetry
+
+`runs.csv` gains four columns at the end: `PlanEffort`, `PlanTasks`, `PlanTasksOverLimit` and `SpecRounds` (PLAN to CHALLENGE rounds). The first eleven columns keep their names and positions, and an older `runs.csv` is upgraded automatically on the next run. `TELEMETRY.md` adds a `Telemetria do Plano` section after the run history, listing only the runs that recorded an effort level. Runs from `-setup` leave these columns empty.

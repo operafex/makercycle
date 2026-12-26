@@ -159,7 +159,7 @@ func TestVersionedConfigHasNoSecretLiterals(t *testing.T) {
 // RH-H2: READMEs documentam secrets.env, a herança da home e a ordem de precedência.
 func TestReadmesDocumentSecretsEnv(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		for _, s := range []string{
 			".makercycle/config/secrets.env",
 			"~/.makercycle/config/secrets.env",
@@ -175,7 +175,7 @@ func TestReadmesDocumentSecretsEnv(t *testing.T) {
 // RH-X3: READMEs não descrevem mais project.env como ignorado pelo git nem como lugar das chaves.
 func TestReadmesNoLongerIgnoreProjectEnv(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md"} {
-		c := strings.ToLower(testutil.ReadRepoFile(t, file))
+		c := strings.ToLower(testutil.ReadDocs(t, file))
 		for _, s := range []string{
 			"project.env` (git-ignored",
 			"project.env` (ignored by git)",

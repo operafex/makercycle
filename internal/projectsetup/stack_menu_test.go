@@ -184,7 +184,7 @@ func TestReadmesDocumentAutoStack(t *testing.T) {
 	}
 	for file, heading := range cases {
 		t.Run(file, func(t *testing.T) {
-			c := testutil.ReadRepoFile(t, file)
+			c := testutil.ReadDocs(t, file)
 			for _, s := range []string{heading, "MC_STACK_NAME", "MC_TEST_CMD", "MC_TYPE_CMD", "MC_LINT_CMD",
 				"Auto-detectado", "go build -o makercycle ."} {
 				if !strings.Contains(c, s) {
@@ -204,6 +204,9 @@ func TestReadmesDocumentAutoStack(t *testing.T) {
 func TestNoSingleFileGoCommands(t *testing.T) {
 	for _, file := range []string{"README.md", "README.pt-BR.md", "cmd/makercycle/main.go"} {
 		c := testutil.ReadRepoFile(t, file)
+		if strings.HasPrefix(file, "README") {
+			c = testutil.ReadDocs(t, file)
+		}
 		for _, s := range []string{"go run makercycle.go", "go build -o makercycle makercycle.go"} {
 			if strings.Contains(c, s) {
 				t.Fatalf("%s ainda usa %q, que não compila stack.go/version.go; use `go run .` / `go build -o makercycle .`", file, s)
