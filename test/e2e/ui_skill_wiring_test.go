@@ -45,10 +45,17 @@ func TestPlannerContractRequiresUISkillMarker(t *testing.T) {
 	}
 }
 
-// UI-T8-H2: CLAUDE.md continua espelho exato de 01_PLANNER.md.
-func TestClaudeMdMirrorsPlannerContract(t *testing.T) {
-	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md") {
-		t.Error("CLAUDE.md deve ser idêntico a .makercycle/agents/01_PLANNER.md")
+// UI-T8-H2: o CLAUDE.md da raiz orienta quem desenvolve o makercycle e não repete o contrato do PLANNER
+// (senão o Claude Code, ao abrir este repositório, assumiria o papel do PLANNER e não escreveria em internal/).
+func TestClaudeMdIsContributorGuide(t *testing.T) {
+	c := testutil.ReadRepoFile(t, "CLAUDE.md")
+	if c == testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md") {
+		t.Error("CLAUDE.md não pode ser cópia de 01_PLANNER.md")
+	}
+	for _, want := range []string{"make check", "internal/assets/", "cmd/makercycle"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("CLAUDE.md deve orientar sobre %q", want)
+		}
 	}
 }
 

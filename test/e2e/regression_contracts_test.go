@@ -113,7 +113,7 @@ func TestAgentContractsKeepVerdictLiterals(t *testing.T) {
 	}
 }
 
-// AR-E2: o espelho CLAUDE.md == 01_PLANNER.md já é coberto por TestClaudeMdMirrorsPlannerContract (ui_skill_wiring_test.go).
+// AR-E2: o CLAUDE.md da raiz é guia de contribuição; o contrato do PLANNER é o 01_PLANNER.md embutido (TestClaudeMdIsContributorGuide, ui_skill_wiring_test.go).
 
 // ---------------------------------------------------------------------------
 // Higiene do repositório: project.env passa a ser versionável.

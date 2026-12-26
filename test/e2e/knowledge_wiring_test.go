@@ -87,9 +87,6 @@ func TestAgentContractsDocumentKnowledgeImpact(t *testing.T) {
 			}
 		}
 	}
-	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md") {
-		t.Error("CLAUDE.md deve continuar idêntico a .makercycle/agents/01_PLANNER.md")
-	}
 }
 
 // KW-H6: READMEs EN/PT documentam o PRD 3 numa seção própria, entre o grafo de impacto e o layout de saída.
