@@ -87,7 +87,7 @@ func TestAgentContractsDocumentKnowledgeImpact(t *testing.T) {
 			}
 		}
 	}
-	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md") {
+	if testutil.ReadRepoFile(t, "CLAUDE.md") != testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md") {
 		t.Error("CLAUDE.md deve continuar idêntico a .makercycle/agents/01_PLANNER.md")
 	}
 }

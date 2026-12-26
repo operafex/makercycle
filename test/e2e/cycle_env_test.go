@@ -8,8 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/operafex/makercycle"
-
+	"github.com/operafex/makercycle/internal/assets"
 	"github.com/operafex/makercycle/internal/planning"
 	"github.com/operafex/makercycle/internal/projectsetup"
 	"github.com/operafex/makercycle/internal/telemetry"
@@ -169,15 +168,15 @@ func TestSetupCommandRecordsTelemetryWhenScoutFails(t *testing.T) {
 }
 
 // EM-H7: o que o binário embute é exatamente o que está no repositório — nenhum arquivo falta nem sobra em
-// .makercycle/agents e .makercycle/profiles, e o conteúdo é idêntico byte a byte.
+// internal/assets/agents e internal/assets/profiles, e o conteúdo é idêntico byte a byte.
 func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 	cases := []struct {
 		name string
 		fsys fs.FS
 		dir  string
 	}{
-		{"agentes", makercycle.AgentsFS, projectsetup.EmbeddedAgentsDir},
-		{"perfis", makercycle.ProfilesFS, planning.EmbeddedProfilesDir},
+		{"agentes", assets.AgentsFS, projectsetup.EmbeddedAgentsDir},
+		{"perfis", assets.ProfilesFS, planning.EmbeddedProfilesDir},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -190,7 +189,7 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("percorrendo o FS embutido %s: %v", c.dir, err)
 			}
-			root := testutil.RepoRoot(t)
+			root := filepath.Join(testutil.RepoRoot(t), "internal", "assets")
 			if err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(c.dir)), func(p string, d fs.DirEntry, err error) error {
 				if err == nil && !d.IsDir() {
 					rel, _ := filepath.Rel(root, p)
@@ -213,7 +212,7 @@ func TestEmbeddedFSMatchesRepoDirectories(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if string(b) != testutil.ReadRepoFile(t, p) {
+				if string(b) != testutil.ReadRepoFile(t, "internal/assets/"+p) {
 					t.Errorf("%s embutido difere do arquivo do repositório", p)
 				}
 			}

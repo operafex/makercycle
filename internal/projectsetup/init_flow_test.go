@@ -14,7 +14,7 @@ import (
 func fullAgentsMapFS() fstest.MapFS {
 	m := fstest.MapFS{}
 	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"} {
-		m[".makercycle/agents/"+n] = &fstest.MapFile{Data: []byte("# " + n + "\n")}
+		m[EmbeddedAgentsDir+"/"+n] = &fstest.MapFile{Data: []byte("# " + n + "\n")}
 	}
 	return m
 }

@@ -3,6 +3,10 @@
 .makercycle/telemetry/
 .makercycle/config/another_model.env
 .makercycle/config/secrets.env
+# Cópias locais geradas por `makercycle -init`; a fonte dos templates é internal/assets/
+.makercycle/agents/
+.makercycle/profiles/
+.makercycle/config/models.env
 
 #pastas de configuração
 .agents/

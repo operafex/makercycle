@@ -18,6 +18,7 @@ import (
 
 	"github.com/operafex/makercycle"
 	"github.com/operafex/makercycle/internal/agentskills"
+	"github.com/operafex/makercycle/internal/assets"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/knowledge"
@@ -206,8 +207,8 @@ func main() {
 			SetFlags:    setFlags,
 			Reader:      reader,
 
-			AgentsFS:       makercycle.AgentsFS,
-			ModelsEnv:      makercycle.ModelsEnv,
+			AgentsFS:       assets.AgentsFS,
+			ModelsEnv:      assets.ModelsEnv,
 			AssistantSkill: makercycle.AssistantSkill,
 		})
 		return
@@ -441,7 +442,7 @@ func main() {
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
-	effortPrompt, err := planning.PlannerEffortInstruction(makercycle.ProfilesFS, planEffortLevel, planMaxFiles)
+	effortPrompt, err := planning.PlannerEffortInstruction(assets.ProfilesFS, planEffortLevel, planMaxFiles)
 	if err != nil {
 		runlog.Fatal("Perfil de esforço %q: %v", planEffortLevel, err)
 	}

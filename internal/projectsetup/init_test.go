@@ -373,10 +373,10 @@ func TestEnsureGitignoreEntriesPathIsDirErrors(t *testing.T) {
 
 func agentsMapFS() fstest.MapFS {
 	return fstest.MapFS{
-		".makercycle/agents/00_SCOUT.md":   {Data: []byte("# scout\n")},
-		".makercycle/agents/01_PLANNER.md": {Data: []byte("# planner\n")},
-		".makercycle/agents/README.txt":    {Data: []byte("ignorar\n")},
-		".makercycle/agents/sub/x.md":      {Data: []byte("ignorar subpasta\n")},
+		"agents/00_SCOUT.md":   {Data: []byte("# scout\n")},
+		"agents/01_PLANNER.md": {Data: []byte("# planner\n")},
+		"agents/README.txt":    {Data: []byte("ignorar\n")},
+		"agents/sub/x.md":      {Data: []byte("ignorar subpasta\n")},
 	}
 }
 

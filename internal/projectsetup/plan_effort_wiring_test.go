@@ -9,7 +9,7 @@ import (
 
 // PW-H2: models.env (versionado e embutido) declara os padrões retrocompatíveis.
 func TestModelsEnvDeclaresPlanEffort(t *testing.T) {
-	content := testutil.ReadRepoFile(t, ".makercycle/config/models.env")
+	content := testutil.ReadRepoFile(t, "internal/assets/config/models.env")
 	env := ParseEnvContent(content)
 	if env["MC_PLAN_EFFORT"] != "low" {
 		t.Errorf("MC_PLAN_EFFORT = %q; want low (padrão retrocompatível)", env["MC_PLAN_EFFORT"])

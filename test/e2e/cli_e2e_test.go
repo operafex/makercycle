@@ -161,7 +161,7 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 
 	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"} {
 		got := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "agents", n))
-		if want := testutil.ReadRepoFile(t, filepath.Join(".makercycle", "agents", n)); got != want {
+		if want := testutil.ReadRepoFile(t, filepath.Join("internal", "assets", "agents", n)); got != want {
 			t.Errorf("%s extraído difere do template do repositório", n)
 		}
 	}
@@ -202,7 +202,7 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 	proj, home := t.TempDir(), t.TempDir()
 
 	runE2E(t, bin, proj, home, "\n", "-init")
-	if got, want := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "config", "models.env")), testutil.ReadRepoFile(t, ".makercycle/config/models.env"); got != want {
+	if got, want := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "config", "models.env")), testutil.ReadRepoFile(t, "internal/assets/config/models.env"); got != want {
 		t.Error("models.env extraído difere do template embutido do repositório")
 	}
 
@@ -216,7 +216,7 @@ func TestE2EInitTemplateAndForce(t *testing.T) {
 	}
 
 	runE2E(t, bin, proj, home, "\n", "-init", "-force")
-	if got, want := testutil.ReadString(t, planner), testutil.ReadRepoFile(t, ".makercycle/agents/01_PLANNER.md"); got != want {
+	if got, want := testutil.ReadString(t, planner), testutil.ReadRepoFile(t, "internal/assets/agents/01_PLANNER.md"); got != want {
 		t.Error("-init -force não restaurou o template do agente")
 	}
 	if projectsetup.IsFile(filepath.Join(home, ".makercycle", "config", "models.env")) {
