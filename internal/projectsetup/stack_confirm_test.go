@@ -224,7 +224,7 @@ func TestReadmesDocumentSpecLoopTelemetryAndSelectStack(t *testing.T) {
 		"README.pt-BR.md": "As Etapas 1 e 2 rodam uma única vez",
 	}
 	for file, items := range want {
-		content := testutil.ReadRepoFile(t, file)
+		content := testutil.ReadDocs(t, file)
 		for _, w := range items {
 			if !strings.Contains(content, w) {
 				t.Errorf("%s deve conter %q", file, w)

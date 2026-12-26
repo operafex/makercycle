@@ -44,7 +44,7 @@ func TestReadmesDocumentImpactGraph(t *testing.T) {
 		"README.md":       {"## Planning effort (MC_PLAN_EFFORT)", "## Impact graph & legacy protection", "## Output layout"},
 		"README.pt-BR.md": {"## Esforço do planejamento (MC_PLAN_EFFORT)", "## Grafo de impacto e proteção de legado", "## Estrutura gerada"},
 	} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		for _, want := range needles {
 			if !strings.Contains(c, want) {
 				t.Errorf("%s deve conter %q", file, want)

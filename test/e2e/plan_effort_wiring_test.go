@@ -13,7 +13,7 @@ import (
 // Referência: docs/references/prd-1-makercycle-v2.2.md (P1–P6)
 // ---------------------------------------------------------------------------
 
-// PW-H3: o PLANNER (01_PLANNER.md, espelhado em CLAUDE.md) conhece HUMANIZER, níveis e Arquivos:.
+// PW-H3: o PLANNER (01_PLANNER.md embutido) conhece HUMANIZER, níveis e Arquivos:.
 func TestPlannerContractDocumentsEffortAndHumanizer(t *testing.T) {
 	c := embeddedAgent(t, "01_PLANNER.md")
 	for _, want := range []string{
@@ -75,7 +75,7 @@ func TestAuditorAndGatekeeperContractsDocumentScopeAndHumanizer(t *testing.T) {
 // PW-H7: os dois READMEs documentam os níveis, o limite e o Humanizer.
 func TestReadmesDocumentPlanEffort(t *testing.T) {
 	for _, f := range []string{"README.md", "README.pt-BR.md"} {
-		c := testutil.ReadRepoFile(t, f)
+		c := testutil.ReadDocs(t, f)
 		for _, want := range []string{
 			"MC_PLAN_EFFORT", "MC_PLAN_MAX_FILES", "`low`", "`medium`", "`high`",
 			"Arquivos:", "HUMANIZER: REQUIRED", ".makercycle/skills/humanizer/SKILL.md",

@@ -21,7 +21,16 @@ skills/*
 # Binário compilado
 /makercycle
 
-docs/
+# docs/ guarda guias do produto (versionados) e a saída do próprio ciclo (ignorada).
+# INDEX.md e os .gitkeep continuam versionados; PROJECT_CONTEXT.md e references/ são locais.
+docs/logs/*
+!docs/logs/.gitkeep
+docs/demands/*
+!docs/demands/.gitkeep
+!docs/demands/INDEX.md
+docs/references/*
+!docs/references/.gitkeep
+docs/PROJECT_CONTEXT.md
 
 makercycle
 

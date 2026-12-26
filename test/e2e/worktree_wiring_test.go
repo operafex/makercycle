@@ -241,7 +241,7 @@ func TestReadmesDocumentWorktree(t *testing.T) {
 		"README.md":       {"## AI assistants & live progress", "## Isolated runs (Git worktree)", "## Output layout"},
 		"README.pt-BR.md": {"## Assistentes de IA e progresso em tempo real", "## Execução isolada (Git worktree)", "## Estrutura gerada"},
 	} {
-		c := testutil.ReadRepoFile(t, file)
+		c := testutil.ReadDocs(t, file)
 		i0, i1, i2 := strings.Index(c, heads[0]), strings.Index(c, heads[1]), strings.Index(c, heads[2])
 		if i0 < 0 || i1 < i0 || i2 < i1 {
 			t.Errorf("%s: %q deve ficar entre %q e %q", file, heads[1], heads[0], heads[2])

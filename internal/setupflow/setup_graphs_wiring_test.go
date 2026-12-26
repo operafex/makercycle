@@ -254,7 +254,7 @@ func TestReadmesUseGenericStackExamples(t *testing.T) {
 	}
 	for file, needles := range want {
 		t.Run(file, func(t *testing.T) {
-			c := testutil.ReadRepoFile(t, file)
+			c := testutil.ReadDocs(t, file)
 			for _, banned := range []string{"Redmine", "OpenCart"} {
 				if strings.Contains(c, banned) {
 					t.Errorf("%s ainda cita %q; use exemplos genéricos", file, banned)
@@ -287,7 +287,7 @@ func TestReadmesDocumentGuidedGraphSetup(t *testing.T) {
 	}
 	for file, bounds := range sections {
 		t.Run(file, func(t *testing.T) {
-			c := testutil.ReadRepoFile(t, file)
+			c := testutil.ReadDocs(t, file)
 			i, j := strings.Index(c, bounds[0]), strings.Index(c, bounds[1])
 			if i < 0 || j < i {
 				t.Fatalf("%s: seção -setup não encontrada entre %q e %q", file, bounds[0], bounds[1])
