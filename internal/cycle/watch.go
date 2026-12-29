@@ -72,6 +72,10 @@ func RenderWatchPanel(st ProgressState, now time.Time) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "MAKERCYCLE -watch | %s\n", sanitizeNotifyText(st.RunID))
 	fmt.Fprintf(&b, "Demanda: %s\n", sanitizeNotifyText(st.Demand))
+	if st.CompareID != "" {
+		fmt.Fprintf(&b, "Comparação: %s | alternativa %s (%d/%d) | fase %s\n", sanitizeNotifyText(st.CompareID),
+			sanitizeNotifyText(st.Alternative), st.AlternativeIndex, st.AlternativesTotal, sanitizeNotifyText(st.Phase))
+	}
 	fmt.Fprintf(&b, "Etapa:   %s (tentativa %d/%d)\n", sanitizeNotifyText(st.StageLabel), st.Attempt, st.MaxAttempts)
 	fmt.Fprintf(&b, "Status:  %s\n", status)
 	fmt.Fprintf(&b, "Tempo:   %s\n", elapsed)

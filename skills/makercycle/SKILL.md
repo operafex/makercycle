@@ -44,6 +44,44 @@ Quem trabalha direto no terminal, sem assistente, pode usar `makercycle -refine 
 
 Pedidos pequenos (um bugfix de um arquivo, um ajuste pontual) dispensam a referência. Use `-task` direto.
 
+### Dúvida entre alternativas
+
+Se o usuário está entre dois ou mais caminhos para a mesma coisa, ofereça a comparação: um ciclo completo por alternativa, matriz de decisão e ciclo final da vencedora. Ela custa cerca de um ciclo por alternativa, então diga isso e peça o "sim" antes.
+
+Monte a referência com estes títulos:
+
+```markdown
+## Alternativas
+
+### A: nome
+descrição
+
+### B: nome
+descrição
+
+## Objetivo da comparação
+o que a escolha precisa atender
+
+## Simulações
+- fumaca: comando que exercita a alternativa (melhor: menor)
+
+## Critérios de decisão
+- correcao: 40
+```
+
+Só `## Alternativas` é obrigatória. Não invente pesos: omita os critérios quando o usuário não os pediu.
+
+Sem terminal interativo, a detecção para com erro. Use `-compare-only`, que para no relatório, mostre o `RESUMO.md` ao usuário e implemente a escolha dele:
+
+```bash
+makercycle -task "Título curto" -ref <slug>.md -compare -compare-only -yes -sim "fumaca: comando"
+makercycle -decide B
+```
+
+Antes de rodar, mostre ao usuário o custo e os comandos das simulações e espere o aceite. Sem terminal, as simulações de `## Simulações` são recusadas: passe só as que ele aprovou, com `-sim`, ou omita a flag se não houver nenhuma.
+
+O resultado fica em `<docs>/comparisons/<id>/`. Para rodar a demanda ignorando a lista, use `-no-compare`.
+
 ## 3. Esforço e flags
 
 Defina o esforço do planejamento em `.makercycle/config/models.env` ou `project.env` com `MC_PLAN_EFFORT`:
@@ -88,6 +126,7 @@ Confira o código de saída do processo e consulte a tabela:
 | `4` | `ESCALATE_PLANNER`. Falha estrutural. | Leia `.makercycle/state/DECISION.md` e `.makercycle/state/SECURITY_REPORT.md`. Provavelmente o plano precisa mudar. |
 | `5` | Cota ou limite de tokens atingido. O estado fica em `RESUME.env`. | Espere a cota voltar e rode `makercycle -resume`. |
 | `6` | Abortado pelo usuário no modo `-manual`. | Nada a corrigir. Pergunte se quer retomar. |
+| `8` | Comparação sem nenhuma alternativa aprovada. | Leia o `RELATORIO.md` em `<docs>/comparisons/<id>/`, ajuste as alternativas ou a referência e compare de novo. |
 
 Em geral, **não reinicie da Etapa 1**. Corrija os apontamentos pontuais e retome de onde parou:
 

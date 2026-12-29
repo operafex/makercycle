@@ -23,5 +23,13 @@ Você é o auditor de segurança automatizado (AppSec). Sua missão é inspecion
    - **Concorrência & Recursos:** *Race conditions*, ausência de *rate limit* ou *timeouts*, DoS por payload ilimitado.
 5. **Veredito (Topo de `.makercycle/state/SECURITY_REPORT.md`):**
    - `SEC_STATUS: PASS` — Nenhuma vulnerabilidade crítica, alta ou média detectada no `git diff`.
-   - `SEC_STATUS: VULNERABILITY_FOUND` — Liste cada vulnerabilidade com severidade (`CRITICAL`/`HIGH`/`MEDIUM`), arquivo, linha e correção exigida.
+   - `SEC_STATUS: VULNERABILITY_FOUND` — Há vulnerabilidade crítica, alta ou média.
+
+## Formato dos Achados
+Um item de lista por vulnerabilidade, exatamente assim: `- [SEVERIDADE] arquivo:linha — problema e correção exigida`. O programa conta os achados por esse formato, inclusive os de `## Escopo de Escrita` e `## Caminhos Proibidos`.
+
+- `- [CRITICAL] arquivo:linha — problema e correção exigida`
+- `- [HIGH] arquivo:linha — problema e correção exigida`
+- `- [MEDIUM] arquivo:linha — problema e correção exigida`
+- `- [LOW] arquivo:linha — observação` (sozinho, não muda `SEC_STATUS: PASS`)
 

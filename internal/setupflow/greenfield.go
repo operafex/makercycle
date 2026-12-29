@@ -119,7 +119,7 @@ func RunGitSetup(reader *bufio.Reader, out io.Writer, docsDir string, timeout ti
 		}
 		res.Initialized = true
 	}
-	if err := projectsetup.EnsureProjectGitignore("."); err != nil {
+	if err := projectsetup.EnsureProjectGitignore(".", docsDir); err != nil {
 		return pending("não foi possível preparar o .gitignore: " + err.Error())
 	}
 	if _, err := projectsetup.EnsureDocsGitkeeps(docsDir); err != nil {
@@ -151,7 +151,7 @@ func RunGitSetup(reader *bufio.Reader, out io.Writer, docsDir string, timeout ti
 // com chave de API.
 func initialCommitFiles(out io.Writer, docsDir string) ([]string, error) {
 	candidates := []string{".gitignore", projectsetup.ProjectEnvPath}
-	for _, sub := range []string{"demands", "logs", "references"} {
+	for _, sub := range []string{"demands", "logs", "references", "comparisons"} {
 		candidates = append(candidates, filepath.ToSlash(filepath.Join(docsDir, sub, ".gitkeep")))
 	}
 	var files []string
@@ -183,7 +183,7 @@ func initialCommitFiles(out io.Writer, docsDir string) ([]string, error) {
 
 func apiKeyNamesIn(env map[string]string) []string {
 	var names []string
-	for _, k := range projectsetup.ProviderAPIKeyNames {
+	for _, k := range projectsetup.SecretKeyNames() {
 		if env[k] != "" {
 			names = append(names, k)
 		}

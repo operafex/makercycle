@@ -126,6 +126,7 @@ func buildRefineSpecPrompt(task, contextPath string, hasContext bool, qa []refin
 	for _, s := range refineRequiredSections {
 		b.WriteString(s + "\n")
 	}
+	b.WriteString("\nOpcional: só quando houver caminhos realmente diferentes, acrescente a seção ## Alternativas, com uma subseção por caminho (### A: nome, ### B: nome).\n")
 	b.WriteString("\nResponda apenas com o Markdown, sem comentários antes ou depois. Não grave arquivos.")
 	return b.String()
 }
@@ -157,6 +158,11 @@ func ExtractRefineMarkdown(output string) (string, error) {
 		}
 	}
 	return s + "\n", nil
+}
+
+// UniqueReferencePath devolve o primeiro nome livre em refDir para uma referência nova.
+func UniqueReferencePath(refDir, slug string) (path, name string) {
+	return uniqueReferencePath(refDir, slug)
 }
 
 // uniqueReferencePath devolve o primeiro nome livre entre <slug>.md, <slug>-2.md ... <slug>-99.md.

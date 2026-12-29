@@ -108,6 +108,30 @@ A precedência de configuração segue: **Flags CLI > Variáveis de Ambiente > `
    makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Adicionar paginação por cursor"
    ```
 
+## Comparação de alternativas
+
+Estas chaves configuram o [`-compare`](05-compare-alternatives.md). Defina em `.makercycle/config/models.env` ou exporte para uma execução.
+
+O COMPARATOR deriva os pesos e julga as alternativas. Chaves vazias herdam o GATEKEEPER (sem a skill dele). Vale usar um provedor diferente do MAKER. Se `MC_COMPARATOR_BIN` apontar para outro CLI, o modelo e os argumentos do GATEKEEPER não são herdados.
+
+| Chave | Para quê |
+| :--- | :--- |
+| `MC_COMPARATOR_BIN` | CLI do COMPARATOR |
+| `MC_COMPARATOR_MODEL` | Nome do modelo passado ao CLI (`--model`) |
+| `MC_COMPARATOR_ARGS` | Argumentos extras do CLI |
+| `MC_COMPARATOR_SKILL` | Skill acrescentada ao prompt do COMPARATOR |
+
+| Chave | Padrão | Para quê |
+| :--- | :--- | :--- |
+| `MC_COMPARE_MAX_ALTERNATIVES` | `4` | Máximo de alternativas |
+| `MC_COMPARE_MIN_MARGIN` | `5` | Abaixo desta diferença, em pontos, é empate técnico |
+| `MC_COMPARE_CRITERIA` | vazio | Pesos fixos, como `correcao=40,seguranca=30,custo=30` |
+| `MC_COMPARE_FINAL` | `true` | `false` para no relatório |
+| `MC_COMPARE_DETECT` | `true` | `false` desliga a detecção de alternativas |
+| `MC_COMPARE_MAX_SIMULATIONS` | `5` | Máximo de simulações |
+| `MC_COMPARE_SIM_TIMEOUT` | `10m` | Tempo limite de cada simulação e verificação final |
+| `MC_COMPARE_ALLOW_COMBINATION` | `true` | `false` impede o veredito de combinação |
+
 ## Esforço do planejamento (MC_PLAN_EFFORT)
 
 Por padrão, o PLANNER escreve o plano do mesmo jeito para qualquer projeto. O `MC_PLAN_EFFORT` permite pedir mais estrutura quando a mudança é maior.

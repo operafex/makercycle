@@ -29,6 +29,7 @@ type telemetryRun struct {
 	// Telemetria estrutural do plano (colunas opcionais de runs.csv; vazio/zero em execuções antigas ou -setup).
 	PlanEffort                                string
 	PlanTasks, PlanTasksOverLimit, SpecRounds int
+	CompareID, Alternative, CompareRole       string
 }
 
 // telemetryDemandCell devolve o texto da coluna Demanda do histórico.
@@ -141,6 +142,7 @@ func readTelemetryRuns(runsPath, eventsPath string) ([]telemetryRun, error) {
 		run.PlanTasks = atoiOrZero(optional("PlanTasks"))
 		run.PlanTasksOverLimit = atoiOrZero(optional("PlanTasksOverLimit"))
 		run.SpecRounds = atoiOrZero(optional("SpecRounds"))
+		run.CompareID, run.Alternative, run.CompareRole = optional("CompareID"), optional("Alternative"), optional("CompareRole")
 		if _, seen := byID[run.RunID]; !seen {
 			byID[run.RunID] = len(runs)
 		}
@@ -218,22 +220,24 @@ func buildTelemetryMarkdown(runs []telemetryRun) string {
 	var approved, setupOK, tokens, tokensIn, tokensOut int
 	var duration float64
 	var stages [6]int
-	for _, r := range runs {
+	for _, r := range cycleRuns(runs) {
 		switch r.Status {
 		case "APPROVED":
 			approved++
 		case SetupRunStatusOK:
 			setupOK++
 		}
+		duration += r.DurationSeconds
+	}
+	for _, r := range runs { // os tokens da comparação também são gasto
 		tokens += r.Tokens
 		tokensIn += r.TokensIn
 		tokensOut += r.TokensOut
-		duration += r.DurationSeconds
 		for i := 0; i <= 5; i++ {
 			stages[i] += r.StageTokens[i]
 		}
 	}
-	n := len(runs)
+	n := len(cycleRuns(runs))
 	rate, avg := 0.0, 0.0
 	if n > 0 {
 		rate = float64(approved+setupOK) / float64(n) * 100
@@ -273,7 +277,8 @@ func buildTelemetryMarkdown(runs []telemetryRun) string {
 		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 	}
 
-	b.WriteString("\n## Telemetria do Plano\n\n")
+	b.WriteString("\n" + comparisonsSection(sorted))
+	b.WriteString("## Telemetria do Plano\n\n")
 	var planRuns []telemetryRun
 	for _, r := range sorted {
 		if r.PlanEffort != "" {

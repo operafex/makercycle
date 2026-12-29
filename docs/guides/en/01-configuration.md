@@ -108,6 +108,30 @@ Configuration precedence is: **CLI Flags > Environment Variables > `.makercycle/
    makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Add cursor pagination"
    ```
 
+## Comparing alternatives
+
+These keys configure [`-compare`](05-compare-alternatives.md). Set them in `.makercycle/config/models.env` or export them for one run.
+
+The COMPARATOR derives the weights and judges the alternatives. Empty keys inherit the GATEKEEPER (without its skill). A different provider from the MAKER is recommended. If `MC_COMPARATOR_BIN` points to a different CLI, the GATEKEEPER model and arguments are not inherited.
+
+| Key | Purpose |
+| :--- | :--- |
+| `MC_COMPARATOR_BIN` | CLI of the COMPARATOR |
+| `MC_COMPARATOR_MODEL` | Model name passed to the CLI (`--model`) |
+| `MC_COMPARATOR_ARGS` | Extra CLI arguments |
+| `MC_COMPARATOR_SKILL` | Skill added to the COMPARATOR prompt |
+
+| Key | Default | Purpose |
+| :--- | :--- | :--- |
+| `MC_COMPARE_MAX_ALTERNATIVES` | `4` | Maximum number of alternatives |
+| `MC_COMPARE_MIN_MARGIN` | `5` | Below this difference, in points, it is a technical tie |
+| `MC_COMPARE_CRITERIA` | empty | Fixed weights, such as `correcao=40,seguranca=30,custo=30` |
+| `MC_COMPARE_FINAL` | `true` | `false` stops at the report |
+| `MC_COMPARE_DETECT` | `true` | `false` turns off the detection of alternatives |
+| `MC_COMPARE_MAX_SIMULATIONS` | `5` | Maximum number of simulations |
+| `MC_COMPARE_SIM_TIMEOUT` | `10m` | Time limit of each simulation and final check |
+| `MC_COMPARE_ALLOW_COMBINATION` | `true` | `false` rules out combination verdicts |
+
 ## Planning effort (MC_PLAN_EFFORT)
 
 By default the PLANNER writes the plan the same way for every project. `MC_PLAN_EFFORT` lets you ask for more structure when the change is bigger.

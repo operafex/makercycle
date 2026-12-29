@@ -22,6 +22,7 @@ func fullAgentsMapFS() fstest.MapFS {
 // IF-H1: provisionInitAssets cria agentes, .gitkeep, models.env, secrets.env e .gitignore na ordem do contrato.
 // [REGRESSÃO JUSTIFICADA] 11 -> 12 resultados: o -init passa a reportar secrets.env
 // (docs/references/team-scale-and-regression.md §1). As posições anteriores a models.env não mudam.
+// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1, R7.3): 12 -> 13 resultados, com docs/comparisons/.gitkeep depois de references/.
 func TestProvisionInitAssetsFreshProject(t *testing.T) {
 	root := t.TempDir()
 	p := InitPaths{Root: root, DocsDir: "docs", GlobalModelsEnv: ""}
@@ -29,35 +30,36 @@ func TestProvisionInitAssetsFreshProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provisionInitAssets: %v", err)
 	}
-	if len(res) != 12 {
-		t.Fatalf("len(res) = %d; want 12 (6 agentes + 3 .gitkeep + models.env + secrets.env + .gitignore): %+v", len(res), res)
+	if len(res) != 13 {
+		t.Fatalf("len(res) = %d; want 13 (6 agentes + 4 .gitkeep + models.env + secrets.env + .gitignore): %+v", len(res), res)
 	}
 	wantPaths := []string{
 		filepath.Join(root, ".makercycle", "agents", "00_SCOUT.md"),
 		filepath.Join(root, ".makercycle", "agents", "05_GATEKEEPER.md"),
 		filepath.Join(root, "docs", "demands", ".gitkeep"),
 		filepath.Join(root, "docs", "references", ".gitkeep"),
+		filepath.Join(root, "docs", "comparisons", ".gitkeep"),
 		filepath.Join(root, ".makercycle", "config", "models.env"),
 		filepath.Join(root, ".makercycle", "config", "secrets.env"),
 		filepath.Join(root, ".gitignore"),
 	}
-	wantIdx := []int{0, 5, 6, 8, 9, 10, 11}
+	wantIdx := []int{0, 5, 6, 8, 9, 10, 11, 12}
 	for i, idx := range wantIdx {
 		if res[idx].Path != wantPaths[i] {
 			t.Errorf("res[%d].Path = %q; want %q", idx, res[idx].Path, wantPaths[i])
 		}
 	}
-	if res[9].Action != initActionFromEmbedded {
-		t.Errorf("models.env ação = %q; want %q", res[9].Action, initActionFromEmbedded)
+	if res[10].Action != initActionFromEmbedded {
+		t.Errorf("models.env ação = %q; want %q", res[10].Action, initActionFromEmbedded)
 	}
-	if res[10].Action != initActionMissing {
-		t.Errorf("secrets.env ação = %q; want %q (sem global)", res[10].Action, initActionMissing)
+	if res[11].Action != initActionMissing {
+		t.Errorf("secrets.env ação = %q; want %q (sem global)", res[11].Action, initActionMissing)
 	}
 	if IsFile(filepath.Join(root, ".makercycle", "config", "secrets.env")) {
 		t.Error("secrets.env não deve ser criado sem global")
 	}
-	if res[11].Action != InitActionCreated {
-		t.Errorf(".gitignore ação = %q; want %q", res[11].Action, InitActionCreated)
+	if res[12].Action != InitActionCreated {
+		t.Errorf(".gitignore ação = %q; want %q", res[12].Action, InitActionCreated)
 	}
 	for _, sub := range []string{"agents", "config", "state", "telemetry"} {
 		if !IsDir(filepath.Join(root, ".makercycle", sub)) {
@@ -110,8 +112,8 @@ func TestProvisionInitAssetsInheritsGlobal(t *testing.T) {
 	if got := testutil.ReadString(t, filepath.Join(root, ".makercycle", "config", "models.env")); got != "MC_GLOBAL=1\n" {
 		t.Errorf("models.env = %q; want herdado da home", got)
 	}
-	if res[9].Action != initActionFromGlobal {
-		t.Errorf("ação = %q; want %q", res[9].Action, initActionFromGlobal)
+	if res[10].Action != initActionFromGlobal {
+		t.Errorf("ação = %q; want %q", res[10].Action, initActionFromGlobal)
 	}
 	if !IsFile(filepath.Join(root, "wiki", "logs", ".gitkeep")) {
 		t.Error("DocsDir personalizado (wiki) não respeitado")
@@ -257,8 +259,8 @@ func TestProvisionInitAssetsInheritsGlobalSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := filepath.Join(root, ".makercycle", "config", "secrets.env")
-	if res[10].Path != secrets || res[10].Action != initActionFromGlobal {
-		t.Errorf("res[10] = %+v; want {%s %s}", res[10], secrets, initActionFromGlobal)
+	if res[11].Path != secrets || res[11].Action != initActionFromGlobal {
+		t.Errorf("res[11] = %+v; want {%s %s}", res[11], secrets, initActionFromGlobal)
 	}
 	if got := testutil.ReadString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
 		t.Errorf("secrets.env = %q", got)
@@ -269,8 +271,8 @@ func TestProvisionInitAssetsInheritsGlobalSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res[10].Action != InitActionKept {
-		t.Errorf("2ª execução (mesmo com force): ação = %q; want %q", res[10].Action, InitActionKept)
+	if res[11].Action != InitActionKept {
+		t.Errorf("2ª execução (mesmo com force): ação = %q; want %q", res[11].Action, InitActionKept)
 	}
 	if got := testutil.ReadString(t, secrets); got != "ANTHROPIC_API_KEY=sk-home\n" {
 		t.Errorf("secrets.env do projeto foi sobrescrito: %q", got)

@@ -25,6 +25,9 @@ const (
 	ProgressError   = "error"
 )
 
+// exitNoWinner é o código da comparação sem nenhuma alternativa aprovada (compare.ExitNoWinner).
+const exitNoWinner = 8
+
 // progressTotalStages é o número de etapas do ciclo exibido em "[E<n>/5]".
 const progressTotalStages = 5
 
@@ -43,7 +46,23 @@ type ProgressState struct {
 	TokensIn    int    `json:"tokens_in"`         // acumulado das etapas concluídas
 	TokensOut   int    `json:"tokens_out"`
 	LogFile     string `json:"log_file"`
+	// Preenchidos só numa comparação de alternativas (ver CompareProgress).
+	CompareID         string `json:"compare_id,omitempty"`
+	Alternative       string `json:"alternative,omitempty"`
+	AlternativeIndex  int    `json:"alternative_index,omitempty"`
+	AlternativesTotal int    `json:"alternatives_total,omitempty"`
+	Phase             string `json:"phase,omitempty"`
 }
+
+// CompareProgress identifica o ciclo dentro de uma comparação.
+type CompareProgress struct {
+	ID, Alternative string
+	Index, Total    int
+	Phase           string
+}
+
+// comparePhaseAlternatives é a fase em que o fim de um ciclo não encerra a comparação.
+const comparePhaseAlternatives = "alternativas"
 
 // notifyFunc dispara uma notificação (nil = sem notificações).
 type notifyFunc func(title, message string)
@@ -55,6 +74,7 @@ type ProgressConfig struct {
 	Now                    func() time.Time // nil = time.Now
 	RunID, Demand, LogFile string
 	MaxAttempts            int
+	Compare                *CompareProgress // nil = ciclo comum
 }
 
 // progressReporter mantém o PROGRESS.json e as linhas curtas de transição. Todos os métodos são seguros
@@ -73,7 +93,7 @@ func NewProgressReporter(cfg ProgressConfig) *progressReporter {
 		cfg.Now = time.Now
 	}
 	start := cfg.Now()
-	return &progressReporter{
+	p := &progressReporter{
 		cfg:   cfg,
 		start: start,
 		state: ProgressState{
@@ -81,6 +101,11 @@ func NewProgressReporter(cfg ProgressConfig) *progressReporter {
 			StartedAt: start.Format(time.RFC3339), Elapsed: formatDurationShort(0), LogFile: cfg.LogFile,
 		},
 	}
+	if c := cfg.Compare; c != nil {
+		p.state.CompareID, p.state.Alternative, p.state.Phase = c.ID, c.Alternative, c.Phase
+		p.state.AlternativeIndex, p.state.AlternativesTotal = c.Index, c.Total
+	}
+	return p
 }
 
 // persist recalcula Elapsed e grava o arquivo. Uma falha fica em Err() e gera um único aviso no log.
@@ -108,6 +133,12 @@ func (p *progressReporter) write() error {
 
 func (p *progressReporter) emit(line string) {
 	if p.cfg.Lines != nil {
+		if p.state.CompareID != "" && p.state.Phase == comparePhaseAlternatives {
+			if rest, ok := strings.CutPrefix(line, "[E"); ok {
+				line = "E" + strings.Replace(rest, "]", "", 1)
+			}
+			line = fmt.Sprintf("[ALT %d/%d %s] %s", p.state.AlternativeIndex, p.state.AlternativesTotal, p.state.Alternative, line)
+		}
 		fmt.Fprintln(p.cfg.Lines, line)
 	}
 }
@@ -165,11 +196,28 @@ func (p *progressReporter) Finish(status, outcome string) {
 	}
 	p.finished = true
 	p.state.Status = status
+	if p.state.CompareID != "" && p.state.Phase == comparePhaseAlternatives && status != ProgressPaused {
+		p.state.Status = ProgressRunning // a comparação segue para a próxima alternativa
+	}
 	p.state.Outcome = outcome
 	p.persist()
 	line := progressFinishLine(status, outcome, p.cfg.Now().Sub(p.start))
 	p.emit(line)
 	p.notify(line)
+}
+
+// SetPhase troca a fase da comparação, volta o status para running e emite line (se houver).
+func (p *progressReporter) SetPhase(phase, line string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.state.Phase, p.state.Status, p.state.Outcome = phase, ProgressRunning, ""
+	p.persist()
+	if line != "" && p.cfg.Lines != nil {
+		fmt.Fprintln(p.cfg.Lines, line)
+	}
 }
 
 // State devolve uma cópia do estado atual (valor zero num reporter nil).
@@ -246,6 +294,8 @@ func ProgressExitOutcome(code int) (status, outcome string) {
 		return ProgressPaused, "QUOTA_PAUSED"
 	case manualreview.ExitAbort:
 		return ProgressError, "ABORTED"
+	case exitNoWinner:
+		return ProgressError, "NO_WINNER"
 	}
 	return ProgressError, fmt.Sprintf("EXIT_%d", code)
 }

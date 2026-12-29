@@ -30,9 +30,9 @@ docs/demands/*
 !docs/demands/INDEX.md
 docs/references/*
 !docs/references/.gitkeep
+docs/comparisons/*
+!docs/comparisons/.gitkeep
 docs/PROJECT_CONTEXT.md
-
-makercycle
 
 .DS_Store
 
@@ -44,6 +44,6 @@ skills-lock.json
 # Saída local do Graphify (PRD 3)
 graphify-out/
 
-# Skill oficial do makercycle (PRD 4): versionada, apesar de skills/* e do padrão "makercycle" acima.
+# Skill oficial do makercycle (PRD 4): versionada, apesar do padrão skills/* acima.
 # Fica por último: em .gitignore a última regra que casa vence.
 !skills/makercycle/

@@ -187,7 +187,8 @@ func TestCycleInitYesGreenfield(t *testing.T) {
 	}
 	files := strings.Fields(sfGit(t, h, "ls-tree", "-r", "--name-only", "HEAD"))
 	sort.Strings(files)
-	if got := strings.Join(files, " "); got != ".gitignore "+sfEnv+" docs/demands/.gitkeep docs/logs/.gitkeep docs/references/.gitkeep" {
+	// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1, R7.3): o primeiro commit leva também o .gitkeep de comparisons/.
+	if got := strings.Join(files, " "); got != ".gitignore "+sfEnv+" docs/comparisons/.gitkeep docs/demands/.gitkeep docs/logs/.gitkeep docs/references/.gitkeep" {
 		t.Errorf("primeiro commit = %s", got)
 	}
 	if !strings.Contains(h.ReadFile("docs/PROJECT_CONTEXT.md"), "<!-- makercycle:context=inicial -->") {

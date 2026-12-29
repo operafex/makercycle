@@ -85,10 +85,10 @@ makercycle -init -force-skills  # também reinstala/atualiza todas as skills
 
 O binário é autossuficiente: os contratos dos agentes (`.makercycle/agents/*.md`) e o template do `models.env` vão embutidos nele. O `makercycle -init`:
 
-1. cria `.makercycle/{agents,config,state,telemetry}/` e extrai os seis contratos de agente para `.makercycle/agents/`. Arquivos existentes são **mantidos**; o `-force` sobrescreve somente `.makercycle/agents/*.md`;
-2. cria `<docs>/demands/`, `<docs>/logs/` e `<docs>/references/` (cada uma com `.gitkeep`) e grava o próprio log em `<docs>/logs/`;
+1. cria `.makercycle/{agents,config,state,telemetry}/` e extrai os contratos de agente para `.makercycle/agents/`. Arquivos existentes são **mantidos**; o `-force` sobrescreve somente `.makercycle/agents/*.md`;
+2. cria `<docs>/demands/`, `<docs>/logs/`, `<docs>/references/` e `<docs>/comparisons/` (cada uma com `.gitkeep`) e grava o próprio log em `<docs>/logs/`;
 3. provisiona `.makercycle/config/models.env`: um arquivo existente **nunca** é sobrescrito (nem com `-force`); caso contrário, é copiado de `~/.makercycle/config/models.env` quando este existir (herança global) ou gravado a partir do template embutido;
-4. acrescenta `.makercycle/state/`, `.makercycle/telemetry/` e `.makercycle/config/secrets.env` ao `.gitignore` (idempotente; entradas equivalentes como `/.makercycle/state` são reconhecidas). Também copia `~/.makercycle/config/secrets.env` para o projeto quando ele ainda não tem um (`0600`; um arquivo já existente no projeto nunca é sobrescrito, nem com `-force`);
+4. acrescenta `.makercycle/state/`, `.makercycle/telemetry/` e `.makercycle/config/secrets.env` ao `.gitignore`, e ignora o conteúdo de `<docs>/comparisons/` (idempotente; entradas equivalentes como `/.makercycle/state` são reconhecidas). Também copia `~/.makercycle/config/secrets.env` para o projeto quando ele ainda não tem um (`0600`; um arquivo já existente no projeto nunca é sobrescrito, nem com `-force`);
 5. verifica no `$PATH` os binários configurados (e o `git`), mostrando `[OK]` ou `[AUSENTE]`. O `npx` só é exigido quando há skills declaradas;
 6. instala as skills declaradas em `MC_*_SKILL` (todas, com `-force-skills`). Sem nenhuma declarada, a instalação de skills é ignorada. Uma skill conta como presente se existir uma pasta com o nome dela em `skills/`, `.agents/skills/`, `~/.claude/skills/` ou `~/.antigravity/skills/`, ou se o `skills-lock.json` a listar como origem;
 7. conduz os mesmos cinco passos de configuração do `-setup`: `[1/5]` stack, `[2/5]` banco de dados, `[3/5]` Git e opções de execução, `[4/5]` chaves globais e `[5/5]` um resumo do que foi gravado em `.makercycle/config/project.env`;
@@ -301,6 +301,25 @@ Teclas em cada pausa:
 
 O `-manual` exige um terminal interativo: com a entrada padrão fechada (pipe, `< /dev/null`), a primeira pausa falha com um erro claro. Etapa que falha (cota ou erro) não pausa.
 
+### Comparar alternativas (`-compare`)
+
+Quando há mais de um jeito de construir algo, o `makercycle` pode construir todos e comparar. Ele roda um ciclo completo por alternativa em worktrees separados, pontua numa matriz de decisão e implementa a vencedora com um ciclo novo. Custa cerca de um ciclo por alternativa, mais a comparação e o ciclo final, e a estimativa aparece antes.
+
+```bash
+makercycle -task "Adicionar cache" -compare -alt "A: Redis" -alt "B: LRU em memória"
+makercycle -task "Adicionar cache" -ref cache.md -compare-only   # para no relatório
+makercycle -decide B                                             # implementa depois
+```
+
+- `-compare`: compara as alternativas de uma seção `## Alternativas` numa referência.
+- `-alt "<rótulo>: <descrição>"`: declara uma alternativa na linha de comando e já ativa o `-compare`.
+- `-goal "<texto>"`: o que a escolha precisa atender; é daí que saem os pesos.
+- `-sim "<nome>: <comando>"`: roda em cada alternativa aprovada.
+- `-compare-only`: grava o relatório e para. `-decide <rótulo>` implementa a escolha.
+- `-no-compare`: ignora as alternativas detectadas e roda a demanda como está.
+
+Os resultados ficam em `<docs>/comparisons/`. O código de saída `8` indica que nenhuma alternativa foi aprovada. Veja [Comparar alternativas](docs/guides/pt-BR/05-compare-alternatives.md).
+
 ### 4. Testar combinações de modelos
 
 Edite `.makercycle/config/models.env` ou sobrescreva via variáveis de ambiente (veja detalhes completos na seção [Personalização de Modelos](docs/guides/pt-BR/01-configuration.md#personalização-de-modelos)):
@@ -319,6 +338,7 @@ Os guias detalhados ficam em [`docs/guides/pt-BR/`](docs/guides/pt-BR/):
 - [Grafo de impacto e grafo de conhecimento](docs/guides/pt-BR/02-impact-and-knowledge.md): Mapa de impacto, caminhos proibidos, experimento A/B e Graphify.
 - [Assistentes de IA e execução isolada](docs/guides/pt-BR/03-assistants-and-worktree.md): Skill oficial, progresso em tempo real, `-refine` e `-worktree`.
 - [Referência](docs/guides/pt-BR/04-reference.md): Arquivos gerados e códigos de saída.
+- [Comparar alternativas](docs/guides/pt-BR/05-compare-alternatives.md): `-compare`, a matriz de decisão, simulações e `-decide`.
 
 ## Testes
 

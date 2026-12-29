@@ -26,6 +26,7 @@ const (
 type WorktreeConfig struct { // comparável com ==
 	Enabled, KeepOnFailure, ApplyOnApprove bool
 	Dir                                    string // valor cru de -worktree-dir, sem espaços nas pontas
+	Commit                                 string // base do worktree; vazio = HEAD
 }
 
 type worktreeOutcome int
@@ -172,7 +173,8 @@ func copyTree(from, to, root string, skip map[string]bool) error {
 	})
 }
 
-func (s *WorktreeSession) seed() error {
+// seed copia .makercycle e docs para o worktree; extra são caminhos a mais que ficam de fora.
+func (s *WorktreeSession) seed(extra ...string) error {
 	docs := filepath.ToSlash(s.docsDir)
 	skip := map[string]bool{
 		".makercycle/config/secrets.env": true, // as chaves já estão no ambiente do processo
@@ -181,6 +183,9 @@ func (s *WorktreeSession) seed() error {
 		ProgressPath:                     true,
 		WorktreePatchPath:                true,
 		path.Join(docs, "logs"):          true,
+	}
+	for _, p := range extra {
+		skip[filepath.ToSlash(p)] = true
 	}
 	for _, root := range []string{".makercycle", s.docsDir} {
 		if err := copyTree(s.MainDir, s.WorkDir, root, skip); err != nil {
@@ -255,10 +260,8 @@ func (s *WorktreeSession) prepare(refs []string, fresh bool) ([]string, error) {
 			return nil, err
 		}
 	}
-	for _, sub := range []string{".makercycle/agents", ".makercycle/config", ".makercycle/state", ".makercycle/telemetry", filepath.Join(s.docsDir, "demands")} {
-		if err := os.MkdirAll(filepath.Join(s.WorkDir, sub), 0o755); err != nil {
-			return nil, err
-		}
+	if err := s.makeDirs(); err != nil {
+		return nil, err
 	}
 	if err := s.syncMaps(); err != nil {
 		return nil, err
@@ -273,6 +276,16 @@ func (s *WorktreeSession) prepare(refs []string, fresh bool) ([]string, error) {
 		}
 	}
 	return refs, nil
+}
+
+// makeDirs cria as pastas que o ciclo espera encontrar no worktree.
+func (s *WorktreeSession) makeDirs() error {
+	for _, sub := range []string{".makercycle/agents", ".makercycle/config", ".makercycle/state", ".makercycle/telemetry", filepath.Join(s.docsDir, "demands")} {
+		if err := os.MkdirAll(filepath.Join(s.WorkDir, sub), 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *WorktreeSession) chdir(dir string) error {
@@ -290,10 +303,7 @@ func (s *WorktreeSession) Enter(demandFile string, refs []string) ([]string, err
 	s.demandFile = demandFile
 	fresh := s.BaseTree == ""
 	if fresh {
-		if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
-			return nil, err
-		}
-		if _, err := worktreeGit(s.TopLevel, nil, nil, "worktree", "add", "--detach", s.Path, "HEAD"); err != nil {
+		if err := s.add(); err != nil {
 			return nil, err
 		}
 	}
@@ -314,6 +324,19 @@ func (s *WorktreeSession) Enter(demandFile string, refs []string) ([]string, err
 		return nil, err
 	}
 	return out, nil
+}
+
+// add cria o worktree destacado no commit base.
+func (s *WorktreeSession) add() error {
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
+		return err
+	}
+	commit := s.cfg.Commit
+	if commit == "" {
+		commit = "HEAD"
+	}
+	_, err := worktreeGit(s.TopLevel, nil, nil, "worktree", "add", "--detach", s.Path, commit)
+	return err
 }
 
 // MainPath devolve p no repositório principal.

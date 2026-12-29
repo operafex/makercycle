@@ -52,7 +52,8 @@ func gfCommitted(t *testing.T) string {
 	return strings.Join(files, " ")
 }
 
-const gfWantFiles = ".gitignore .makercycle/config/project.env docs/demands/.gitkeep docs/logs/.gitkeep docs/references/.gitkeep"
+// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1, R7.3): o primeiro commit leva também o .gitkeep de comparisons/.
+const gfWantFiles = ".gitignore .makercycle/config/project.env docs/comparisons/.gitkeep docs/demands/.gitkeep docs/logs/.gitkeep docs/references/.gitkeep"
 
 // GF6-H1 (critério 28): S/Enter cria o repositório e um commit com exatamente os arquivos previstos.
 func TestGitSetupCreatesRepoAndCommit(t *testing.T) {
@@ -77,6 +78,23 @@ func TestGitSetupCreatesRepoAndCommit(t *testing.T) {
 		if st := InspectGit("."); !st.Repo || !st.HasHead || st.Nested {
 			t.Errorf("depois do commit o worktree fica disponível: %+v", st)
 		}
+	}
+}
+
+// GF7-H1 (PRD 7, R4.1): com outro diretório de docs, o commit e o .gitignore usam esse diretório, nunca "docs" fixo.
+func TestGitSetupComparisonsFollowDocsDir(t *testing.T) {
+	gfDir(t, true)
+	var out strings.Builder
+	res := RunGitSetup(bufio.NewReader(strings.NewReader("\n")), &out, "wiki", time.Second)
+	if !res.Committed {
+		t.Fatalf("res=%+v\n%s", res, out.String())
+	}
+	if got, want := gfCommitted(t), strings.ReplaceAll(gfWantFiles, "docs/", "wiki/"); got != want {
+		t.Errorf("commit = %s; want %s", got, want)
+	}
+	gi := testutil.ReadString(t, ".gitignore")
+	if !strings.Contains(gi, "\nwiki/comparisons/*\n") || !strings.Contains(gi, "\n!wiki/comparisons/.gitkeep\n") || strings.Contains(gi, "docs/comparisons") {
+		t.Errorf(".gitignore:\n%s", gi)
 	}
 }
 

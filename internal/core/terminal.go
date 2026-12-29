@@ -19,6 +19,17 @@ func FormatElapsed(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", secs/60, secs%60)
 }
 
+// IsInteractive informa se há um terminal em f onde alguém possa responder: /dev/null também é
+// dispositivo de caractere, mas não conta.
+func IsInteractive(f *os.File) bool {
+	if f == nil || !IsTerminal(f) {
+		return false
+	}
+	fi, err := f.Stat()
+	null, nullErr := os.Stat(os.DevNull)
+	return err == nil && (nullErr != nil || !os.SameFile(fi, null))
+}
+
 // withSpinner executa fn exibindo um spinner no stdout (apenas em TTY; fora dele imprime uma linha estática).
 // O spinner escreve somente no console: nunca toca no arquivo de log nem na captura do comando.
 func WithSpinner(label string, fn func()) {

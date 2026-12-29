@@ -87,10 +87,10 @@ func ExtractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]InitFile
 	return res, nil
 }
 
-// EnsureDocsGitkeeps cria <docs>/{demands,logs,references} com .gitkeep vazio (existentes são preservados).
+// EnsureDocsGitkeeps cria <docs>/{demands,logs,references,comparisons} com .gitkeep vazio (existentes são preservados).
 func EnsureDocsGitkeeps(docsDir string) ([]InitFileResult, error) {
 	var res []InitFileResult
-	for _, sub := range []string{"demands", "logs", "references"} {
+	for _, sub := range []string{"demands", "logs", "references", "comparisons"} {
 		dir := filepath.Join(docsDir, sub)
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return res, err
@@ -216,9 +216,46 @@ func ensureGitignoreEntries(path string, entries []string) ([]string, error) {
 }
 
 // EnsureProjectGitignore garante no .gitignore de root as entradas do makercycle.
-func EnsureProjectGitignore(root string) error {
-	_, err := ensureGitignoreEntries(filepath.Join(root, ".gitignore"), gitignoreEntries)
+func EnsureProjectGitignore(root, docsDir string) error {
+	path := filepath.Join(root, ".gitignore")
+	if _, err := ensureGitignoreEntries(path, gitignoreEntries); err != nil {
+		return err
+	}
+	_, err := ensureComparisonsGitignore(path, docsDir)
 	return err
+}
+
+// ensureComparisonsGitignore ignora os resultados de <docs>/comparisons e mantém o .gitkeep versionável.
+// A ordem importa: a negação precisa vir depois do padrão.
+func ensureComparisonsGitignore(path, docsDir string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	dir := strings.TrimSuffix(filepath.ToSlash(filepath.Clean(docsDir)), "/") + "/comparisons/"
+	ignore, keep := dir+"*", "!"+dir+".gitkeep"
+	present := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		present[strings.TrimSpace(line)] = true
+	}
+	var add []string
+	switch {
+	case !present[ignore]:
+		add = []string{ignore, keep}
+	case !present[keep]:
+		add = []string{keep}
+	default:
+		return false, nil
+	}
+	content := string(data)
+	switch {
+	case content == "":
+		content = gitignoreHeader + "\n"
+	case !strings.HasSuffix(content, "\n"):
+		content += "\n"
+	}
+	content += strings.Join(add, "\n") + "\n"
+	return true, os.WriteFile(path, []byte(content), 0644)
 }
 
 // provisionInitAssets cria a estrutura .makercycle/ e provisiona agentes, .gitkeep, models.env e .gitignore.
@@ -268,11 +305,16 @@ func ProvisionInitAssets(p InitPaths, agents fs.FS, modelsTemplate []byte, force
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", giPath, err)
 	}
+	comparisons, err := ensureComparisonsGitignore(giPath, p.DocsDir)
+	if err != nil {
+		return all, fmt.Errorf("%s: %w", giPath, err)
+	}
+	changed := len(added) > 0 || comparisons
 	action := InitActionKept
 	switch {
-	case len(added) > 0 && !existed:
+	case changed && !existed:
 		action = InitActionCreated
-	case len(added) > 0:
+	case changed:
 		action = initActionUpdated
 	}
 	all = append(all, InitFileResult{Path: giPath, Action: action})
@@ -352,4 +394,9 @@ func RefreshBindingFromEnv(a core.AgentBinding, getenv func(string) string, setF
 	apply("ARGS", &a.Args)
 	apply("SKILL", &a.Skill)
 	return a
+}
+
+// SecretKeyNames são as variáveis que nunca vão para commit, relatório ou simulação.
+func SecretKeyNames() []string {
+	return append([]string{"MC_OMNIROUTE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "LLM_API_KEY"}, ProviderAPIKeyNames...)
 }

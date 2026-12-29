@@ -172,13 +172,15 @@ func TestE2EInitInheritsGlobalModelsEnv(t *testing.T) {
 
 	r := runE2E(t, bin, proj, home, "\n", "-init", "-docs-dir", "docs")
 
-	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"} {
+	// [REGRESSÃO JUSTIFICADA] PRD 7 (R3.1): o -init extrai também o contrato do COMPARATOR.
+	for _, n := range []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md", "06_COMPARATOR.md"} {
 		got := testutil.ReadString(t, filepath.Join(proj, ".makercycle", "agents", n))
 		if want := testutil.ReadRepoFile(t, filepath.Join("internal", "assets", "agents", n)); got != want {
 			t.Errorf("%s extraído difere do template do repositório", n)
 		}
 	}
-	for _, sub := range []string{"demands", "logs", "references"} {
+	// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1): o -init cria também <docs>/comparisons/.
+	for _, sub := range []string{"demands", "logs", "references", "comparisons"} {
 		if !projectsetup.IsFile(filepath.Join(proj, "docs", sub, ".gitkeep")) {
 			t.Errorf("docs/%s/.gitkeep ausente", sub)
 		}

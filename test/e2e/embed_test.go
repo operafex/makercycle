@@ -24,7 +24,7 @@ func TestGoModModulePath(t *testing.T) {
 	}
 }
 
-// EM-H3: os seis contratos de agente estão embutidos, byte a byte iguais aos do repositório.
+// EM-H3: os sete contratos de agente estão embutidos, byte a byte iguais aos do repositório.
 func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 	entries, err := fs.ReadDir(assets.AgentsFS, projectsetup.EmbeddedAgentsDir)
 	if err != nil {
@@ -34,7 +34,8 @@ func TestEmbeddedAgentsMatchRepo(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	want := []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md"}
+	// [REGRESSÃO JUSTIFICADA] PRD 7 (R3.1): 06_COMPARATOR.md julga as alternativas.
+	want := []string{"00_SCOUT.md", "01_PLANNER.md", "02_CRITIC.md", "03_MAKER.md", "04_AUDITOR.md", "05_GATEKEEPER.md", "06_COMPARATOR.md"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("agentes embutidos = %v; want %v", names, want)
 	}

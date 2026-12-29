@@ -31,6 +31,9 @@ func RunAgent(agent core.AgentBinding, prompt string, tryJSON bool) (core.TokenS
 	return res.Stats, res.Err
 }
 
+// PromptSuffix é acrescentado ao prompt de todas as etapas (usado pelo ciclo de uma alternativa na comparação).
+var PromptSuffix string
+
 // runAgentStep executa uma etapa de agente com telemetria, fallback OmniRoute e registro limpo de logs.
 func RunAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode string, omni OmniRouteConfig) AgentResult {
 	runner := func(a core.AgentBinding, env []string, p string, tj bool) (core.TokenStats, string, error) {
@@ -43,6 +46,7 @@ func RunAgentStep(agent core.AgentBinding, prompt string, tryJSON bool, authMode
 		return stats, text, err
 	}
 	runlog.HoldIfInterrupted()
+	prompt += PromptSuffix
 	res := RunAgentWithFallback(agent, prompt, tryJSON, authMode, omni, os.Environ(), runner, YellowWriter(os.Stdout))
 	runlog.HoldIfInterrupted()
 	return res
