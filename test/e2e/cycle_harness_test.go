@@ -3,6 +3,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -221,6 +222,12 @@ func (h *cycleHarness) Run(args ...string) cycleResult { return h.RunWithStdin("
 // RunWithStdin é Run com entrada padrão definida (respostas a prompts interativos).
 func (h *cycleHarness) RunWithStdin(stdin string, args ...string) cycleResult {
 	h.t.Helper()
+	return h.RunFrom(strings.NewReader(stdin), args...)
+}
+
+// RunFrom é Run com um stdin qualquer; um *os.File (ex.: um terminal) chega direto ao processo.
+func (h *cycleHarness) RunFrom(stdin io.Reader, args ...string) cycleResult {
+	h.t.Helper()
 	if !h.setup {
 		h.WriteFile(".makercycle/config/models.env", strings.Join(h.mEnv, "\n")+"\n")
 		h.WriteFile(".makercycle/config/project.env", strings.Join(h.pEnv, "\n")+"\n")
@@ -231,7 +238,7 @@ func (h *cycleHarness) RunWithStdin(stdin string, args ...string) cycleResult {
 	cmd := exec.CommandContext(ctx, h.Bin, args...)
 	cmd.Dir = h.Proj
 	cmd.Env = h.env
-	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdin = stdin
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()

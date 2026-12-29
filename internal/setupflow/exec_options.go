@@ -35,6 +35,7 @@ const (
 	execQuestion   = "Aceitar? [S/n/e]  (Enter ou S: salvar | e: editar uma a uma | n: configurar depois): "
 	execGreenfield = "[EXECUÇÃO] Projeto novo: grafos e worktree ficam para depois (uma dica aparece quando o projeto crescer)"
 	execDeclined   = "[EXECUÇÃO] Nada foi alterado. Para configurar depois: makercycle -setup"
+	execExhausted  = "[AVISO] Sem resposta válida: nada foi gravado nem instalado"
 )
 
 var execKeys = []string{keyWorktree, keyApply, keyGraph, keyKnowledge, keyForbidden}
@@ -137,7 +138,7 @@ func RunExecOptions(reader *bufio.Reader, out io.Writer, cfg ExecOptionsConfig) 
 			fmt.Fprintln(out, execDeclined)
 			return res, nil
 		case outcome == projectsetup.AskExhausted:
-			fmt.Fprintln(out, "[AVISO] Sem resposta válida: nada foi gravado nem instalado")
+			fmt.Fprintln(out, execExhausted)
 			fmt.Fprintln(out, execDeclined)
 			return res, nil
 		case strings.EqualFold(answer, "e"):
@@ -150,7 +151,8 @@ func RunExecOptions(reader *bufio.Reader, out io.Writer, cfg ExecOptionsConfig) 
 	return saveExecOptions(out, cfg, current, values)
 }
 
-// editExecOptions pergunta opção por opção. false = sem resposta no meio (nada deve ser gravado).
+// editExecOptions pergunta opção por opção. false = sem resposta ou três inválidas no meio (nada deve
+// ser gravado).
 func editExecOptions(reader *bufio.Reader, out io.Writer, timeout time.Duration, opts []ExecOption, values map[string]string) bool {
 	for _, o := range opts {
 		if o.Key == keyApply && values[keyWorktree] != "true" {
@@ -169,6 +171,9 @@ func editExecOptions(reader *bufio.Reader, out io.Writer, timeout time.Duration,
 			switch {
 			case outcome == projectsetup.AskNoAnswer:
 				return false
+			case outcome == projectsetup.AskExhausted:
+				fmt.Fprintln(out, execExhausted)
+				return false
 			case answer == "-":
 				values[o.Key] = ""
 			case answer != "":
@@ -181,6 +186,9 @@ func editExecOptions(reader *bufio.Reader, out io.Writer, timeout time.Duration,
 			func(a string) bool { return isOneOf(a, "", "s", "n") })
 		switch {
 		case outcome == projectsetup.AskNoAnswer:
+			return false
+		case outcome == projectsetup.AskExhausted:
+			fmt.Fprintln(out, execExhausted)
 			return false
 		case strings.EqualFold(answer, "s"):
 			values[o.Key] = "true"

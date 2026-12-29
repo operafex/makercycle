@@ -1,7 +1,10 @@
 package e2e
 
 import (
+	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -120,26 +123,67 @@ func TestAgentContractsKeepVerdictLiterals(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 var (
-	providerKeyLine = regexp.MustCompile(`(?m)^[#\s]*(export\s+)?(ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|MC_API_KEY|LLM_API_KEY)\s*=\s*["']?[^"'\s]+`)
+	providerKeyLine = regexp.MustCompile(`(?m)^[#\s]*(export\s+)?(ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|MC_API_KEY|LLM_API_KEY|MC_OMNIROUTE_API_KEY|ANTHROPIC_AUTH_TOKEN)\s*=\s*["']?[^"'\s]+`)
 	secretLiteral   = regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{10,}|sk-proj-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{30,}`)
 )
 
-// RH-X1: um project.env presente no repositório não contém chaves (nem em linhas comentadas) — ele é versionado.
-func TestRepoProjectEnvHasNoSecrets(t *testing.T) {
-	b, err := os.ReadFile(projectsetup.ProjectEnvPath)
+// projectEnvSecrets descreve as chaves de API declaradas em path. Só cita nomes: nunca devolva o valor.
+func projectEnvSecrets(path string) ([]string, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
+		return nil, err
+	}
+	var found []string
+	for _, m := range providerKeyLine.FindAllStringSubmatch(string(b), -1) {
+		found = append(found, "declara "+m[2])
+	}
+	if secretLiteral.Match(b) {
+		found = append(found, "contém um literal com formato de chave de API")
+	}
+	return found, nil
+}
+
+// [REGRESSÃO JUSTIFICADA] RH-X1: o project.env da raiz do repositório não contém chaves (nem em linhas comentadas),
+// porque é versionado. Antes o caminho era relativo a test/e2e e o teste sempre pulava. Só pula se o arquivo não existe.
+func TestRepoProjectEnvHasNoSecrets(t *testing.T) {
+	found, err := projectEnvSecrets(filepath.Join(testutil.RepoRoot(t), projectsetup.ProjectEnvPath))
+	if errors.Is(err, fs.ErrNotExist) {
 		t.Skipf("project.env ausente neste checkout: %v", err)
 	}
-	c := string(b)
-	if m := providerKeyLine.FindAllStringSubmatch(c, -1); len(m) > 0 {
-		var names []string
-		for _, x := range m {
-			names = append(names, x[2]) // só o nome: nunca imprima o valor
-		}
-		t.Errorf("project.env (versionado) declara chaves de API: %v — mova-as para %s", names, projectsetup.SecretsEnvPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if secretLiteral.MatchString(c) {
-		t.Error("project.env contém um literal com formato de chave de API — mova-o para secrets.env")
+	for _, f := range found {
+		t.Errorf("project.env (versionado) %s: mova para %s", f, projectsetup.SecretsEnvPath)
+	}
+}
+
+// RH-X4: a verificação acima detecta de fato uma chave, sem tocar no project.env real e sem citar o valor.
+func TestProjectEnvSecretsDetectsKeys(t *testing.T) {
+	const value = "sk-sentinela-1234"
+	cases := map[string]string{ // conteúdo → trecho esperado; "" = limpo
+		"MC_STACK_NAME=\"Go\"\nMC_TEST_CMD=\"go test ./...\"\n": "",
+		"OPENAI_API_KEY=\"\"\n":                                 "",
+		"MC_STACK_NAME=Go\nLLM_API_KEY=" + value + "\n":         "LLM_API_KEY",
+		"# LLM_API_KEY=" + value + "\n":                         "LLM_API_KEY",
+		"  #export LLM_API_KEY = '" + value + "'\n":             "LLM_API_KEY",
+		"OUTRA=" + "sk-ant-" + strings.Repeat("a", 12) + "\n":   "literal",
+	}
+	for _, name := range projectsetup.SecretKeyNames() {
+		cases[name+"="+value+"\n"] = name
+	}
+	for content, want := range cases {
+		found, err := projectEnvSecrets(testutil.WriteEnv(t, content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(found, "; ")
+		if (want == "") != (len(found) == 0) || !strings.Contains(got, want) || strings.Contains(got, value) {
+			t.Errorf("%q: achados = %q; want %q", content, got, want)
+		}
+	}
+	if _, err := projectEnvSecrets(filepath.Join(t.TempDir(), "project.env")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("arquivo ausente: erro = %v", err)
 	}
 }
 

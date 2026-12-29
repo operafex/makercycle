@@ -99,6 +99,11 @@ func newWorktreeSession(cfg WorktreeConfig, mainDir, docsDir string) (*WorktreeS
 	}, nil
 }
 
+// WorktreeDirName é o nome da pasta do worktree de uma execução: <repositório saneado>-<RunID>.
+func WorktreeDirName(topLevel, runID string) string {
+	return knowledge.SanitizeRepoName(filepath.Base(topLevel)) + "-" + runID
+}
+
 func PlanWorktree(cfg WorktreeConfig, mainDir, home, docsDir, runID string) (*WorktreeSession, error) {
 	s, err := newWorktreeSession(cfg, mainDir, docsDir)
 	if err != nil {
@@ -125,7 +130,7 @@ func PlanWorktree(cfg WorktreeConfig, mainDir, home, docsDir, runID string) (*Wo
 	if knowledge.IsPathInside(dir, s.TopLevel) {
 		return nil, fmt.Errorf("a pasta dos worktrees deve ficar fora do repositório: %s", dir)
 	}
-	s.Path = filepath.Join(dir, knowledge.SanitizeRepoName(filepath.Base(s.TopLevel))+"-"+runID)
+	s.Path = filepath.Join(dir, WorktreeDirName(s.TopLevel, runID))
 	s.WorkDir = filepath.Join(s.Path, filepath.FromSlash(s.prefix))
 	return s, nil
 }

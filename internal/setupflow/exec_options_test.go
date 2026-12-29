@@ -18,7 +18,10 @@ import (
 // Nenhum teste instala nada: fakeGraphHost simula o PATH e os comandos.
 // ---------------------------------------------------------------------------
 
-const eoQuestion = "Aceitar? [S/n/e]"
+const (
+	eoQuestion  = "Aceitar? [S/n/e]"
+	eoExhausted = "[AVISO] Sem resposta válida: nada foi gravado nem instalado"
+)
 
 var eoAllKeys = []string{"MC_ISOLATE_WORKTREE", "MC_WORKTREE_APPLY_ON_APPROVE", "MC_GRAPH_ENABLED", "MC_KNOWLEDGE_GRAPH_ENABLED", "MC_FORBIDDEN_PATHS"}
 
@@ -174,6 +177,68 @@ func TestExecOptionsEditInvalidPathsAndEOF(t *testing.T) {
 	host := newFakeGraphHost("codegraph")
 	if r = eoExec(t, "e\ns\n", "", eoConfig(host)); r.raw != "" || r.res.Saved || len(host.calls) != 0 {
 		t.Errorf("EOF durante a edição não grava nem instala: %q %v", r.raw, host.calls)
+	}
+}
+
+// EO-X3: na edição, três respostas inválidas valem como recusa, igual à pergunta principal: nada é gravado nem
+// instalado, inclusive o que já tinha sido respondido, e as perguntas seguintes não são feitas.
+func TestExecOptionsEditExhaustedDeclines(t *testing.T) {
+	const invalid = "zzz\nzzz\nzzz\n"
+	for name, tc := range map[string]struct{ input, question string }{
+		"worktree":  {"e\n" + invalid + "s\n\n\n\n\n", "s ou n]: "},
+		"aplicar":   {"e\ns\n" + invalid + "s\n\n\n\n", "Aplicar entrega aprovada"},
+		"CodeGraph": {"e\ns\ns\n" + invalid + "s\n\n\n", "CodeGraph"},
+		"Graphify":  {"e\ns\ns\ns\n" + invalid + "s\n\n", "Graphify"},
+		"proibidos": {"e\ns\ns\ns\ns\n/etc\n../fora\n.\nlegado/\n", "lista separada por vírgulas]: "},
+	} {
+		for _, initial := range []string{"", "MC_STACK_NAME=Go\nMC_GRAPH_ENABLED=\"false\"\n"} {
+			t.Run(name, func(t *testing.T) {
+				host := newFakeGraphHost("npm", "uv")
+				host.provides[cgNpmInstall] = "codegraph"
+				r := eoExec(t, tc.input, initial, eoConfig(host))
+				if r.res.Saved || r.raw != initial || len(host.calls) != 0 {
+					t.Errorf("três inválidas valem como recusa: %+v env=%q comandos=%v", r.res, r.raw, host.calls)
+				}
+				if !strings.Contains(r.out, eoExhausted+"\n"+execDeclined+"\n") {
+					t.Errorf("saída sem o aviso seguido de %q:\n%s", execDeclined, r.out)
+				}
+				if n := strings.Count(r.out, "[AVISO] Resposta inválida"); n != 3 {
+					t.Errorf("%d respostas inválidas; want 3\n%s", n, r.out)
+				}
+				if i := strings.LastIndex(r.out, "[Enter = mantém"); i < 0 || !strings.Contains(r.out[strings.LastIndex(r.out[:i], "\n")+1:], tc.question) {
+					t.Errorf("a última pergunta deveria ser a que esgotou (%q):\n%s", tc.question, r.out)
+				}
+			})
+		}
+	}
+}
+
+// EO-E5: duas inválidas e uma válida seguem valendo; EOF e timeout na edição recusam sem o aviso de resposta inválida.
+func TestExecOptionsEditOtherOutcomesUnchanged(t *testing.T) {
+	r := eoExec(t, "e\nzzz\nzzz\nn\nn\nn\n/etc\n.\nlegado/\n", "", eoConfig(newFakeGraphHost()))
+	if !r.res.Saved || r.env["MC_ISOLATE_WORKTREE"] != "false" || r.env["MC_FORBIDDEN_PATHS"] != "legado/" {
+		t.Errorf("a terceira resposta é válida: %+v %v\n%s", r.res, r.env, r.out)
+	}
+	for name, input := range map[string]string{"EOF na opção": "e\ns\nzzz\nzzz\n", "EOF nos proibidos": "e\ns\ns\ns\ns\n/etc\n"} {
+		host := newFakeGraphHost("npm", "uv")
+		r := eoExec(t, input, "", eoConfig(host))
+		if r.res.Saved || r.raw != "" || len(host.calls) != 0 || strings.Contains(r.out, eoExhausted) || !strings.Contains(r.out, execDeclined) {
+			t.Errorf("%s: %+v env=%q comandos=%v\n%s", name, r.res, r.raw, host.calls, r.out)
+		}
+	}
+
+	testutil.ChdirTemp(t)
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close(); _ = pr.Close() })
+	go func() { _, _ = io.WriteString(pw, "e\n") }()
+	host := newFakeGraphHost("npm", "uv")
+	cfg := eoConfig(host)
+	cfg.Timeout = 300 * time.Millisecond
+	var out strings.Builder
+	res, err := RunExecOptions(bufio.NewReader(pr), &out, cfg)
+	if err != nil || res.Saved || len(host.calls) != 0 || projectsetup.IsFile(projectsetup.ProjectEnvPath) ||
+		!strings.Contains(out.String(), "[Enter = mantém") || strings.Contains(out.String(), eoExhausted) {
+		t.Errorf("timeout na edição: res=%+v err=%v comandos=%v\n%s", res, err, host.calls, out.String())
 	}
 }
 

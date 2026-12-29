@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -63,14 +64,19 @@ func (s *session) worktreeConfig() cycle.WorktreeConfig {
 	return cfg
 }
 
-// createdFor confere o sufixo que PlanWorktree dá à pasta: o RunID de quem a criou.
-func createdFor(worktree string, runIDs []string) bool {
+var numericRunID = regexp.MustCompile(`^[0-9]+$`)
+
+// createdFor informa se worktree tem o nome que PlanWorktree daria a uma das execuções. Um RunID não
+// numérico só vem de adulteração e recusa a lista inteira.
+func createdFor(worktree, topLevel string, runIDs []string) bool {
+	found := false
 	for _, id := range runIDs {
-		if id != "" && strings.HasSuffix(filepath.Base(worktree), "-"+id) {
-			return true
+		if !numericRunID.MatchString(id) {
+			return false
 		}
+		found = found || filepath.Base(worktree) == cycle.WorktreeDirName(topLevel, id)
 	}
-	return false
+	return found
 }
 
 // openWorktree reaproveita o worktree da alternativa pausada ou cria um novo, sem nada das outras.
@@ -79,12 +85,13 @@ func (s *session) openWorktree(i int, runID string) (wt *cycle.WorktreeSession, 
 	cfg := s.worktreeConfig()
 	if a.Worktree != "" && projectsetup.IsDir(a.Worktree) {
 		// Um COMPARE.json adulterado não pode apontar para outro worktree do usuário, que seria usado e removido.
-		if !createdFor(a.Worktree, a.RunIDs) {
-			return nil, nil, fmt.Errorf("COMPARE.json inválido: o worktree %s não foi criado para a alternativa %s", a.Worktree, a.Label)
-		}
+		// AttachWorktree só lê; a conferência do nome vem antes de qualquer uso ou remoção.
 		wt, err = cycle.AttachWorktree(cfg, s.d.MainDir, s.d.DocsDir, cycle.ResumeState{Worktree: a.Worktree, WorktreeBase: a.WorktreeBase})
 		if err != nil {
 			return nil, nil, err
+		}
+		if !createdFor(a.Worktree, wt.TopLevel, a.RunIDs) {
+			return nil, nil, fmt.Errorf("COMPARE.json inválido: o worktree %s não foi criado para a alternativa %s", a.Worktree, a.Label)
 		}
 		if a.Reason == pausedReason {
 			return wt, []string{"-resume", "-worktree=false"}, nil

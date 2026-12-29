@@ -58,7 +58,7 @@ func newRig(t *testing.T, interactive bool, stdin string) *rig {
 		MainDir: repo, DocsDir: "docs", Home: t.TempDir(), Interactive: interactive,
 		In: bufio.NewReader(strings.NewReader(stdin)), Out: &r.out, Err: &r.out, Now: time.Now,
 		Getenv: testutil.FakeGetenv(nil), Environ: func() []string { return []string{"PATH=/usr/bin:/bin"} },
-		NewRunID: func() string { id++; return fmt.Sprintf("run%d", id) },
+		NewRunID: func() string { id++; return fmt.Sprint(1000 + id) }, // só dígitos, como telemetry.NewRunID
 		AgentsFS: fstest.MapFS{"agents/06_COMPARATOR.md": {Data: []byte("# contrato\n")}},
 		Stack:    core.StackConfig{Name: "Go", TestCmd: "true"},
 		RunCycle: func(_ context.Context, req CycleRequest) (int, error) {
