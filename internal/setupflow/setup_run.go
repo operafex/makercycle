@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ type SetupOutcome struct {
 // runProjectSetupWith executa o -setup (Etapa 0 / SCAN) registrando telemetria em sucesso e erro.
 // Devolve error em vez de chamar fatal para que a execução seja gravada antes de qualquer os.Exit.
 func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics bool,
-	runScout manualreview.ScoutRunner, now func() time.Time) (out SetupOutcome, err error) {
+	runScout manualreview.ScoutRunner, now func() time.Time, opts StepOptions) (out SetupOutcome, err error) {
 	if now == nil {
 		now = time.Now
 	}
@@ -37,9 +38,14 @@ func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	runlog.PrintBanner("ETAPA 0: SCAN — SETUP DE PROJETO EXISTENTE",
 		fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
 
-	fmt.Print("\nOnde está localizada a documentação atual do projeto? (ex: docs, wiki, README.md ou Enter para criar /docs): ")
-	existingDocs, _ := reader.ReadString('\n')
-	existingDocs = strings.TrimSpace(existingDocs)
+	// Projeto novo não tem documentação a localizar nem código para o SCOUT ler.
+	greenfield := projectsetup.IsGreenfieldProject(".")
+	existingDocs := ""
+	if !greenfield && !opts.AssumeYes {
+		fmt.Print("\nOnde está localizada a documentação atual do projeto? (ex: docs, wiki, README.md ou Enter para criar /docs): ")
+		existingDocs, _ = core.ReadLine(reader)
+		existingDocs = strings.TrimSpace(existingDocs)
+	}
 
 	targetDocsDir := defaultDocs
 	if existingDocs != "" && !strings.HasSuffix(existingDocs, ".md") {
@@ -61,39 +67,44 @@ func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 		"", "", 0, 0, targetDocsDir))
 	runlog.LogEvent("RunID da Etapa 0: %s", tel.RunID)
 
-	detected, ok, envErr := projectsetup.ConfirmSetupStack(reader, os.Stdout, projectsetup.ProjectEnvPath, ".", targetDocsDir, existingDocs)
-	if envErr != nil {
-		return out, fmt.Errorf("Erro ao gravar %s: %v", projectsetup.ProjectEnvPath, envErr)
-	}
-	detectedName := ""
-	if ok {
-		detectedName = detected.Name
-		out.Stack = detected.Name
-		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
-	} else {
-		fmt.Println("[AVISO] Stack não detectada automaticamente. O SCOUT tentará identificá-la.")
-		runlog.LogEvent("AVISO: stack não detectada automaticamente")
-	}
-
-	if projectsetup.ShouldPromptDatabaseOnSetup(projectsetup.IsGreenfieldProject("."), projectsetup.CurrentDatabase(projectsetup.ProjectEnvPath, os.Getenv)) {
-		if _, dbErr := projectsetup.ChooseDatabase(reader, os.Stdout, projectsetup.ProjectEnvPath, detectedName, "", projectsetup.DefaultPromptTimeout); dbErr != nil {
-			fmt.Printf("[AVISO] Não foi possível salvar MC_DATABASE: %v\n", dbErr)
-			runlog.LogEvent("AVISO: falha ao salvar MC_DATABASE: %v", dbErr)
+	if existingDocs == "" {
+		if saved, readErr := readEnvFile(projectsetup.ProjectEnvPath); readErr == nil {
+			existingDocs = saved["MC_EXISTING_DOCS"]
 		}
 	}
-
-	graphRes, graphErr := RunGuidedGraphSetup(reader, os.Stdout, projectsetup.ProjectEnvPath, SetupGraphDeps, projectsetup.DefaultPromptTimeout)
-	if graphErr != nil {
-		fmt.Printf("[AVISO] Não foi possível salvar a configuração dos grafos: %v\n", graphErr)
-		runlog.LogEvent("AVISO: falha ao salvar configuração dos grafos: %v", graphErr)
+	steps, stepsErr := RunSetupSteps(reader, os.Stdout, StepsInput{DocsDir: targetDocsDir, ExistingDocs: existingDocs,
+		Greenfield: greenfield, Options: opts, Deps: SetupGraphDeps})
+	if stepsErr != nil {
+		return out, fmt.Errorf("Erro ao gravar a configuração: %v", stepsErr)
 	}
-	runlog.LogEvent("GRAFOS: resposta=%v aceite=%v codegraph=%v graphify=%v", graphRes.Answered, graphRes.Accepted, graphRes.CodeGraph, graphRes.Graphify)
+	detectedName := ""
+	if steps.StackOK {
+		detectedName = steps.Stack.Name
+		out.Stack = steps.Stack.Name
+		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", steps.Stack.Name, steps.Stack.TestCmd)
+	} else {
+		runlog.LogEvent("AVISO: stack não definida")
+	}
 
+	if greenfield {
+		runlog.PrintBanner("ETAPA 0 CONCLUÍDA", fmt.Sprintf("Projeto novo: contexto inicial em /%s/PROJECT_CONTEXT.md (sem SCOUT).", targetDocsDir))
+		return out, nil
+	}
+	if !steps.StackOK {
+		fmt.Println("[AVISO] Stack não detectada automaticamente. O SCOUT tentará identificá-la.")
+	}
+
+	contextPath := filepath.Join(targetDocsDir, "PROJECT_CONTEXT.md")
+	contextBefore, _ := os.ReadFile(contextPath)
 	scoutStart := now()
 	stats, scoutErr := runScout(scout, targetDocsDir, existingDocs, detectedName, jsonMetrics)
 	tel.RecordScout(stats, now().Sub(scoutStart).Seconds(), scoutErr)
 	if scoutErr != nil {
 		return out, scoutErr
+	}
+
+	if markErr := removeInitialContextMarker(contextPath, contextBefore); markErr != nil {
+		fmt.Printf("[AVISO] Não foi possível atualizar %s: %v\n", contextPath, markErr)
 	}
 
 	savedStack, loadErr := projectsetup.LoadProjectStack(projectsetup.ProjectEnvPath)
@@ -110,13 +121,13 @@ func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	return out, nil
 }
 
-func RunProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool) {
+func RunProjectSetup(reader *bufio.Reader, scout core.AgentBinding, defaultDocs string, jsonMetrics, manual bool, opts StepOptions) {
 	var err error
 	if manual {
 		runner := manualreview.WrapScout(manualreview.Reviewer{Enabled: true, In: reader, Out: os.Stdout}, RunScoutAgentWithFeedback)
-		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now)
+		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, runner, time.Now, opts)
 	} else {
-		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, RunScoutAgent, time.Now)
+		_, err = RunProjectSetupWith(reader, scout, defaultDocs, jsonMetrics, RunScoutAgent, time.Now, opts)
 	}
 	if err != nil {
 		if errors.Is(err, manualreview.ErrAborted) {

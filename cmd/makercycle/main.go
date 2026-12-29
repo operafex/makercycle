@@ -19,6 +19,7 @@ import (
 	"github.com/operafex/makercycle"
 	"github.com/operafex/makercycle/internal/agentskills"
 	"github.com/operafex/makercycle/internal/assets"
+	"github.com/operafex/makercycle/internal/compare"
 	"github.com/operafex/makercycle/internal/core"
 	"github.com/operafex/makercycle/internal/cycle"
 	"github.com/operafex/makercycle/internal/knowledge"
@@ -34,21 +35,12 @@ import (
 var activeWorktree *cycle.WorktreeSession
 
 func main() {
-	runID := telemetry.NewRunID()
+	child, runID := takeCompareChild()
 
 	if err := projectsetup.LoadEnvLayers(projectsetup.EnvLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
 	}
-	if b, err := os.ReadFile(projectsetup.ModelsEnvPath); err == nil {
-		if msg := projectsetup.ModelsEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
-		}
-	}
-	if b, err := os.ReadFile(projectsetup.ProjectEnvPath); err == nil {
-		if msg := projectsetup.ProjectEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
-		}
-	}
+	setupflow.PrintEnvKeyWarnings(os.Stdout)
 
 	setupMode := flag.Bool("setup", false, "Etapa 0 (Scan): analisa projeto existente e mapeia documentação")
 	taskFlag := flag.String("task", "", "Descrição da nova demanda (salva automaticamente em /docs/demands/)")
@@ -58,6 +50,12 @@ func main() {
 	forceSkills := flag.Bool("force-skills", false, "Com -init: reinstala/atualiza todas as skills configuradas, mesmo as já presentes")
 	force := flag.Bool("force", false, "Com -init: sobrescreve .makercycle/agents/*.md com os templates embutidos")
 	saveGlobal := flag.Bool("save-global", false, "Copia .makercycle/config/models.env para ~/.makercycle/config/models.env (herança global)")
+	saveGlobalKeys := flag.Bool("save-global-keys", false, "Mescla as chaves de API de .makercycle/config/secrets.env em ~/.makercycle/config/secrets.env (-force sobrescreve conflitos)")
+	var yesFlag bool
+	flag.BoolVar(&yesFlag, "yes", false, "Com -setup/-init aceita as propostas; com -compare/-decide não pergunta (nunca exporta chaves)")
+	flag.BoolVar(&yesFlag, "y", false, "Atalho de -yes")
+	stackNameFlag := flag.String("stack", "", "Com -setup/-init: preset da stack (go, node-api, node-front, python, rust)")
+	dbFlag := flag.String("db", "", "Com -setup/-init: banco de dados (postgres, sqlite, mysql, mongodb, none)")
 	versionFlag := flag.Bool("version", false, "Imprime a versão do makercycle e sai")
 	selectStackFlag := flag.Bool("select-stack", false, "Abre o menu de seleção de stack mesmo com .makercycle/config/project.env válido e salva a escolha")
 	stageFlag := flag.Int("stage", 1, "Etapa inicial do MakerCycle: 1 a 5 (1: Plan, 2: Challenge, 3: Make, 4: Verify, 5: Gate)")
@@ -71,35 +69,7 @@ func main() {
 	initSkillsFlag := flag.Bool("init-skills", false, "Com -init: provisiona a skill do makercycle em .claude/, .gemini/ e .agents/ mesmo sem as pastas existirem")
 	jsonMetrics := flag.Bool("json-metrics", true, "Extrai contagem exata de tokens via --output-format json quando suportado")
 
-	// Bindings desacoplados: troque via .makercycle/config/models.env ou flags CLI
-	onbBin := flag.String("scout-bin", core.GetEnv("MC_SCOUT_BIN", "claude"), "Binário da Etapa 0 (SCOUT)")
-	onbModel := flag.String("scout-model", core.GetEnv("MC_SCOUT_MODEL", "opus"), "Modelo da Etapa 0 (SCOUT)")
-	onbArgs := flag.String("scout-args", core.GetEnv("MC_SCOUT_ARGS", ""), "Argumentos extras do CLI da Etapa 0 (SCOUT)")
-
-	archBin := flag.String("planner-bin", core.GetEnv("MC_PLANNER_BIN", "claude"), "Binário da Etapa 1 (PLANNER)")
-	archModel := flag.String("planner-model", core.GetEnv("MC_PLANNER_MODEL", "opus"), "Modelo da Etapa 1 (PLANNER)")
-	archSkill := flag.String("planner-skill", core.GetEnv("MC_PLANNER_SKILL", "obra/superpowers"), "Skill da Etapa 1 (PLANNER)")
-	archArgs := flag.String("planner-args", core.GetEnv("MC_PLANNER_ARGS", ""), "Argumentos extras do CLI da Etapa 1 (PLANNER)")
-
-	skepBin := flag.String("critic-bin", core.GetEnv("MC_CRITIC_BIN", "agy"), "Binário da Etapa 2 (CRITIC)")
-	skepModel := flag.String("critic-model", core.GetEnv("MC_CRITIC_MODEL", "GPT-OSS 120B (Medium)"), "Modelo da Etapa 2 (CRITIC)")
-	skepSkill := flag.String("critic-skill", core.GetEnv("MC_CRITIC_SKILL", "google/elephant-goldfish-model"), "Skill da Etapa 2 (CRITIC)")
-	skepArgs := flag.String("critic-args", core.GetEnv("MC_CRITIC_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 2 (CRITIC)")
-
-	buildBin := flag.String("maker-bin", core.GetEnv("MC_MAKER_BIN", "agy"), "Binário da Etapa 3 (MAKER)")
-	buildModel := flag.String("maker-model", core.GetEnv("MC_MAKER_MODEL", "Gemini 3.8 Flash (High)"), "Modelo da Etapa 3 (MAKER)")
-	buildArgs := flag.String("maker-args", core.GetEnv("MC_MAKER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 3 (MAKER)")
-	buildSkill := flag.String("maker-skill", core.GetEnv("MC_MAKER_SKILL", ""), "Skill(s) da Etapa 3 (MAKER), separadas por vírgula")
-
-	sentBin := flag.String("auditor-bin", core.GetEnv("MC_AUDITOR_BIN", "agy"), "Binário da Etapa 4B (AUDITOR)")
-	sentModel := flag.String("auditor-model", core.GetEnv("MC_AUDITOR_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 4B (AUDITOR)")
-	sentSkill := flag.String("auditor-skill", core.GetEnv("MC_AUDITOR_SKILL", "cloudflare/security-audit-skill"), "Skill da Etapa 4B (AUDITOR)")
-	sentArgs := flag.String("auditor-args", core.GetEnv("MC_AUDITOR_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 4B (AUDITOR)")
-
-	arbBin := flag.String("gatekeeper-bin", core.GetEnv("MC_GATEKEEPER_BIN", "agy"), "Binário da Etapa 5 (GATEKEEPER)")
-	arbModel := flag.String("gatekeeper-model", core.GetEnv("MC_GATEKEEPER_MODEL", "Claude Sonnet 4.6 (Thinking)"), "Modelo da Etapa 5 (GATEKEEPER)")
-	arbArgs := flag.String("gatekeeper-args", core.GetEnv("MC_GATEKEEPER_ARGS", "--dangerously-skip-permissions"), "Argumentos extras do CLI da Etapa 5 (GATEKEEPER)")
-	arbSkill := flag.String("gatekeeper-skill", core.GetEnv("MC_GATEKEEPER_SKILL", ""), "Skill(s) da Etapa 5 (GATEKEEPER), separadas por vírgula")
+	bindings := registerAgentFlags()
 
 	uiSkill := flag.String("ui-skill", agentskills.UISkillFromEnv(os.Getenv), "Skill de UI anexada ao MAKER/GATEKEEPER quando o PLAN.md marca UI_SKILL: REQUIRED (MC_UI_SKILL)")
 	noUI := flag.Bool("no-ui", false, "Desliga a injeção da skill de UI nesta execução, ignorando o UI_SKILL do PLAN.md")
@@ -113,6 +83,8 @@ func main() {
 
 	worktreeFlag := flag.Bool("worktree", false, "Executa o ciclo num git worktree isolado, criado do HEAD (também MC_ISOLATE_WORKTREE=true)")
 	worktreeDirFlag := flag.String("worktree-dir", "", "Pasta-mãe dos worktrees, fora do repositório (padrão: ~/.makercycle/worktrees)")
+
+	compareFlags := compare.RegisterFlags(flag.CommandLine)
 
 	os.Args = manualreview.NormalizeArgs(os.Args)
 	flag.Parse()
@@ -150,19 +122,16 @@ func main() {
 		runlog.Fatal("a flag -init-skills só pode ser usada junto com -init")
 	}
 
-	if *saveGlobal {
-		home, homeErr := os.UserHomeDir()
-		if homeErr != nil {
-			runlog.Fatal("Erro no -save-global: %v", homeErr)
+	if err := (setupflow.SetupFlags{Setup: *setupMode, Init: *initMode, Task: *taskFlag != "", SaveGlobal: *saveGlobal, SaveGlobalKeys: *saveGlobalKeys, Yes: yesFlag && !compareFlags.AcceptsYes(),
+		Stack: *stackNameFlag, StackSet: setFlags["stack"], Database: *dbFlag, DatabaseSet: setFlags["db"]}).Validate(); err != nil {
+		runlog.Fatal("%v", err)
+	}
+
+	if *saveGlobal || *saveGlobalKeys {
+		home, _ := os.UserHomeDir()
+		if err := setupflow.RunSaveGlobal(os.Stdout, home, setupflow.SaveGlobalOptions{Models: *saveGlobal, Keys: *saveGlobalKeys, Force: *force}); err != nil {
+			runlog.Fatal("%v", err)
 		}
-		gp, gpErr := projectsetup.GlobalModelsEnvPath(home)
-		if gpErr == nil {
-			gpErr = projectsetup.SaveGlobalModelsEnv(projectsetup.ModelsEnvPath, gp)
-		}
-		if gpErr != nil {
-			runlog.Fatal("Erro no -save-global: %v", gpErr)
-		}
-		fmt.Printf("[OK] %s salvo em %s (herança global para novos projetos).\n", projectsetup.ModelsEnvPath, gp)
 		if !*initMode {
 			runlog.Finish(0)
 			return
@@ -176,29 +145,30 @@ func main() {
 		runlog.Fatal("%v", err)
 	}
 
+	if err := compareFlags.Validate(compare.Usage{Resume: *resumeFlag, Task: *taskFlag != "", Demand: *demandFlag != "", StageSet: setFlags["stage"],
+		Refine: *refineFlag, Stage: *stageFlag, ABArm: *abArmFlag}); err != nil {
+		runlog.Fatal("%v", err)
+	}
+
 	if err := core.EnsureMakerCycleDirs(); err != nil {
 		runlog.Fatal("Erro ao criar estrutura .makercycle/: %v", err)
 	}
 
-	scout := core.AgentBinding{Label: "ETAPA 0", Stage: "SCAN", Alias: "SCOUT", Bin: *onbBin, Model: *onbModel, Args: *onbArgs}
-	planner := core.AgentBinding{Label: "ETAPA 1", Stage: "PLAN", Alias: "PLANNER", Bin: *archBin, Model: *archModel, Skill: *archSkill, Args: *archArgs}
-	critic := core.AgentBinding{Label: "ETAPA 2", Stage: "CHALLENGE", Alias: "CRITIC", Bin: *skepBin, Model: *skepModel, Skill: *skepSkill, Args: *skepArgs}
-	maker := core.AgentBinding{Label: "ETAPA 3", Stage: "MAKE", Alias: "MAKER", Bin: *buildBin, Model: *buildModel, Skill: *buildSkill, Args: *buildArgs}
-	auditor := core.AgentBinding{Label: "ETAPA 4B", Stage: "VERIFY: HARDEN", Alias: "AUDITOR", Bin: *sentBin, Model: *sentModel, Skill: *sentSkill, Args: *sentArgs}
-	gatekeeper := core.AgentBinding{Label: "ETAPA 5", Stage: "GATE", Alias: "GATEKEEPER", Bin: *arbBin, Model: *arbModel, Skill: *arbSkill, Args: *arbArgs}
+	scout, planner, critic, maker, auditor, gatekeeper := bindings()
 
 	reader := bufio.NewReader(os.Stdin)
 
 	// =========================================================================
 	// -init: verificação de binários, instalação de skills e estrutura de pastas
 	// =========================================================================
+	home, _ := os.UserHomeDir()
+	docsDir := setupflow.NormalizeDocsDir(*docsDirFlag)
+	steps := setupflow.StepOptions{AssumeYes: yesFlag, Stack: *stackNameFlag, Database: *dbFlag, Home: home, SelectStack: *selectStackFlag,
+		Exec: setupflow.ExecFlags(setFlags, *worktreeFlag, *graphFlag, *knowledgeGraphFlag)}
 	if *initMode {
-		initDocs := strings.Trim(strings.TrimSpace(*docsDirFlag), "/")
-		if initDocs == "" {
-			initDocs = "docs"
-		}
 		setupflow.RunInit(setupflow.InitOptions{
-			DocsDir:     initDocs,
+			DocsDir:     docsDir,
+			Steps:       steps,
 			Agents:      []core.AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
 			Force:       *force,
 			ForceSkills: *forceSkills,
@@ -222,7 +192,8 @@ func main() {
 	if keysErr != nil {
 		fmt.Printf("[AVISO] %v\n", keysErr)
 	}
-	if err := projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv)); err != nil {
+	needsAuth := !(*setupMode && projectsetup.IsGreenfieldProject(".")) // projeto novo não chama o SCOUT
+	if err := projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv)); err != nil && needsAuth {
 		runlog.Fatal("%v", err)
 	}
 	omni := projectsetup.LoadOmniRouteConfig(os.Getenv)
@@ -235,25 +206,36 @@ func main() {
 		if manual {
 			projectsetup.DefaultPromptTimeout = manualreview.DatabasePromptTimeout
 		}
-		setupflow.RunProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
+		setupflow.RunProjectSetup(reader, scout, docsDir, *jsonMetrics, manual, steps)
 		runlog.Finish(0)
 		return
 	}
 
-	docsDir := strings.Trim(strings.TrimSpace(*docsDirFlag), "/")
-	if docsDir == "" {
-		docsDir = "docs"
+	if hint := setupflow.TaskHint(*taskFlag != "" && core.IsTerminal(os.Stdout), docsDir); hint != "" {
+		fmt.Println(hint)
 	}
 
-	wtCfg, err := cycle.ResolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, *worktreeDirFlag, *resumeFlag, os.Getenv)
-	if err != nil {
-		runlog.Fatal("%v", err)
-	}
-	var wt *cycle.WorktreeSession // nil = sem isolamento
 	mainDir, err := os.Getwd()
 	if err != nil {
 		runlog.Fatal("%v", err)
 	}
+	comparing := &compareCLI{flags: compareFlags, gatekeeper: gatekeeper, jsonMetrics: *jsonMetrics, authMode: authMode, omni: omni,
+		mainDir: mainDir, docsDir: docsDir, home: home, reader: reader}
+	comparing.input = compare.Input{Flags: *compareFlags, Manual: manual, ManualSet: setFlags["manual"], Yes: yesFlag, MaxAttempts: *maxAttempts,
+		WorktreeDir: strings.TrimSpace(*worktreeDirFlag), ChildArgs: compareChildArgs(setFlags["worktree"], *worktreeFlag)}
+	if child == nil && compareFlags.Decide != "" {
+		comparing.run(compare.Decide)
+		return
+	}
+	if child == nil && *resumeFlag && comparing.run(compare.Resume).Handled {
+		return
+	}
+
+	wtCfg, err := cycle.ResolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, comparing.worktreeDir(*worktreeDirFlag), *resumeFlag, os.Getenv)
+	if err != nil {
+		runlog.Fatal("%v", err)
+	}
+	var wt *cycle.WorktreeSession // nil = sem isolamento
 
 	var (
 		startStage   int
@@ -283,6 +265,8 @@ func main() {
 		}
 		stack = resStack
 		manual = manualreview.ResolveMode(st.Manual, *manualFlag, setFlags["manual"])
+		setFlags["graph"], *graphFlag = cycle.ResumeFlag(st.Graph, setFlags["graph"], *graphFlag)
+		setFlags["knowledge-graph"], *knowledgeGraphFlag = cycle.ResumeFlag(st.KnowledgeGraph, setFlags["knowledge-graph"], *knowledgeGraphFlag)
 		if st.Worktree != "" {
 			if wt, err = cycle.AttachWorktree(wtCfg, mainDir, docsDir, st); err != nil {
 				runlog.Fatal("%v", err)
@@ -311,9 +295,8 @@ func main() {
 		}
 		stack = s
 
-		if wtCfg.Enabled {
+		if wtCfg.Enabled && !comparing.requested() {
 			// Valida antes de registrar a demanda; o worktree só é criado antes da Etapa 1.
-			home, _ := os.UserHomeDir()
 			if wt, err = cycle.PlanWorktree(wtCfg, mainDir, home, docsDir, runID); err != nil {
 				runlog.Fatal("%v", err)
 			}
@@ -339,7 +322,7 @@ func main() {
 	if *refineFlag {
 		if task == "" {
 			fmt.Print("\nDescreva a ideia inicial para o -refine: ")
-			input, _ := reader.ReadString('\n')
+			input, _ := core.ReadLine(reader)
 			task = strings.TrimSpace(input)
 		}
 		refiner := cycle.ResolveRefineBinding(planner, os.Getenv)
@@ -377,11 +360,18 @@ func main() {
 
 	if startStage == 1 && task == "" && demandFile == "" {
 		fmt.Print("\nDescreva a nova demanda ou feature: ")
-		input, _ := reader.ReadString('\n')
+		input, _ := core.ReadLine(reader)
 		task = strings.TrimSpace(input)
 		if task == "" {
 			runlog.Fatal("A descrição da demanda não pode estar vazia na Etapa 1.")
 		}
+	}
+
+	var chosen *compare.Alternative
+	if child == nil && !*resumeFlag {
+		comparing.input.Task, comparing.input.DemandFile, comparing.input.Refs, comparing.input.StartStage = task, demandFile, refs, startStage
+		comparing.stack = stack
+		chosen = comparing.run(compare.Start).Chosen
 	}
 
 	modelsSummary := fmt.Sprintf("F1:%s | F2:%s | F3:%s | F4B:%s | F5:%s",
@@ -403,6 +393,8 @@ func main() {
 		fmt.Printf("\n[DOCS] Demanda registrada em: %s\n", demandFile)
 	}
 
+	applyComparisonDemand(demandFile, chosen)
+
 	runlog.LogBlock("CABEÇALHO DA EXECUÇÃO", runlog.BuildRunHeader(stack, []core.AgentBinding{planner, critic, maker, auditor, gatekeeper},
 		task, demandFile, startStage, *maxAttempts, docsDir))
 	if len(refs) > 0 {
@@ -419,9 +411,9 @@ func main() {
 	if runlog.Current != nil {
 		progressLog = runlog.Current.Path
 	}
-	progress := cycle.NewProgressReporter(cycle.ProgressConfig{Path: wt.MainPath(cycle.ProgressPath), Lines: cycle.ProgressLinesWriter(core.IsTerminal(os.Stdout), os.Stderr),
+	progress := cycle.NewProgressReporter(childProgress(child, cycle.ProgressConfig{Path: wt.MainPath(cycle.ProgressPath), Lines: cycle.ProgressLinesWriter(core.IsTerminal(os.Stdout), os.Stderr),
 		Notify: cycle.NewNotifier(notifyEnabled, runtime.GOOS, exec.LookPath, cycle.StartDetached), Now: time.Now,
-		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts})
+		RunID: runID, Demand: demandFile, LogFile: progressLog, MaxAttempts: *maxAttempts}))
 	runlog.OnExit(func(code int) { progress.Finish(cycle.ProgressExitOutcome(code)) })
 	tracker := cycle.NewStageTrackerWithProgress(os.Stdout, progress)
 
@@ -469,7 +461,6 @@ func main() {
 	if len(forbiddenPaths) > 0 {
 		runlog.LogEvent("Caminhos proibidos (MC_FORBIDDEN_PATHS): %s", strings.Join(forbiddenPaths, ", "))
 	}
-	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
 	runStart := time.Now()
 	expCfg, err := knowledge.ResolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
@@ -487,14 +478,10 @@ func main() {
 	runlog.PrintBanner("MAKERCYCLE INICIADO",
 		fmt.Sprintf("Stack: %s | Docs: /%s | Max Tentativas: %d%s\nBindings: %s", stack.Name, docsDir, *maxAttempts, modeNote, modelsSummary))
 
+	graphState, knowledgeState := strconv.FormatBool(graphCfg.Enabled), strconv.FormatBool(knowledgeCfg.Enabled)
+
 	handleQuotaPause := func(stage int, stageLabel string, res projectsetup.AgentResult, attempt int) {
-		st := cycle.ResumeState{
-			Stage:   stage,
-			Demand:  demandFile,
-			Stack:   stack.Name,
-			Attempt: attempt,
-			Manual:  manual,
-		}
+		st := cycle.ResumeState{Stage: stage, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: manual, Graph: graphState, KnowledgeGraph: knowledgeState}
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(cycle.WorktreePaused)
 		if err := cycle.WriteResumeState(activeWorktree.MainPath(cycle.ResumeEnvPath), st); err != nil {
@@ -516,7 +503,7 @@ func main() {
 		if err != nil {
 			runlog.Fatal("%v", err)
 		}
-		st := cycle.ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true}
+		st := cycle.ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true, Graph: graphState, KnowledgeGraph: knowledgeState}
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(cycle.WorktreePaused)
 		resumePath := activeWorktree.MainPath(cycle.ResumeEnvPath)

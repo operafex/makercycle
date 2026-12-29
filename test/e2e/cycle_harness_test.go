@@ -3,6 +3,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,6 +53,7 @@ for a in "$@"; do
   printf '%s' "$a" > "$dir/arg$i"
 done
 mkdir -p .makercycle/state
+all_args="$*"
 default_behavior() {
   case "$role" in
     planner)
@@ -63,6 +65,14 @@ default_behavior() {
       printf 'SEC_STATUS: PASS\n' > .makercycle/state/SECURITY_REPORT.md ;;
     gatekeeper)
       printf 'ATTEMPT: %s\nDECISION: APPROVE_MERGE\n' "$k" > .makercycle/state/DECISION.md ;;
+    comparator)
+      case "$all_args" in
+        *"MODO: pesos"*)
+          printf 'OBJETIVO: objetivo falso\nPESO | correcao | 25 | j1\nPESO | seguranca | 30 | dados sensiveis\nPESO | escopo | 10 | j3\nPESO | custo | 5 | j4\nPESO | manutenibilidade | 15 | j5\nPESO | risco | 15 | j6\n' > .makercycle/state/COMPARE_WEIGHTS.md ;;
+        *)
+          { for l in A C; do printf 'manutenibilidade | %s | 3 | PLAN.md: "x"\nrisco | %s | 3 | PLAN.md: "x"\n' $l $l; done
+            printf 'manutenibilidade | B | 5 | PLAN.md: "x"\nrisco | B | 5 | PLAN.md: "x"\nMOTIVO: B simples.\nVEREDITO: vencedor B\n'; } > .makercycle/state/COMPARISON.md ;;
+      esac ;;
   esac
 }
 if [ -f "$FAKE_STATE/hooks/$role.sh" ]; then
@@ -73,12 +83,12 @@ fi
 echo ok
 `
 
-var cycleRoles = []string{"scout", "planner", "critic", "maker", "auditor", "gatekeeper"}
+var cycleRoles = []string{"scout", "planner", "critic", "maker", "auditor", "gatekeeper", "comparator"}
 
 // agentCall é uma invocação registrada de um agente falso.
 type agentCall struct {
 	Seq    int      // ordem global (1, 2, 3...)
-	Role   string   // scout, planner, critic, maker, auditor ou gatekeeper
+	Role   string   // scout, planner, critic, maker, auditor, gatekeeper ou comparator
 	Args   []string // argumentos exatos recebidos pelo binário
 	Prompt string   // valor do argumento que segue -p
 }
@@ -212,6 +222,12 @@ func (h *cycleHarness) Run(args ...string) cycleResult { return h.RunWithStdin("
 // RunWithStdin é Run com entrada padrão definida (respostas a prompts interativos).
 func (h *cycleHarness) RunWithStdin(stdin string, args ...string) cycleResult {
 	h.t.Helper()
+	return h.RunFrom(strings.NewReader(stdin), args...)
+}
+
+// RunFrom é Run com um stdin qualquer; um *os.File (ex.: um terminal) chega direto ao processo.
+func (h *cycleHarness) RunFrom(stdin io.Reader, args ...string) cycleResult {
+	h.t.Helper()
 	if !h.setup {
 		h.WriteFile(".makercycle/config/models.env", strings.Join(h.mEnv, "\n")+"\n")
 		h.WriteFile(".makercycle/config/project.env", strings.Join(h.pEnv, "\n")+"\n")
@@ -222,7 +238,7 @@ func (h *cycleHarness) RunWithStdin(stdin string, args ...string) cycleResult {
 	cmd := exec.CommandContext(ctx, h.Bin, args...)
 	cmd.Dir = h.Proj
 	cmd.Env = h.env
-	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdin = stdin
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()

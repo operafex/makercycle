@@ -95,20 +95,9 @@ func TestDemandMentionsPersistence(t *testing.T) {
 	}
 }
 
-// DB-H3: gatilhos do -setup (projeto novo OU MC_DATABASE indefinido) e do -task (vazio E demanda de persistência).
+// DB-H3: gatilho do -task (MC_DATABASE vazio E demanda de persistência). O do -setup/-init passou para o
+// roteiro comum (PRD 6, R3.9: banco já configurado não é perguntado de novo, nem em projeto novo).
 func TestShouldPromptDatabase(t *testing.T) {
-	setup := []struct {
-		greenfield bool
-		db         string
-		want       bool
-	}{
-		{true, "PostgreSQL", true}, {true, "", true}, {false, "", true}, {false, "   ", true}, {false, "SQLite", false},
-	}
-	for _, c := range setup {
-		if got := ShouldPromptDatabaseOnSetup(c.greenfield, c.db); got != c.want {
-			t.Errorf("shouldPromptDatabaseOnSetup(%v, %q) = %v, want %v", c.greenfield, c.db, got, c.want)
-		}
-	}
 	task := []struct {
 		db, task string
 		want     bool

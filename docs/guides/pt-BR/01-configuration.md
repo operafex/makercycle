@@ -55,6 +55,34 @@ No `makercycle -init`, o `~/.makercycle/config/secrets.env` é copiado para o pr
 
 As variáveis são carregadas nesta ordem, cada camada sobrepondo as anteriores: `project.env -> models.env -> secrets.env -> variáveis exportadas no SO`. Uma variável não vazia já exportada no shell sempre vence, e um valor vazio nunca apaga o de uma camada inferior. Se um arquivo versionado ainda contiver chaves de API, o `makercycle` avisa a cada execução e pede para movê-las ao `secrets.env`.
 
+### Chaves globais
+
+Para configurar uma chave uma vez e reaproveitar, mande as chaves do projeto para a sua home:
+
+```bash
+makercycle -save-global-keys
+```
+
+O comando lê `.makercycle/config/secrets.env` e mescla só `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e `MC_API_KEY` em `~/.makercycle/config/secrets.env` (pasta `0700`, arquivo `0600`). Chaves que só existem na home são mantidas. Quando uma chave tem um valor diferente em cada lado, a home vence e o resumo a lista como conflito; `-force` substitui. Comentários e outras variáveis do arquivo do projeto não são copiados. Se o destino for um link simbólico, o comando se recusa a gravar. Chaves que ainda estão no `project.env` não são exportadas: mova-as antes para o `secrets.env`. O `-setup` e o `-init` perguntam sobre isso no fim, com "não" como padrão.
+
+## Opções de execução
+
+O `-setup` e o `-init` propõem estas opções e gravam o que você aceitar em `.makercycle/config/project.env`. Cada uma é independente: não há níveis nem perfis. A precedência é flag > variável exportada no SO > arquivo > desligado. O `models.env` também vence o `project.env`, então não defina essas chaves lá.
+
+| Opção | Chave no projeto | Flag na tarefa |
+| :--- | :--- | :--- |
+| Isolar cada execução num worktree | `MC_ISOLATE_WORKTREE` | `-worktree` / `-worktree=false` |
+| Mapear o impacto no código (CodeGraph) | `MC_GRAPH_ENABLED` | `-graph` / `-graph=false` |
+| Mapear documentação e histórico (Graphify) | `MC_KNOWLEDGE_GRAPH_ENABLED` | `-knowledge-graph` / `-knowledge-graph=false` |
+| Aplicar a entrega aprovada nos seus arquivos (só com worktree) | `MC_WORKTREE_APPLY_ON_APPROVE` | só chave |
+| Caminhos que o ciclo nunca pode alterar | `MC_FORBIDDEN_PATHS` | só chave |
+
+O que cada uma custa: o worktree não tem arquivos ignorados como `node_modules`, então os testes podem precisar instalá-los. Os dois grafos acrescentam contexto aos prompts, o que significa mais tokens por demanda. Uma flag na tarefa, como `-graph=false`, desliga o que o arquivo liga, sem alterar o arquivo.
+
+### O que é um projeto "grande"
+
+A proposta considera grande o projeto em que qualquer um destes é verdade: mais de 200 arquivos de código, mais de 20.000 linhas, ou 3 ou mais arquivos com mais de 1.000 linhas. A varredura pula pastas ocultas, `node_modules`, `vendor`, `dist`, `build`, `coverage`, `target`, arquivos minificados e arquivos acima de 2 MB, e para depois de cerca de 2 segundos ou 20.000 arquivos (os números aparecem com `+`). Os limites são constantes em `internal/setupflow/project_metrics.go`.
+
 ### Cross-Auditing (Multi-LLM)
 
 Utilize até 5 modelos diferentes nas etapas. É fortemente recomendado usar no mínimo 2 provedores distintos — ex.: Anthropic no MAKER e OpenAI/Gemini no GATEKEEPER — para evitar viés de confirmação na auditoria do código. Configure cada etapa via `MC_<AGENTE>_BIN` / `MC_<AGENTE>_MODEL` no `.makercycle/config/models.env` e guarde as chaves dos provedores correspondentes no `.makercycle/config/secrets.env` (ignorado pelo git, `0600`).
@@ -79,6 +107,30 @@ A precedência de configuração segue: **Flags CLI > Variáveis de Ambiente > `
    ```bash
    makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Adicionar paginação por cursor"
    ```
+
+## Comparação de alternativas
+
+Estas chaves configuram o [`-compare`](05-compare-alternatives.md). Defina em `.makercycle/config/models.env` ou exporte para uma execução.
+
+O COMPARATOR deriva os pesos e julga as alternativas. Chaves vazias herdam o GATEKEEPER (sem a skill dele). Vale usar um provedor diferente do MAKER. Se `MC_COMPARATOR_BIN` apontar para outro CLI, o modelo e os argumentos do GATEKEEPER não são herdados.
+
+| Chave | Para quê |
+| :--- | :--- |
+| `MC_COMPARATOR_BIN` | CLI do COMPARATOR |
+| `MC_COMPARATOR_MODEL` | Nome do modelo passado ao CLI (`--model`) |
+| `MC_COMPARATOR_ARGS` | Argumentos extras do CLI |
+| `MC_COMPARATOR_SKILL` | Skill acrescentada ao prompt do COMPARATOR |
+
+| Chave | Padrão | Para quê |
+| :--- | :--- | :--- |
+| `MC_COMPARE_MAX_ALTERNATIVES` | `4` | Máximo de alternativas |
+| `MC_COMPARE_MIN_MARGIN` | `5` | Abaixo desta diferença, em pontos, é empate técnico |
+| `MC_COMPARE_CRITERIA` | vazio | Pesos fixos, como `correcao=40,seguranca=30,custo=30` |
+| `MC_COMPARE_FINAL` | `true` | `false` para no relatório |
+| `MC_COMPARE_DETECT` | `true` | `false` desliga a detecção de alternativas |
+| `MC_COMPARE_MAX_SIMULATIONS` | `5` | Máximo de simulações |
+| `MC_COMPARE_SIM_TIMEOUT` | `10m` | Tempo limite de cada simulação e verificação final |
+| `MC_COMPARE_ALLOW_COMBINATION` | `true` | `false` impede o veredito de combinação |
 
 ## Esforço do planejamento (MC_PLAN_EFFORT)
 

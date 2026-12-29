@@ -36,6 +36,10 @@ type ResumeState struct {
 	Attempt int
 	Manual  bool
 
+	// Estado efetivo de -graph e -knowledge-graph: "true", "false" ou "" (arquivo de versão anterior).
+	Graph          string
+	KnowledgeGraph string
+
 	Worktree     string // raiz do worktree isolado ("" = sem isolamento)
 	WorktreeBase string // árvore git do ponto de partida do worktree
 }
@@ -67,8 +71,10 @@ func WriteResumeState(path string, st ResumeState) error {
 		"MC_RESUME_ATTEMPT": strconv.Itoa(st.Attempt),
 		"MC_RESUME_MANUAL":  strconv.FormatBool(st.Manual),
 		// Gravadas mesmo vazias: o merge do arquivo manteria o worktree de uma pausa anterior.
-		"MC_RESUME_WORKTREE":      st.Worktree,
-		"MC_RESUME_WORKTREE_BASE": st.WorktreeBase,
+		"MC_RESUME_WORKTREE":        st.Worktree,
+		"MC_RESUME_WORKTREE_BASE":   st.WorktreeBase,
+		"MC_RESUME_GRAPH":           st.Graph,
+		"MC_RESUME_KNOWLEDGE_GRAPH": st.KnowledgeGraph,
 	}
 	return projectsetup.WriteProjectEnv(path, updates)
 }
@@ -111,6 +117,12 @@ func LoadResumeState(path string) (ResumeState, error) {
 		manual = m
 	}
 
+	for _, key := range []string{"MC_RESUME_GRAPH", "MC_RESUME_KNOWLEDGE_GRAPH"} {
+		if v := env[key]; v != "" && v != "true" && v != "false" {
+			return ResumeState{}, fmt.Errorf("%s inválido em %s: %q", key, path, v)
+		}
+	}
+
 	return ResumeState{
 		Stage:   stage,
 		Demand:  env["MC_RESUME_DEMAND"],
@@ -118,9 +130,21 @@ func LoadResumeState(path string) (ResumeState, error) {
 		Attempt: attempt,
 		Manual:  manual,
 
+		Graph:          env["MC_RESUME_GRAPH"],
+		KnowledgeGraph: env["MC_RESUME_KNOWLEDGE_GRAPH"],
+
 		Worktree:     env["MC_RESUME_WORKTREE"],
 		WorktreeBase: env["MC_RESUME_WORKTREE_BASE"],
 	}, nil
+}
+
+// ResumeFlag resolve uma opção na retomada: flag explícita, depois o valor salvo, depois "sem opinião"
+// (vale o ambiente).
+func ResumeFlag(saved string, flagSet, flagValue bool) (set, value bool) {
+	if flagSet {
+		return true, flagValue
+	}
+	return saved != "", saved == "true"
 }
 
 // clearResumeState remove o arquivo de estado de retomada se existir.
@@ -150,7 +174,7 @@ func ResumeStack(name, envPath, root string) (core.StackConfig, error) {
 		projectsetup.NodeStack(root),
 	}
 	for _, c := range candidates {
-		if c.Name == name {
+		if c.Name == name && c.TestCmd != "" {
 			return c, nil
 		}
 	}

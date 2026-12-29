@@ -6,6 +6,8 @@
 
 Big or legacy repositories hurt the PLANNER most: it maps the blast radius from memory, and the CRITIC only audits what the plan declared. This section adds three opt-in tools: an impact map built by an external code-graph CLI, a list of paths no stage may touch, and an A/B mode to measure whether the graph pays off. With none of them configured, prompts and banners are identical to before.
 
+The easiest way to turn either graph on is `makercycle -setup`: it proposes both, installs what is missing and writes the keys below. The manual configuration in this guide is for other tools or fine tuning.
+
 ### Impact map (`-graph`)
 
 `-graph` (or `MC_GRAPH_ENABLED=true`) generates `.makercycle/state/IMPACT.md` before the PLANNER runs. An explicit `-graph` or `-graph=false` wins over the environment. The map is only generated when the run starts at Stage 1.

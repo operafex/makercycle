@@ -55,6 +55,34 @@ On `makercycle -init`, `~/.makercycle/config/secrets.env` is copied into the pro
 
 Variables are loaded in this order, each layer overriding the previous ones: `project.env -> models.env -> secrets.env -> exported OS variables`. A non-empty variable already exported in your shell always wins, and an empty value never erases one from a lower layer. If a versioned file still contains API keys, `makercycle` warns you on every run and asks you to move them to `secrets.env`.
 
+### Global keys
+
+To configure a key once and reuse it, send the project keys to your home:
+
+```bash
+makercycle -save-global-keys
+```
+
+It reads `.makercycle/config/secrets.env` and merges only `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` and `MC_API_KEY` into `~/.makercycle/config/secrets.env` (folder `0700`, file `0600`). Keys that exist only in your home are kept. When a key has a different value on each side, the home one wins and the summary lists it as a conflict; `-force` replaces it. Comments and other variables in the project file are not copied. If the destination is a symbolic link, the command refuses to write. Keys still in `project.env` are not exported: move them to `secrets.env` first. `-setup` and `-init` ask about this at the end, with "no" as the default.
+
+## Execution options
+
+`-setup` and `-init` propose these options and save what you accept in `.makercycle/config/project.env`. Each one is independent: there are no levels or profiles. Precedence is flag > variable exported in the OS > file > off. `models.env` also wins over `project.env`, so don't set these keys there.
+
+| Option | Project key | Task flag |
+| :--- | :--- | :--- |
+| Run each cycle in a worktree | `MC_ISOLATE_WORKTREE` | `-worktree` / `-worktree=false` |
+| Map the impact on the code (CodeGraph) | `MC_GRAPH_ENABLED` | `-graph` / `-graph=false` |
+| Map docs and history (Graphify) | `MC_KNOWLEDGE_GRAPH_ENABLED` | `-knowledge-graph` / `-knowledge-graph=false` |
+| Apply the approved change to your files (worktree only) | `MC_WORKTREE_APPLY_ON_APPROVE` | key only |
+| Paths the cycle may never change | `MC_FORBIDDEN_PATHS` | key only |
+
+What each costs: the worktree does not have ignored files such as `node_modules`, so tests may need to install them. The two graphs add context to the prompts, which means more tokens per demand. A task flag such as `-graph=false` turns off what the file turns on, without changing the file.
+
+### What "large" means
+
+The proposal treats a project as large when any of these is true: more than 200 code files, more than 20,000 lines, or 3 or more files with more than 1,000 lines. The scan skips hidden folders, `node_modules`, `vendor`, `dist`, `build`, `coverage`, `target`, minified files and files over 2 MB, and stops after about 2 seconds or 20,000 files (numbers then show `+`). The limits are constants in `internal/setupflow/project_metrics.go`.
+
 ### Cross-Auditing (Multi-LLM)
 
 Use up to 5 different models across the stages. It is strongly recommended to use at least 2 distinct providers — e.g. Anthropic for the MAKER and OpenAI/Gemini for the GATEKEEPER — to avoid confirmation bias when auditing the code. Configure each stage through `MC_<AGENT>_BIN` / `MC_<AGENT>_MODEL` in `.makercycle/config/models.env`, and store the matching provider keys in `.makercycle/config/secrets.env` (git-ignored, `0600`).
@@ -79,6 +107,30 @@ Configuration precedence is: **CLI Flags > Environment Variables > `.makercycle/
    ```bash
    makercycle -maker-model "Gemini 3.8 Flash (High)" -gatekeeper-model "Gemini 3.8 Flash (High)" -task "Add cursor pagination"
    ```
+
+## Comparing alternatives
+
+These keys configure [`-compare`](05-compare-alternatives.md). Set them in `.makercycle/config/models.env` or export them for one run.
+
+The COMPARATOR derives the weights and judges the alternatives. Empty keys inherit the GATEKEEPER (without its skill). A different provider from the MAKER is recommended. If `MC_COMPARATOR_BIN` points to a different CLI, the GATEKEEPER model and arguments are not inherited.
+
+| Key | Purpose |
+| :--- | :--- |
+| `MC_COMPARATOR_BIN` | CLI of the COMPARATOR |
+| `MC_COMPARATOR_MODEL` | Model name passed to the CLI (`--model`) |
+| `MC_COMPARATOR_ARGS` | Extra CLI arguments |
+| `MC_COMPARATOR_SKILL` | Skill added to the COMPARATOR prompt |
+
+| Key | Default | Purpose |
+| :--- | :--- | :--- |
+| `MC_COMPARE_MAX_ALTERNATIVES` | `4` | Maximum number of alternatives |
+| `MC_COMPARE_MIN_MARGIN` | `5` | Below this difference, in points, it is a technical tie |
+| `MC_COMPARE_CRITERIA` | empty | Fixed weights, such as `correcao=40,seguranca=30,custo=30` |
+| `MC_COMPARE_FINAL` | `true` | `false` stops at the report |
+| `MC_COMPARE_DETECT` | `true` | `false` turns off the detection of alternatives |
+| `MC_COMPARE_MAX_SIMULATIONS` | `5` | Maximum number of simulations |
+| `MC_COMPARE_SIM_TIMEOUT` | `10m` | Time limit of each simulation and final check |
+| `MC_COMPARE_ALLOW_COMBINATION` | `true` | `false` rules out combination verdicts |
 
 ## Planning effort (MC_PLAN_EFFORT)
 

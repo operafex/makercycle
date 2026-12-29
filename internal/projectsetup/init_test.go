@@ -37,14 +37,15 @@ func TestExtractEmbeddedAgentsMissingDirErrors(t *testing.T) {
 	}
 }
 
-// IP-H2: cria demands/, logs/ e references/ com .gitkeep vazio.
-func TestEnsureDocsGitkeepsCreatesAllThree(t *testing.T) {
+// IP-H2: cria demands/, logs/, references/ e comparisons/ com .gitkeep vazio.
+// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1, R7.3): comparisons/ entra no fim; as três pastas anteriores mantêm nome e ordem.
+func TestEnsureDocsGitkeepsCreatesAll(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
-	res, err := ensureDocsGitkeeps(docs)
+	res, err := EnsureDocsGitkeeps(docs)
 	if err != nil {
-		t.Fatalf("ensureDocsGitkeeps: %v", err)
+		t.Fatalf("EnsureDocsGitkeeps: %v", err)
 	}
-	for _, sub := range []string{"demands", "logs", "references"} {
+	for _, sub := range []string{"demands", "logs", "references", "comparisons"} {
 		p := filepath.Join(docs, sub, ".gitkeep")
 		fi, err := os.Stat(p)
 		if err != nil {
@@ -54,10 +55,10 @@ func TestEnsureDocsGitkeepsCreatesAllThree(t *testing.T) {
 			t.Errorf("%s deveria ser vazio", p)
 		}
 	}
-	if len(res) != 3 {
-		t.Fatalf("len(res) = %d; want 3", len(res))
+	if len(res) != 4 {
+		t.Fatalf("len(res) = %d; want 4", len(res))
 	}
-	for i, sub := range []string{"demands", "logs", "references"} {
+	for i, sub := range []string{"demands", "logs", "references", "comparisons"} {
 		if res[i].Path != filepath.Join(docs, sub, ".gitkeep") || res[i].Action != InitActionCreated {
 			t.Errorf("res[%d] = %+v; want {%s %s}", i, res[i], filepath.Join(docs, sub, ".gitkeep"), InitActionCreated)
 		}
@@ -68,13 +69,13 @@ func TestEnsureDocsGitkeepsCreatesAllThree(t *testing.T) {
 func TestEnsureDocsGitkeepsPreservesExisting(t *testing.T) {
 	docs := filepath.Join(t.TempDir(), "docs")
 	testutil.WriteFiles(t, docs, map[string]string{"logs/.gitkeep": "não apagar"})
-	if _, err := ensureDocsGitkeeps(docs); err != nil {
+	if _, err := EnsureDocsGitkeeps(docs); err != nil {
 		t.Fatal(err)
 	}
 	if got := testutil.ReadString(t, filepath.Join(docs, "logs", ".gitkeep")); got != "não apagar" {
 		t.Errorf(".gitkeep sobrescrito: %q", got)
 	}
-	res, err := ensureDocsGitkeeps(docs)
+	res, err := EnsureDocsGitkeeps(docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func TestEnsureDocsGitkeepsPreservesExisting(t *testing.T) {
 func TestEnsureDocsGitkeepsDocsIsFileErrors(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"docs": "arquivo"})
-	if _, err := ensureDocsGitkeeps(filepath.Join(root, "docs")); err == nil {
+	if _, err := EnsureDocsGitkeeps(filepath.Join(root, "docs")); err == nil {
 		t.Fatal("esperava erro quando docsDir é um arquivo")
 	}
 }

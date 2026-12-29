@@ -14,12 +14,12 @@ import (
 
 // greenfieldManifests são manifestos de linguagem que indicam projeto existente.
 var greenfieldManifests = map[string]bool{"go.mod": true, "package.json": true, "Gemfile": true,
-	"requirements.txt": true, "pyproject.toml": true, "setup.py": true, "Pipfile": true, "Cargo.toml": true,
+	"requirements.txt": true, "pytest.ini": true, "pyproject.toml": true, "setup.py": true, "Pipfile": true, "Cargo.toml": true,
 	"pom.xml": true, "build.gradle": true, "build.gradle.kts": true, "composer.json": true, "mix.exs": true,
 	"pubspec.yaml": true, "deno.json": true}
 
 // greenfieldIgnoredDirs são pastas da RAIZ ignoradas na detecção.
-var greenfieldIgnoredDirs = map[string]bool{".git": true, ".makercycle": true, "docs": true}
+var greenfieldIgnoredDirs = map[string]bool{"docs": true}
 
 // isGreenfieldProject informa se dir é um projeto novo: sem manifestos de linguagem nem código-fonte.
 // Erros de leitura são ignorados; diretório inexistente conta como projeto novo.
@@ -30,12 +30,13 @@ func IsGreenfieldProject(dir string) bool {
 			return nil
 		}
 		if d.IsDir() {
-			if filepath.Dir(path) == filepath.Clean(dir) && greenfieldIgnoredDirs[d.Name()] {
+			// pastas ocultas da raiz (skills e assistentes instalados pelo -init) não são código do projeto
+			if path != dir && filepath.Dir(path) == filepath.Clean(dir) && (greenfieldIgnoredDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if greenfieldManifests[d.Name()] || isCodeFileName(d.Name()) {
+		if ext := filepath.Ext(d.Name()); greenfieldManifests[d.Name()] || ext == ".sln" || ext == ".csproj" || isCodeFileName(d.Name()) {
 			greenfield = false
 			return fs.SkipAll
 		}
@@ -85,48 +86,82 @@ func presetEnvValues(p StackPreset) map[string]string {
 	return values
 }
 
-// selectStackPreset exibe o menu de presets. Enter/EOF pula (ok=false, sem erro).
+// stackFlags são os valores de -stack, na mesma ordem de StackPresets.
+var stackFlags = []string{"go", "node-api", "node-front", "python", "rust"}
+
+// StackFlagNames devolve os valores aceitos por -stack.
+func StackFlagNames() []string { return append([]string(nil), stackFlags...) }
+
+// StackPresetByFlag devolve o preset correspondente a um valor de -stack.
+func StackPresetByFlag(name string) (StackPreset, bool) {
+	for i, f := range stackFlags {
+		if f == name {
+			return StackPresets[i], true
+		}
+	}
+	return StackPreset{}, false
+}
+
+const customStackLabel = "Personalizada"
+
+// printPresets lista os presets e a opção personalizada, numerados a partir de offset+1.
+func printPresets(out io.Writer, offset int) {
+	for i, p := range StackPresets {
+		fmt.Fprintf(out, "  [%d] %s\n", offset+i+1, p.Name)
+	}
+	fmt.Fprintf(out, "  [%d] %s\n", offset+len(StackPresets)+1, customStackLabel)
+}
+
+// SelectStackPreset exibe o menu de presets. Enter/EOF e três respostas inválidas pulam (ok=false, sem erro).
 func SelectStackPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, error) {
 	fmt.Fprintf(out, "\n%s\n", StackPresetMenuTitle)
-	for i, p := range StackPresets {
-		fmt.Fprintf(out, "  [%d] %s\n", i+1, p.Name)
+	printPresets(out, 0)
+	total := len(StackPresets) + 1
+	choice, outcome := AskValid(reader, out,
+		fmt.Sprintf("Escolha uma opção (1-%d) [Enter = pular; o SCOUT tentará identificar a stack]: ", total),
+		fmt.Sprintf("1 a %d", total), DefaultPromptTimeout, func(a string) bool {
+			if a == "" {
+				return true
+			}
+			n, err := strconv.Atoi(a)
+			return err == nil && n >= 1 && n <= total
+		})
+	if outcome == AskExhausted {
+		fmt.Fprintln(out, "[AVISO] Sem resposta válida: nenhum preset escolhido")
 	}
-	fmt.Fprintf(out, "  [%d] Personalizado\n", len(StackPresets)+1)
-	fmt.Fprint(out, "Escolha uma opção (1-6) [Enter = pular; o SCOUT tentará identificar a stack]: ")
-
-	line, _ := reader.ReadString('\n')
-	choice := strings.TrimSpace(line)
 	if choice == "" {
 		return StackPreset{}, false, nil
 	}
-	n, convErr := strconv.Atoi(choice)
-	switch {
-	case convErr != nil || n < 1 || n > len(StackPresets)+1:
-		return StackPreset{}, false, fmt.Errorf("opção inválida %q: escolha entre 1 e 6", choice)
-	case n == len(StackPresets)+1:
+	n, _ := strconv.Atoi(choice)
+	if n == total {
 		return promptCustomPreset(reader, out)
-	default:
-		return StackPresets[n-1], true, nil
 	}
+	return StackPresets[n-1], true, nil
 }
 
-// promptCustomPreset pergunta os dados de uma stack personalizada. O comando de testes é obrigatório.
+// promptCustomPreset pergunta os dados de uma stack personalizada. O comando de testes é obrigatório:
+// sem ele, ok=false.
 func promptCustomPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, error) {
-	ask := func(prompt string) string {
-		fmt.Fprint(out, prompt)
-		line, _ := reader.ReadString('\n')
-		return strings.TrimSpace(line)
+	// askOptional devolve "" em EOF, timeout ou três respostas inválidas; só o último caso avisa.
+	askOptional := func(prompt, key string) string {
+		cmd, outcome := AskValid(reader, out, prompt, commandOptions, DefaultPromptTimeout, safeCommand)
+		if outcome == AskExhausted {
+			fmt.Fprintf(out, "[AVISO] Sem resposta válida: %s fica vazio\n", key)
+		}
+		return cmd
 	}
-	name := ask("Nome da stack (MC_STACK) [Enter = Personalizado]: ")
-	build := ask("Comando de build (MC_BUILD_CMD, opcional): ")
-	test := ask("Comando de testes (MC_TEST_CMD, obrigatório): ")
-	lint := ask("Comando de lint (MC_LINT_CMD, opcional): ")
+	name, _ := PromptWithTimeoutFrom(reader, out, "Nome da stack (MC_STACK) [Enter = Personalizada]: ", DefaultPromptTimeout)
+	build := askOptional("Comando de build (MC_BUILD_CMD, opcional): ", "MC_BUILD_CMD")
+	test, outcome := AskValid(reader, out, "Comando de testes (MC_TEST_CMD, obrigatório): ", commandOptions, DefaultPromptTimeout,
+		func(a string) bool { return a != "" && safeCommand(a) })
+	if outcome != AskAnswered {
+		fmt.Fprintln(out, "[AVISO] Sem comando de testes, a stack personalizada não foi salva")
+		return StackPreset{}, false, nil
+	}
+	lint := askOptional("Comando de lint (MC_LINT_CMD, opcional): ", "MC_LINT_CMD")
 
 	if name == "" {
-		name = "Personalizado"
-	}
-	if test == "" {
-		return StackPreset{}, false, fmt.Errorf("comando de testes (MC_TEST_CMD) obrigatório para stack personalizada")
+		name = customStackLabel
 	}
 	return StackPreset{Name: name, BuildCmd: build, TestCmd: test, LintCmd: lint}, true, nil
 }

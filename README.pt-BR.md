@@ -85,14 +85,16 @@ makercycle -init -force-skills  # também reinstala/atualiza todas as skills
 
 O binário é autossuficiente: os contratos dos agentes (`.makercycle/agents/*.md`) e o template do `models.env` vão embutidos nele. O `makercycle -init`:
 
-1. cria `.makercycle/{agents,config,state,telemetry}/` e extrai os seis contratos de agente para `.makercycle/agents/`. Arquivos existentes são **mantidos**; o `-force` sobrescreve somente `.makercycle/agents/*.md`;
-2. cria `<docs>/demands/`, `<docs>/logs/` e `<docs>/references/` (cada uma com `.gitkeep`) e grava o próprio log em `<docs>/logs/`;
+1. cria `.makercycle/{agents,config,state,telemetry}/` e extrai os contratos de agente para `.makercycle/agents/`. Arquivos existentes são **mantidos**; o `-force` sobrescreve somente `.makercycle/agents/*.md`;
+2. cria `<docs>/demands/`, `<docs>/logs/`, `<docs>/references/` e `<docs>/comparisons/` (cada uma com `.gitkeep`) e grava o próprio log em `<docs>/logs/`;
 3. provisiona `.makercycle/config/models.env`: um arquivo existente **nunca** é sobrescrito (nem com `-force`); caso contrário, é copiado de `~/.makercycle/config/models.env` quando este existir (herança global) ou gravado a partir do template embutido;
-4. acrescenta `.makercycle/state/`, `.makercycle/telemetry/` e `.makercycle/config/secrets.env` ao `.gitignore` (idempotente; entradas equivalentes como `/.makercycle/state` são reconhecidas). Também copia `~/.makercycle/config/secrets.env` para o projeto quando ele ainda não tem um (`0600`; um arquivo já existente no projeto nunca é sobrescrito, nem com `-force`);
+4. acrescenta `.makercycle/state/`, `.makercycle/telemetry/` e `.makercycle/config/secrets.env` ao `.gitignore`, e ignora o conteúdo de `<docs>/comparisons/` (idempotente; entradas equivalentes como `/.makercycle/state` são reconhecidas). Também copia `~/.makercycle/config/secrets.env` para o projeto quando ele ainda não tem um (`0600`; um arquivo já existente no projeto nunca é sobrescrito, nem com `-force`);
 5. verifica no `$PATH` os binários configurados (e o `git`), mostrando `[OK]` ou `[AUSENTE]`. O `npx` só é exigido quando há skills declaradas;
 6. instala as skills declaradas em `MC_*_SKILL` (todas, com `-force-skills`). Sem nenhuma declarada, a instalação de skills é ignorada. Uma skill conta como presente se existir uma pasta com o nome dela em `skills/`, `.agents/skills/`, `~/.claude/skills/` ou `~/.antigravity/skills/`, ou se o `skills-lock.json` a listar como origem;
-7. detecta e confirma a stack do projeto (salva em `.makercycle/config/project.env`);
+7. conduz os mesmos cinco passos de configuração do `-setup`: `[1/5]` stack, `[2/5]` banco de dados, `[3/5]` Git e opções de execução, `[4/5]` chaves globais e `[5/5]` um resumo do que foi gravado em `.makercycle/config/project.env`;
 8. se o projeto já tiver arquivos de código, executa o **SCAN** (Etapa 0, SCOUT) para gerar `<docs>/PROJECT_CONTEXT.md`. Sem chaves de API válidas o SCAN é ignorado com um aviso (conclua depois com `-setup`).
+
+`-yes` (ou `-y`) aceita todas as propostas sem perguntar e imprime o que fez, instalações incluídas. Ele nunca exporta chaves de API. A herança do `secrets.env` também funciona no sentido inverso: veja `-save-global-keys` abaixo.
 
 Termina com código `1` se faltar algum binário, a instalação de alguma skill falhar ou o SCAN não puder rodar.
 
@@ -106,38 +108,93 @@ makercycle -save-global   # copia .makercycle/config/models.env para ~/.makercyc
 
 O arquivo é gravado de forma atômica com permissão `0600` (pasta `0700`) e sobrescreve qualquer cópia global anterior. Projetos novos inicializados com `makercycle -init` herdam automaticamente o `~/.makercycle/config/models.env`. Nunca coloque chaves de API nesse arquivo — elas ficam em `.makercycle/config/secrets.env` (ignorado pelo Git, `0600`).
 
+#### Chaves de API globais (`-save-global-keys`)
+
+```bash
+makercycle -save-global-keys          # mescla as chaves deste projeto em ~/.makercycle/config/secrets.env
+makercycle -save-global-keys -force   # o valor do projeto substitui um valor diferente da sua home
+```
+
+Os dois comandos tratam o arquivo global de formas diferentes. O `-save-global` **sobrescreve** o `models.env` global. O `-save-global-keys` **mescla** chave a chave: a que só existe na home continua lá e, quando os dois lados têm valores diferentes, a home vence, a menos que você passe `-force`. Só os nomes das chaves são impressos. Quando o `-save-global` termina e o projeto tem chaves que a home não tem, ele mostra uma `[DICA]` apontando para este comando. O `-setup` e o `-init` também perguntam (`[s/N]`, padrão não). Detalhes no [guia de configuração](docs/guides/pt-BR/01-configuration.md#chaves-globais).
+
 ### 2. Onboarding de projeto existente — `-setup` (Etapa 0)
 
 ```bash
 makercycle -setup
 ```
 
-Cria `<docs>/PROJECT_CONTEXT.md`, `<docs>/demands/INDEX.md`, `<docs>/demands/`, `<docs>/logs/` e `<docs>/references/`.
+Cria `<docs>/PROJECT_CONTEXT.md`, `<docs>/demands/INDEX.md`, `<docs>/demands/`, `<docs>/logs/` e `<docs>/references/`. Antes de chamar o SCOUT, executa os cinco passos listados no `-init`. Rodar de novo mostra os valores atuais e não repete as perguntas de stack e banco.
 
-**Setup guiado de grafos.** Depois da stack (e do banco, se perguntado), o `-setup` faz uma pergunta: `[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]`. Enter significa sim. Cada ferramenta é tratada separadamente, então a falha de uma não trava a outra:
+**Setup guiado de execução.** O `-setup` e o `-init` olham o projeto e propõem como executá-lo, com o motivo de cada linha, e perguntam uma vez só:
 
-- **CodeGraph** (grafo de impacto): se `codegraph` não está no `PATH` e `npm` está, roda `npm install -g @colbymchenry/codegraph` e depois `codegraph index .`. Grava `MC_GRAPH_ENABLED="true"`, `MC_GRAPH_BIN`, `MC_GRAPH_ARGS` e `MC_GRAPH_INDEX_CMD` em `.makercycle/config/project.env`.
-- **Graphify** (grafo de conhecimento): se `graphify` não existe, tenta o que você tiver entre `uv tool install graphify`, `pipx install graphify` e `pip install --user graphify`, nessa ordem, e então roda `graphify update .`. Grava `MC_KNOWLEDGE_GRAPH_ENABLED="true"`, `MC_KNOWLEDGE_GRAPH_BIN`, `MC_KNOWLEDGE_GRAPH_ARGS` e `MC_KNOWLEDGE_GRAPH_INDEX_CMD`.
-- Se uma ferramenta não puder ser instalada, o `-setup` avisa, grava `false` no flag dela (só se a chave ainda não existir) e indica a instalação manual: https://github.com/colbymchenry/codegraph e https://github.com/Graphify-Labs/graphify. Se só a primeira indexação falhar, a ferramenta continua habilitada e é reindexada a cada `-task`.
-- Responder `n` grava `MC_GRAPH_ENABLED="false"` e `MC_KNOWLEDGE_GRAPH_ENABLED="false"` (chaves já existentes são mantidas) e não instala nada.
-- Sem resposta (terminal não interativo ou timeout), nada é instalado nem gravado. Rode `makercycle -setup` de novo para habilitar os grafos.
+```text
+[EXECUÇÃO] Configuração proposta para este projeto (1.240 arquivos, 186 mil linhas, 14 passam de 1.000 linhas; repositório git):
+  Worktree isolado ............ sim   uma execução reprovada não deixa código pela metade no seu workspace
+  Aplicar entrega aprovada .... sim   a entrega aprovada chega aos seus arquivos; sem isso ela fica em WORKTREE.patch
+  CodeGraph (impacto) ......... sim   projeto grande (1.240 arquivos); instala com npm install -g @colbymchenry/codegraph; usa mais tokens por demanda
+  Graphify (conhecimento) ..... não   falta uv, pipx ou pip (instale e rode makercycle -setup de novo)
+  Caminhos proibidos .......... vendor/, build/
+Aceitar? [S/n/e]  (Enter ou S: salvar | e: editar uma a uma | n: configurar depois):
+```
+
+`[S/n/e]`: Enter ou `S` grava tudo e roda as instalações listadas; `e` edita uma opção por vez; `n` não grava nem instala nada. Sem resposta (stdin fechado ou timeout), nada é gravado.
+
+Como a proposta é montada:
+
+- Um projeto é **grande** com mais de 200 arquivos de código, mais de 20.000 linhas, ou 3 ou mais arquivos com mais de 1.000 linhas.
+- O **worktree** é proposto em projeto grande com repositório Git e ao menos um commit, e junto vem aplicar a entrega aprovada. Se a entrega conflitar com suas alterações locais, nada é aplicado e ela fica em `WORKTREE.patch`.
+- **CodeGraph** e **Graphify** são propostos em projeto grande quando a ferramenta está instalada ou pode ser instalada. O CodeGraph usa `npm install -g @colbymchenry/codegraph` e depois `codegraph index .`. O Graphify usa o primeiro disponível entre `uv tool install graphify`, `pipx install graphify` e `pip install --user graphify`, e então `graphify update .`. Eles gravam `MC_GRAPH_ENABLED` e `MC_KNOWLEDGE_GRAPH_ENABLED` com as chaves `_BIN`, `_ARGS` e `_INDEX_CMD`.
+- Os **caminhos proibidos** são as pastas que existem entre `vendor/`, `node_modules/`, `dist/` e `build/`.
+- Um valor que você já definiu é mantido e marcado como `(atual)`.
+
+Se uma ferramenta não puder ser instalada, a opção fica `false` e você recebe o link manual: https://github.com/colbymchenry/codegraph ou https://github.com/Graphify-Labs/graphify. Se só a primeira indexação falhar, a ferramenta continua habilitada e é reindexada a cada `-task`.
+
+Cada resposta é gravada sozinha (`MC_ISOLATE_WORKTREE`, `MC_WORKTREE_APPLY_ON_APPROVE`, `MC_GRAPH_ENABLED`, `MC_KNOWLEDGE_GRAPH_ENABLED`, `MC_FORBIDDEN_PATHS`). Com `-setup` ou `-init`, as flags `-worktree`, `-graph` e `-knowledge-graph` (ou `=false`) definem a opção e a gravam. Num `-task` elas valem só para aquela execução. Para desfazer uma escolha, rode `makercycle -setup` de novo, edite o `project.env` ou passe `-graph=false` / `-worktree=false` na tarefa.
+
+#### Projeto novo
+
+Num diretório vazio, o `-init` e o `-setup` perguntam três coisas: stack, banco de dados e se devem criar o repositório Git. Nenhum agente é chamado, então o setup não gasta tokens.
+
+- **Git:** com a sua confirmação, roda `git init` e faz um primeiro commit só com o `.gitignore`, o `.makercycle/config/project.env` e os `.gitkeep` das pastas de docs. Sem identidade do Git configurada, o commit não é feito e o comando para resolver é mostrado.
+- **Contexto:** o `<docs>/PROJECT_CONTEXT.md` é escrito a partir das respostas, com o marcador `<!-- makercycle:context=inicial -->`. Um arquivo existente nunca é sobrescrito.
+- **Primeira demanda:** o resumo termina com um comando pronto para copiar, como `makercycle -task "Criar a estrutura inicial em Go com SQLite: um exemplo funcional e um teste de fumaça"`.
+- **Dicas:** no início de um `-task` em terminal, uma `[DICA]` de uma linha avisa, uma vez, quando o projeto cresceu o bastante para grafos e worktree, ou quando o contexto ainda é o inicial e já há código.
+
+Para assistentes e CI, responda por flag:
+
+```bash
+makercycle -init -yes -stack go -db sqlite
+```
+
+`-stack` aceita `go`, `node-api`, `node-front`, `python` ou `rust`. `-db` aceita `postgres`, `sqlite`, `mysql`, `mongodb` ou `none`. As duas só valem com `-setup` ou `-init`. Com `-yes` e sem `-stack` num diretório vazio, a stack fica para depois.
 
 ### Detecção Automática e Personalização de Stack
 
-Durante o `-setup`, o `makercycle` inspeciona deterministicamente marcadores na raiz do projeto:
-- `go.mod` → Go (`go test -v -race ./...`, `go vet ./...` e `golangci-lint run` se existir `.golangci.yml` ou `.golangci.yaml`);
-- `Gemfile` com `gem 'rails'` → Ruby on Rails (`bundle exec rspec` se existir o diretório `spec/`, senão `bin/rails test`, além de `bundle exec rubocop`);
-- `composer.json` → PHP (`vendor/bin/phpunit` se existir `phpunit.xml` ou `phpunit.xml.dist`, senão uma checagem de sintaxe `php -l` nos arquivos PHP alterados; `vendor/bin/phpstan analyse --no-progress` se existir `phpstan.neon` ou `phpstan.neon.dist`). Prioridade: Go, Rails, PHP e depois Node.js;
-- `package.json` → Node.js ou TypeScript + Node.js (se existir `tsconfig.json` ou `typescript` em dependencies/devDependencies; `npm run lint` se a chave `lint` estiver em `scripts`).
+O `-setup` e o `-init` inspecionam os arquivos na raiz do projeto, nesta ordem de prioridade:
 
-Durante o `-setup`, a stack detectada é exibida e a confirmação é solicitada antes de qualquer gravação:
+| Marcador | Stack | Teste / tipos / lint |
+| :--- | :--- | :--- |
+| `go.mod` | Go | `go test -v -race ./...`, `go vet ./...`, `golangci-lint run` se existir `.golangci.yml`/`.yaml` |
+| `Gemfile` com `gem 'rails'` | Ruby on Rails | `bundle exec rspec` se existir `spec/`, senão `bin/rails test`; `bundle exec rubocop` |
+| `composer.json` | PHP | `vendor/bin/phpunit` se existir `phpunit.xml(.dist)`, senão `php -l` nos arquivos alterados; `vendor/bin/phpstan analyse --no-progress` se existir `phpstan.neon(.dist)` |
+| `package.json` | Node.js, ou TypeScript + Node.js com `tsconfig.json` ou `typescript` | `scripts.test` e `scripts.lint` pelo `npm`, `pnpm`, `yarn` ou `bun` (conforme o lockfile); `npx tsc --noEmit` |
+| `pyproject.toml`, `requirements.txt`, `setup.py`, `pytest.ini` | Python | `pytest`; `ruff check .` se o ruff estiver configurado |
+| `Cargo.toml` | Rust | `cargo test`, `cargo build`, `cargo clippy` |
+| `pom.xml` | Java (Maven) | `mvn test` |
+| `build.gradle`, `build.gradle.kts` | Java/Kotlin (Gradle) | `./gradlew test` ou `gradle test` |
+| `*.sln`, `*.csproj` | .NET | `dotnet test`, `dotnet build` |
+| `Gemfile` sem Rails | Ruby | `bundle exec rspec` ou `bundle exec rake test` |
+
+Frameworks conhecidos (`next`, `vite`, `@nestjs/core`, `react`, `laravel/framework`) só acrescentam um sufixo ao nome. Um `package.json` sem script de teste de verdade (ausente, ou o placeholder do `npm init`) faz o setup perguntar o comando em vez de gravar `npm test`. Quando o primeiro termo de um comando não está no `PATH`, você recebe um aviso.
+
+A detecção mostra a evidência e pergunta antes de gravar:
 
 ```text
-[STACK] Detectada: Go (testes: go test -v -race ./...)
+[STACK] Detectada: Go (go.mod) | testes: go test -v -race ./...
 Confirmar esta stack como padrão do projeto? [S/n] (ou digite 'p' para personalizar): 
 ```
 
-Enter, `S` ou `s` confirma a stack detectada; `p` (ou `n`) abre o menu de stacks para escolher outra; qualquer outra resposta aborta o setup sem gravar. Quando nenhuma stack é detectada, não há pergunta. Em seguida, o agente `SCOUT` confirma ou ajusta a stack, e a configuração é gravada em `.makercycle/config/project.env`:
+Enter ou `S` confirma; `p` (ou `n`) abre o menu de stacks. Com mais de uma stack no repositório, todas são listadas, Enter fica com a primeira e as outras vão para `MC_STACK_ALTERNATIVES`. Resposta errada pergunta de novo e, na terceira, vale o padrão. Sem nada detectado, abre o menu de presets. A configuração é gravada em `.makercycle/config/project.env`:
 
 ```env
 MC_STACK_NAME="Go"
@@ -158,19 +215,21 @@ Para trocar a stack, use `-select-stack`: ele abre o menu mesmo com um `project.
 makercycle -task "Implementar autenticação JWT" -select-stack
 ```
 
-O menu do `-select-stack` é assim:
+O menu do `-select-stack` lista os mesmos presets do `-setup`:
 
 ```text
 Qual stack deve ser utilizada nesta execução?
   [1] Projeto Atual (Auto-detectado): Go
-  [2] Ruby on Rails
-  [3] Go
-  [4] TypeScript + Node.js
-  [5] Personalizada
-Escolha uma opção (1-5) [Enter = 1]: 
+  [2] Go
+  [3] Node.js / TypeScript (Backend API)
+  [4] Node.js / TypeScript (Frontend)
+  [5] Python
+  [6] Rust
+  [7] Personalizada
+Escolha uma opção (1-7) [Enter = 1]: 
 ```
 
-Pressionar Enter seleciona a opção `1`. Se `.makercycle/config/project.env` estiver ausente ou incompleto, um aviso é exibido e o menu manual (opções 1 a 4) é apresentado como fallback. Você também pode editar `.makercycle/config/project.env` manualmente para customizar comandos ou definir outras stacks (como Python, Java ou Makefile).
+Pressionar Enter fica com a opção `1`. Sem stack salva, a detectada na pasta ocupa esse lugar; sem nenhuma detectada, a lista começa nos presets e é preciso escolher uma. Você também pode editar o `.makercycle/config/project.env` à mão.
 
 ### 3. Iniciar nova demanda — `-task` (Etapas 1 a 5)
 
@@ -242,6 +301,25 @@ Teclas em cada pausa:
 
 O `-manual` exige um terminal interativo: com a entrada padrão fechada (pipe, `< /dev/null`), a primeira pausa falha com um erro claro. Etapa que falha (cota ou erro) não pausa.
 
+### Comparar alternativas (`-compare`)
+
+Quando há mais de um jeito de construir algo, o `makercycle` pode construir todos e comparar. Ele roda um ciclo completo por alternativa em worktrees separados, pontua numa matriz de decisão e implementa a vencedora com um ciclo novo. Custa cerca de um ciclo por alternativa, mais a comparação e o ciclo final, e a estimativa aparece antes.
+
+```bash
+makercycle -task "Adicionar cache" -compare -alt "A: Redis" -alt "B: LRU em memória"
+makercycle -task "Adicionar cache" -ref cache.md -compare-only   # para no relatório
+makercycle -decide B                                             # implementa depois
+```
+
+- `-compare`: compara as alternativas de uma seção `## Alternativas` numa referência.
+- `-alt "<rótulo>: <descrição>"`: declara uma alternativa na linha de comando e já ativa o `-compare`.
+- `-goal "<texto>"`: o que a escolha precisa atender; é daí que saem os pesos.
+- `-sim "<nome>: <comando>"`: roda em cada alternativa aprovada.
+- `-compare-only`: grava o relatório e para. `-decide <rótulo>` implementa a escolha.
+- `-no-compare`: ignora as alternativas detectadas e roda a demanda como está.
+
+Os resultados ficam em `<docs>/comparisons/`. O código de saída `8` indica que nenhuma alternativa foi aprovada. Veja [Comparar alternativas](docs/guides/pt-BR/05-compare-alternatives.md).
+
 ### 4. Testar combinações de modelos
 
 Edite `.makercycle/config/models.env` ou sobrescreva via variáveis de ambiente (veja detalhes completos na seção [Personalização de Modelos](docs/guides/pt-BR/01-configuration.md#personalização-de-modelos)):
@@ -260,6 +338,7 @@ Os guias detalhados ficam em [`docs/guides/pt-BR/`](docs/guides/pt-BR/):
 - [Grafo de impacto e grafo de conhecimento](docs/guides/pt-BR/02-impact-and-knowledge.md): Mapa de impacto, caminhos proibidos, experimento A/B e Graphify.
 - [Assistentes de IA e execução isolada](docs/guides/pt-BR/03-assistants-and-worktree.md): Skill oficial, progresso em tempo real, `-refine` e `-worktree`.
 - [Referência](docs/guides/pt-BR/04-reference.md): Arquivos gerados e códigos de saída.
+- [Comparar alternativas](docs/guides/pt-BR/05-compare-alternatives.md): `-compare`, a matriz de decisão, simulações e `-decide`.
 
 ## Testes
 

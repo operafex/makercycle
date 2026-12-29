@@ -449,7 +449,7 @@ func TestCycleSemSelectStackUsaProjectEnvEmSilencio(t *testing.T) {
 // ST-H2: -select-stack abre o menu mesmo com project.env válido, aplica a escolha à execução e a grava em project.env.
 func TestCycleSelectStackAbreMenuEGravaEscolha(t *testing.T) {
 	h := newCycleHarness(t)
-	r := h.RunWithStdin("4\n", "-task", "demo select stack", "-select-stack") // [4] TypeScript + Node.js
+	r := h.RunWithStdin("5\n", "-task", "demo select stack", "-select-stack") // [1] stack do projeto; [2] a [6] presets: [5] Python
 	if r.Code != 0 {
 		t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 	}
@@ -457,8 +457,8 @@ func TestCycleSelectStackAbreMenuEGravaEscolha(t *testing.T) {
 		t.Errorf("-select-stack deve abrir o menu no lugar da linha [INFO]:\n%s", r.Out)
 	}
 	env := projectsetup.ParseEnvContent(h.ReadFile(".makercycle/config/project.env"))
-	if !strings.Contains(env["MC_STACK_NAME"], "TypeScript") {
-		t.Errorf("MC_STACK_NAME em project.env = %q; want a stack TypeScript escolhida", env["MC_STACK_NAME"])
+	if env["MC_STACK_NAME"] != "Python" {
+		t.Errorf("MC_STACK_NAME em project.env = %q; want o preset Python escolhido", env["MC_STACK_NAME"])
 	}
 	if p := h.CallsOf("planner")[0].Prompt; !strings.Contains(p, "Stack: "+env["MC_STACK_NAME"]) {
 		t.Errorf("o PLANNER deve receber a stack escolhida (%q):\n%s", env["MC_STACK_NAME"], p)
@@ -468,6 +468,7 @@ func TestCycleSelectStackAbreMenuEGravaEscolha(t *testing.T) {
 // ST-H3: no -setup a stack detectada é confirmada com o usuário (confirmSetupStack) e gravada em project.env.
 func TestCycleSetupConfirmaStackDetectada(t *testing.T) {
 	h := newCycleHarness(t)
+	h.pEnv = []string{`MC_DOCS_DIR="docs"`} // sem stack gravada; a já configurada não é perguntada de novo (PRD 6, R3.9)
 	h.WriteFile("go.mod", "module demo\n\ngo 1.22\n")
 	h.Hook("scout", `mkdir -p docs && printf '# contexto\n' > docs/PROJECT_CONTEXT.md`)
 	r := h.RunWithStdin("\n\n", "-setup") // Enter = docs padrão; Enter = confirma a stack

@@ -87,14 +87,15 @@ func TestConfirmSetupStackCustomizeOpensMenu(t *testing.T) {
 	}
 }
 
-func TestConfirmSetupStackInvalidAnswerWritesNothing(t *testing.T) {
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.6: resposta inválida repete a pergunta em vez de abortar o fluxo.
+func TestConfirmSetupStackInvalidAnswerAsksAgain(t *testing.T) {
 	root, envPath := goProjectRoot(t)
-	_, ok, _, err := runConfirm(t, root, envPath, "talvez\n")
-	if err == nil || ok {
-		t.Fatalf("resposta inválida deve retornar erro: ok=%v err=%v", ok, err)
+	s, ok, out, err := runConfirm(t, root, envPath, "talvez\nS\n")
+	if err != nil || !ok || s.Name != "Go" {
+		t.Fatalf("s=%+v ok=%v err=%v", s, ok, err)
 	}
-	if _, statErr := os.Stat(envPath); statErr == nil {
-		t.Errorf("project.env não deve ser gravado após resposta inválida")
+	if strings.Count(out, setupConfirmPrompt) != 2 {
+		t.Errorf("a pergunta deve se repetir uma vez:\n%s", out)
 	}
 }
 
@@ -135,7 +136,7 @@ func TestResolveRunStackValidEnvIsSilent(t *testing.T) {
 
 func TestResolveRunStackForceSelectOpensMenuAndSaves(t *testing.T) {
 	envPath := testutil.WriteEnv(t, nestEnv)
-	s, out, err := runResolve(t, envPath, "3\n", true) // [3] Go no menu com stack detectada
+	s, out, err := runResolve(t, envPath, "2\n", true) // [2] Go: primeiro preset depois da stack do projeto (PRD 6, R3.7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestResolveRunStackMissingOrIncompleteEnvOpensMenu(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "project.env")
 	incomplete := testutil.WriteEnv(t, "MC_STACK_NAME=\"Go\"\n")
 	for _, envPath := range []string{missing, incomplete} {
-		s, out, err := runResolve(t, envPath, "2\n", false) // menu manual: [2] Go
+		s, out, err := runResolve(t, envPath, "1\n", false) // menu sem stack salva: [1] Go (PRD 6, R3.7)
 		if err != nil {
 			t.Fatalf("%s: %v", envPath, err)
 		}
@@ -175,7 +176,7 @@ func TestResolveRunStackSaveFailureOnlyWarns(t *testing.T) {
 		t.Fatal(err)
 	}
 	envPath := filepath.Join(blocker, "project.env")
-	s, out, err := runResolve(t, envPath, "2\n", false)
+	s, out, err := runResolve(t, envPath, "1\n", false)
 	if err != nil {
 		t.Fatalf("falha ao salvar não deve ser erro: %v", err)
 	}
@@ -187,11 +188,14 @@ func TestResolveRunStackSaveFailureOnlyWarns(t *testing.T) {
 	}
 }
 
-func TestResolveRunStackInvalidChoiceIsError(t *testing.T) {
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.6: opção inválida repete o menu; a stack do projeto é o padrão na terceira.
+func TestResolveRunStackInvalidChoiceKeepsProjectStack(t *testing.T) {
 	envPath := testutil.WriteEnv(t, nestEnv)
-	if _, _, err := runResolve(t, envPath, "9\n", true); err == nil {
-		t.Errorf("opção inválida no menu deve retornar erro")
+	s, _, err := runResolve(t, envPath, "9\n9\n9\n", true)
+	if err != nil {
+		t.Fatal(err)
 	}
+	projecttest.AssertStack(t, s, wantNest)
 }
 
 // ---------------------------------------------------------------------------

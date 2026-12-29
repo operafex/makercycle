@@ -29,10 +29,17 @@ var (
 		"TotalTokensIn", "TotalTokensOut", "TotalTokens", "FinalStatus", "Note"}
 	// runsCSVHeader acrescenta NO FIM as colunas estruturais do plano (PRD 1 v2.2, P5).
 	runsCSVHeader = append(append([]string{}, runsCSVRequiredColumns...),
-		"PlanEffort", "PlanTasks", "PlanTasksOverLimit", "SpecRounds")
+		"PlanEffort", "PlanTasks", "PlanTasksOverLimit", "SpecRounds",
+		"CompareID", "Alternative", "CompareRole")
 	EventsCSVHeader = []string{"RunID", "Timestamp", "Stage", "Agent", "Model", "Attempt",
 		"TokensIn", "TokensOut", "TotalTokens", "DurationSeconds"}
 )
+
+// CompareTag liga uma execução a uma comparação de alternativas; vazio numa execução comum.
+type CompareTag struct{ ID, Alternative, Role string }
+
+// Compare é gravado nas três últimas colunas de runs.csv.
+var Compare CompareTag
 
 // newRunID gera o identificador único da execução corrente (timestamp em nanossegundos).
 func NewRunID() string {
@@ -138,6 +145,7 @@ func RecordRunPlan(runID, stack, demandFile string, maxAttempts, attempts int, t
 		status, note,
 	}
 	record = append(record, plan.CSVFields()...)
+	record = append(record, Compare.ID, Compare.Alternative, Compare.Role)
 	runsPath, eventsPath := ResolvePath(runsCSVPath), ResolvePath(eventsCSVPath)
 	if err := MigrateCSVHeader(runsPath, runsCSVHeader); err != nil {
 		msg := fmt.Sprintf("[AVISO] Falha ao migrar %s: %v", runsPath, err)

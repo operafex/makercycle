@@ -393,11 +393,12 @@ func TestManualRelatorioEditadoNaE4AValeParaOGate(t *testing.T) {
 // no prompt e [q] aborta com o código 6. Sem -manual o SCOUT roda uma vez, sem feedback.
 func TestManualSetupPausaERefazOScout(t *testing.T) {
 	scoutHook := `mkdir -p docs; echo "# ctx" > docs/PROJECT_CONTEXT.md`
-	// docs, stack (pular), banco (decisão automática), grafos (n), e então a pausa da E0.
-	setup := "\n\n\nn\n"
+	// docs, banco (decisão automática), proposta de execução (n), e então a pausa da E0. A stack já está no project.env.
+	setup := "\n\nn\n"
 
 	t.Run("refazer", func(t *testing.T) {
 		h := newCycleHarness(t)
+		h.WriteFile("main.go", "package main\n") // com código o SCOUT roda
 		h.Hook("scout", scoutHook)
 		r := h.RunWithStdin(setup+stdinLines("r", "mais detalhes", ""), "-setup", "-manual")
 		if r.Code != 0 {
@@ -419,6 +420,7 @@ func TestManualSetupPausaERefazOScout(t *testing.T) {
 	})
 	t.Run("abortar", func(t *testing.T) {
 		h := newCycleHarness(t)
+		h.WriteFile("main.go", "package main\n") // com código o SCOUT roda
 		h.Hook("scout", scoutHook)
 		r := h.RunWithStdin(setup+"q\n", "-setup", "-manual")
 		if r.Code != manualreview.ExitAbort || !strings.Contains(r.Out, "ABORTED") {
@@ -427,6 +429,7 @@ func TestManualSetupPausaERefazOScout(t *testing.T) {
 	})
 	t.Run("sem manual", func(t *testing.T) {
 		h := newCycleHarness(t)
+		h.WriteFile("main.go", "package main\n") // com código o SCOUT roda
 		h.Hook("scout", scoutHook)
 		r := h.RunWithStdin(setup, "-setup")
 		if r.Code != 0 || strings.Contains(r.Out, "[MANUAL]") {

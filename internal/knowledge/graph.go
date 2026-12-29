@@ -98,6 +98,9 @@ func graphQueryArgs(argsTemplate, target string) []string {
 	return out
 }
 
+// IsTestFilePath informa se p é um arquivo de teste pelo nome ou pela pasta.
+func IsTestFilePath(p string) bool { return isTestFilePath(p) }
+
 // isTestFilePath classifica caminhos de teste (Go, Ruby, PHP, JS) pelo nome do arquivo ou por pastas de teste.
 func isTestFilePath(p string) bool {
 	p = strings.ReplaceAll(p, `\`, "/")

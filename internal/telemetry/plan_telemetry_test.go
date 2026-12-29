@@ -13,12 +13,14 @@ import (
 
 const (
 	planColumnsLine = "PlanEffort,PlanTasks,PlanTasksOverLimit,SpecRounds"
-	legacyRunsLine  = "RunID,Timestamp,Stack,DemandFile,MaxAttempts,TotalAttempts,TotalTokensIn,TotalTokensOut,TotalTokens,FinalStatus,Note"
+	// [REGRESSÃO JUSTIFICADA] PRD 7 (R4.1, R7.3): as colunas da comparação vêm depois das do plano.
+	compareColumnsLine = "CompareID,Alternative,CompareRole"
+	legacyRunsLine     = "RunID,Timestamp,Stack,DemandFile,MaxAttempts,TotalAttempts,TotalTokensIn,TotalTokensOut,TotalTokens,FinalStatus,Note"
 )
 
 // PT-H1: o cabeçalho ganha as 4 colunas no fim; as 11 legadas continuam obrigatórias e na mesma ordem.
 func TestRunsCSVHeaderExtendedAtTheEnd(t *testing.T) {
-	if got := strings.Join(runsCSVHeader, ","); got != legacyRunsLine+","+planColumnsLine {
+	if got := strings.Join(runsCSVHeader, ","); got != legacyRunsLine+","+planColumnsLine+","+compareColumnsLine {
 		t.Errorf("runsCSVHeader = %q", got)
 	}
 	if got := strings.Join(runsCSVRequiredColumns, ","); got != legacyRunsLine {
@@ -35,7 +37,7 @@ func TestRecordRunTelemetryPlanWritesPlanColumns(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("esperava cabeçalho + 1 linha: %v", rows)
 	}
-	if got := strings.Join(rows[1][11:], ","); got != "high,6,1,2" {
+	if got := strings.Join(rows[1][11:15], ","); got != "high,6,1,2" {
 		t.Errorf("colunas do plano = %q; want high,6,1,2", got)
 	}
 	if rows[1][9] != "APPROVED" || rows[1][10] != "ok" {
@@ -48,8 +50,8 @@ func TestRecordRunTelemetryLeavesPlanColumnsEmpty(t *testing.T) {
 	testutil.ChdirTemp(t)
 	RecordRun("8", "Go", SetupDemandLabel, 1, 1, core.TokenStats{Total: 1}, "SETUP_OK", "n")
 	rows := testutil.ReadCSV(t, runsCSVPath)
-	if len(rows[1]) != 15 || strings.Join(rows[1][11:], ",") != ",,," {
-		t.Errorf("linha sem plano deve ter 15 colunas e as 4 últimas vazias: %#v", rows[1])
+	if len(rows[1]) != 18 || strings.Join(rows[1][11:15], ",") != ",,," {
+		t.Errorf("linha sem plano deve ter 18 colunas e as 4 do plano vazias: %#v", rows[1])
 	}
 }
 
@@ -67,13 +69,13 @@ func TestRecordRunTelemetryMigratesLegacyRunsCSV(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("esperava cabeçalho + 2 linhas: %v", rows)
 	}
-	if got := strings.Join(rows[0], ","); got != legacyRunsLine+","+planColumnsLine {
+	if got := strings.Join(rows[0], ","); got != legacyRunsLine+","+planColumnsLine+","+compareColumnsLine {
 		t.Errorf("cabeçalho migrado = %q", got)
 	}
-	if rows[1][0] != "100" || rows[1][10] != "nota, com vírgula" || strings.Join(rows[1][11:], ",") != ",,," {
+	if rows[1][0] != "100" || rows[1][10] != "nota, com vírgula" || strings.Join(rows[1][11:15], ",") != ",,," {
 		t.Errorf("linha legada deve ser preservada e completada com vazio: %#v", rows[1])
 	}
-	if strings.Join(rows[2][11:], ",") != "medium,2,0,1" {
+	if strings.Join(rows[2][11:15], ",") != "medium,2,0,1" {
 		t.Errorf("linha nova = %#v", rows[2])
 	}
 	if md := testutil.ReadString(t, MDPath); !strings.Contains(md, "| Total de Execuções | 2 |") {

@@ -74,22 +74,28 @@ func RegisterDemandInDocs(docsDir, stackName, task, modelsSummary, logName strin
 		}
 	}
 
+	AppendDemandIndex(demandsDir, stackName, task, fileName)
+
+	return filepath.ToSlash(fullPath)
+}
+
+// AppendDemandIndex acrescenta a linha de uma demanda IN_PROGRESS ao INDEX.md, criando pasta e cabeçalho.
+func AppendDemandIndex(demandsDir, stackName, title, fileName string) {
+	_ = os.MkdirAll(demandsDir, 0755)
 	indexPath := filepath.Join(demandsDir, "INDEX.md")
 	if _, err := os.Stat(indexPath); os.IsNotExist(err) {
 		header := "# Índice de Demandas — makercycle\n\n| Data | Stack | Demanda | Arquivo | Status |\n| :--- | :--- | :--- | :--- | :--- |\n"
 		_ = os.WriteFile(indexPath, []byte(header), 0644)
 	}
 
-	cleanTask := strings.ReplaceAll(task, "|", "-")
+	cleanTitle := strings.ReplaceAll(title, "|", "-")
 	row := fmt.Sprintf("| %s | %s | %s | [`%s`](%s) | `IN_PROGRESS` |\n",
-		datePrefix, stackName, cleanTask, fileName, fileName)
+		time.Now().Format("2006-01-02"), stackName, cleanTitle, fileName, fileName)
 
 	if f, err := os.OpenFile(indexPath, os.O_APPEND|os.O_WRONLY, 0644); err == nil {
 		defer f.Close()
 		_, _ = f.WriteString(row)
 	}
-
-	return filepath.ToSlash(fullPath)
 }
 
 func UpdateDemandStatus(demandPath, status string, attempts int, tokens core.TokenStats) {
