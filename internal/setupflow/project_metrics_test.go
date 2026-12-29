@@ -2,6 +2,8 @@ package setupflow
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +88,47 @@ func TestProjectMetricsIsLarge(t *testing.T) {
 	}
 	if got, want := (ProjectMetrics{Files: 30, Lines: 900}).Describe(), "30 arquivos, 900 linhas"; got != want {
 		t.Errorf("Describe = %q; want %q", got, want)
+	}
+}
+
+// PM-E2 (critério 3): o prazo vale para toda entrada; uma árvore grande sem código não é percorrida inteira.
+func TestMeasureProjectDeadlineCoversEveryEntry(t *testing.T) {
+	const entries = 3000
+	for name, create := range map[string]func(path string) error{
+		"arquivos que não são código": func(p string) error { return os.WriteFile(p+".txt", nil, 0o644) },
+		"pastas vazias":               func(p string) error { return os.Mkdir(p, 0o755) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for i := 0; i < entries; i++ {
+				if err := create(filepath.Join(root, fmt.Sprintf("e%04d", i))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			clock := func() time.Time { calls++; return time.Unix(0, 0).Add(time.Duration(calls) * 100 * time.Millisecond) }
+			if m := MeasureProject(root, DefaultMetricsLimits, clock); !m.Truncated || m.Files != 0 {
+				t.Errorf("prazo estourado: %+v; want Truncated sem arquivos", m)
+			}
+			// 2 s a 100 ms por consulta são cerca de 20 entradas.
+			if calls < 10 || calls > 100 {
+				t.Errorf("o relógio foi consultado %d vezes em %d entradas; want parar logo depois do prazo", calls, entries)
+			}
+			stopped := func() time.Time { return time.Unix(0, 0) }
+			if m := MeasureProject(root, DefaultMetricsLimits, stopped); m.Truncated {
+				t.Errorf("dentro do prazo não há corte: %+v", m)
+			}
+		})
+	}
+}
+
+// PM-E3: o limite de arquivos continua contando só código; o que não é código depois do último não marca corte.
+func TestMeasureProjectFileLimitIgnoresOtherFiles(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFiles(t, root, map[string]string{"a.go": "x\n", "b.go": "x\n", "z.txt": "x\n"})
+	lim := DefaultMetricsLimits
+	lim.MaxFiles = 2
+	if m := MeasureProject(root, lim, time.Now); m.Files != 2 || m.Truncated {
+		t.Errorf("métricas = %+v; want 2 arquivos, sem corte", m)
 	}
 }

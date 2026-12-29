@@ -137,7 +137,9 @@ func RunExecOptions(reader *bufio.Reader, out io.Writer, cfg ExecOptionsConfig) 
 			fmt.Fprintln(out, execDeclined)
 			return res, nil
 		case outcome == projectsetup.AskExhausted:
-			fmt.Fprintln(out, "[AVISO] Sem resposta válida: proposta aceita")
+			fmt.Fprintln(out, "[AVISO] Sem resposta válida: nada foi gravado nem instalado")
+			fmt.Fprintln(out, execDeclined)
+			return res, nil
 		case strings.EqualFold(answer, "e"):
 			if !editExecOptions(reader, out, cfg.Timeout, opts, values) {
 				fmt.Fprintln(out, execDeclined)

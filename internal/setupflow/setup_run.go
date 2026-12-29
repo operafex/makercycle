@@ -43,7 +43,7 @@ func RunProjectSetupWith(reader *bufio.Reader, scout core.AgentBinding, defaultD
 	existingDocs := ""
 	if !greenfield && !opts.AssumeYes {
 		fmt.Print("\nOnde está localizada a documentação atual do projeto? (ex: docs, wiki, README.md ou Enter para criar /docs): ")
-		existingDocs, _ = reader.ReadString('\n')
+		existingDocs, _ = core.ReadLine(reader)
 		existingDocs = strings.TrimSpace(existingDocs)
 	}
 

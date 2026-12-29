@@ -2,6 +2,7 @@ package projectsetup
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -198,5 +199,89 @@ func TestIsGreenfieldIgnoresHiddenDirs(t *testing.T) {
 	testutil.WriteFiles(t, root, map[string]string{".agents/skills/x/run.py": "x\n", ".claude/helpers/a.js": "x\n"})
 	if !IsGreenfieldProject(root) {
 		t.Error("código só em pastas ocultas da raiz não é código do projeto")
+	}
+}
+
+// customOptionsHint é o texto das opções válidas quando o comando é recusado, igual nas perguntas de stack.
+const customOptionsHint = "um comando, sem aspas duplas"
+
+// RP-H1: na stack personalizada, aspas duplas ou retorno de carro repetem só a pergunta afetada e o valor válido é aceito.
+func TestCustomPresetReasksUnsafeCommands(t *testing.T) {
+	want := StackPreset{Name: "X", BuildCmd: "b", TestCmd: "t", LintCmd: "l"}
+	for name, tc := range map[string]struct{ input, key, bad string }{
+		"testes com aspas": {"6\nX\nb\nsh -c \"t\"\nt\nl\n", "(MC_TEST_CMD", `sh -c "t"`},
+		"build com aspas":  {"6\nX\nsh -c \"b\"\nb\nt\nl\n", "(MC_BUILD_CMD", `sh -c "b"`},
+		"lint com aspas":   {"6\nX\nb\nt\nsh -c \"l\"\nl\n", "(MC_LINT_CMD", `sh -c "l"`},
+		"testes com CR":    {"6\nX\nb\nt\rx\nt\nl\n", "(MC_TEST_CMD", "t\rx"},
+		"build com CR":     {"6\nX\nb\rx\nb\nt\nl\n", "(MC_BUILD_CMD", "b\rx"},
+		"lint com CR":      {"6\nX\nb\nt\nl\rx\nl\n", "(MC_LINT_CMD", "l\rx"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, ok, out, err := runPresetMenu(t, tc.input)
+			if err != nil || !ok || p != want {
+				t.Errorf("p=%+v ok=%v err=%v; want %+v", p, ok, err, want)
+			}
+			for _, key := range []string{"(MC_BUILD_CMD", "(MC_TEST_CMD", "(MC_LINT_CMD"} {
+				n := 1
+				if key == tc.key {
+					n = 2
+				}
+				if got := strings.Count(out, key); got != n {
+					t.Errorf("%s perguntado %d vez(es); want %d\n%s", key, got, n, out)
+				}
+			}
+			if warn := fmt.Sprintf("[AVISO] Resposta inválida %q: opções válidas: %s\n", tc.bad, customOptionsHint); !strings.Contains(out, warn) {
+				t.Errorf("saída sem %q:\n%s", warn, out)
+			}
+		})
+	}
+}
+
+// RP-H2 (critério 1): o -setup/-init com aspas nos três comandos conclui sem erro e grava só os valores válidos.
+func TestConfirmSetupStackCustomWithQuotesCompletes(t *testing.T) {
+	root, envPath := sqRoot(t, nil)
+	s, ok, out, err := runConfirm(t, root, envPath, "6\nX\n\"b\"\nb\n\"t\"\nt\n\"l\"\nl\n")
+	if err != nil || !ok || s.TestCmd != "t" {
+		t.Fatalf("s=%+v ok=%v err=%v\n%s", s, ok, err, out)
+	}
+	env := ParseEnvContent(testutil.ReadString(t, envPath))
+	for k, want := range map[string]string{"MC_STACK_NAME": "X", "MC_BUILD_CMD": "b", "MC_TYPE_CMD": "b", "MC_TEST_CMD": "t", "MC_LINT_CMD": "l"} {
+		if env[k] != want {
+			t.Errorf("%s = %q; want %q", k, env[k], want)
+		}
+	}
+}
+
+// RP-X1: três respostas com aspas esgotam a pergunta. Opcional fica vazio e o fluxo segue; o de testes descarta a stack.
+func TestCustomPresetExhaustedUnsafeCommands(t *testing.T) {
+	const bad = "\"x\"\n\"x\"\n\"x\"\n"
+	p, ok, out, err := runPresetMenu(t, "6\nX\n"+bad+"t\n"+bad)
+	if want := (StackPreset{Name: "X", TestCmd: "t"}); err != nil || !ok || p != want {
+		t.Errorf("opcionais: p=%+v ok=%v err=%v; want %+v\n%s", p, ok, err, want, out)
+	}
+	for _, key := range []string{"MC_BUILD_CMD", "MC_LINT_CMD"} {
+		if warn := "[AVISO] Sem resposta válida: " + key + " fica vazio\n"; !strings.Contains(out, warn) {
+			t.Errorf("saída sem %q:\n%s", warn, out)
+		}
+	}
+
+	root, envPath := sqRoot(t, nil)
+	_, ok, out, err = runConfirm(t, root, envPath, "6\nX\nb\n"+bad)
+	if err != nil || ok || !strings.Contains(out, "a stack personalizada não foi salva") {
+		t.Errorf("testes: ok=%v err=%v\n%s", ok, err, out)
+	}
+	if env := ParseEnvContent(testutil.ReadString(t, envPath)); env["MC_STACK_NAME"] != "" || env["MC_TEST_CMD"] != "" || env["MC_DOCS_DIR"] != "docs" {
+		t.Errorf("project.env = %v", env)
+	}
+}
+
+// RP-E1: a pergunta de comando de uma stack detectada segue a mesma regra, inclusive para retorno de carro.
+func TestDetectedStackReasksUnsafeTestCommand(t *testing.T) {
+	for _, bad := range []string{"sh -c \"t\"", "node\r--test"} {
+		root, envPath := sqRoot(t, map[string]string{"package.json": `{"name":"x"}`})
+		s, ok, out, err := runConfirm(t, root, envPath, "\n"+bad+"\nnode --test\n")
+		if err != nil || !ok || s.TestCmd != "node --test" || !strings.Contains(out, customOptionsHint) {
+			t.Errorf("entrada %q: s=%+v ok=%v err=%v\n%s", bad, s, ok, err, out)
+		}
 	}
 }

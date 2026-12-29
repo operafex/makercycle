@@ -114,15 +114,29 @@ func TestExecOptionsTimeout(t *testing.T) {
 	}
 }
 
-// EO-X1 (critério 21): resposta inválida repete; na terceira a proposta é aceita, com aviso.
+// [REGRESSÃO JUSTIFICADA] EO-X1: resposta inválida repete; três inválidas valem como `n`, porque a proposta pode
+// instalar pacotes globais e isso exige um aceite explícito (antes, a proposta era aceita).
 func TestExecOptionsInvalidAnswers(t *testing.T) {
 	r := eoExec(t, "zzz\nn\n", "", eoConfig(newFakeGraphHost("codegraph")))
 	if r.res.Saved || strings.Count(r.out, eoQuestion) != 2 {
 		t.Errorf("a resposta válida deve valer: %+v\n%s", r.res, r.out)
 	}
-	r = eoExec(t, "zzz\nzzz\nzzz\n", "", eoConfig(newFakeGraphHost("codegraph")))
-	if !r.res.Saved || r.env["MC_ISOLATE_WORKTREE"] != "true" || !strings.Contains(r.out, "[AVISO]") {
-		t.Errorf("três inválidas aceitam a proposta: %+v env=%v\n%s", r.res, r.env, r.out)
+	// Um "S" depois da terceira inválida não é lido: a pergunta já terminou.
+	for _, initial := range []string{"", "MC_STACK_NAME=Go\n"} {
+		host := newFakeGraphHost("npm", "uv")
+		host.provides[cgNpmInstall] = "codegraph"
+		r = eoExec(t, "zzz\nzzz\nzzz\nS\n", initial, eoConfig(host))
+		if r.res.Saved || r.raw != initial || len(host.calls) != 0 || strings.Count(r.out, eoQuestion) != 3 {
+			t.Errorf("três inválidas valem como n: %+v env=%q comandos=%v\n%s", r.res, r.raw, host.calls, r.out)
+		}
+		for _, s := range []string{"[AVISO] Sem resposta válida: nada foi gravado nem instalado\n", execDeclined} {
+			if !strings.Contains(r.out, s) {
+				t.Errorf("saída sem %q:\n%s", s, r.out)
+			}
+		}
+		if strings.Contains(r.out, "proposta aceita") {
+			t.Errorf("a saída não pode dizer que a proposta foi aceita:\n%s", r.out)
+		}
 	}
 }
 

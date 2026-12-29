@@ -50,6 +50,11 @@ func MeasureProject(root string, lim MetricsLimits, now func() time.Time) Projec
 	var m ProjectMetrics
 	deadline := now().Add(lim.MaxDuration)
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		// O prazo vale para toda entrada: uma árvore grande sem código também é cortada.
+		if now().After(deadline) {
+			m.Truncated = true
+			return fs.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -63,7 +68,7 @@ func MeasureProject(root string, lim MetricsLimits, now func() time.Time) Projec
 		if !d.Type().IsRegular() || !exts[strings.ToLower(filepath.Ext(name))] || strings.Contains(name, ".min.") {
 			return nil
 		}
-		if m.Files >= lim.MaxFiles || now().After(deadline) {
+		if m.Files >= lim.MaxFiles {
 			m.Truncated = true
 			return fs.SkipAll
 		}

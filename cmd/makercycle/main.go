@@ -322,7 +322,7 @@ func main() {
 	if *refineFlag {
 		if task == "" {
 			fmt.Print("\nDescreva a ideia inicial para o -refine: ")
-			input, _ := reader.ReadString('\n')
+			input, _ := core.ReadLine(reader)
 			task = strings.TrimSpace(input)
 		}
 		refiner := cycle.ResolveRefineBinding(planner, os.Getenv)
@@ -360,7 +360,7 @@ func main() {
 
 	if startStage == 1 && task == "" && demandFile == "" {
 		fmt.Print("\nDescreva a nova demanda ou feature: ")
-		input, _ := reader.ReadString('\n')
+		input, _ := core.ReadLine(reader)
 		task = strings.TrimSpace(input)
 		if task == "" {
 			runlog.Fatal("A descrição da demanda não pode estar vazia na Etapa 1.")

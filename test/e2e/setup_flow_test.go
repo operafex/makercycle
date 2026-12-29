@@ -217,11 +217,13 @@ func TestCycleInitInteractiveGreenfield(t *testing.T) {
 }
 
 // SF-H5 (critérios 21, 25): -init em projeto Go pequeno: `zzz` não derruba; com -yes e stdin fechado não bloqueia nem cria a home.
+// [REGRESSÃO JUSTIFICADA] EO-X1: em `zzz`, três respostas inválidas na proposta valem como `n` e nada dela é gravado.
 func TestCycleInitSmallProject(t *testing.T) {
 	for name, tc := range map[string]struct {
 		stdin string
 		args  []string
-	}{"yes": {"", []string{"-init", "-yes"}}, "zzz": {strings.Repeat("zzz\n", 12), []string{"-init"}}} {
+		saved bool // opções de execução gravadas
+	}{"yes": {"", []string{"-init", "-yes"}, true}, "zzz": {strings.Repeat("zzz\n", 12), []string{"-init"}, false}} {
 		t.Run(name, func(t *testing.T) {
 			h := sfInitHarness(t)
 			h.WriteFile("go.mod", "module demo\n\ngo 1.22\n")
@@ -233,8 +235,16 @@ func TestCycleInitSmallProject(t *testing.T) {
 				t.Fatalf("código = %d; want 0\n%s", r.Code, r.Out)
 			}
 			env := projectsetup.ParseEnvContent(h.ReadFile(sfEnv))
-			if env["MC_STACK_NAME"] != "Go" || env["MC_DATABASE"] == "" || env["MC_ISOLATE_WORKTREE"] != "false" || env["MC_GRAPH_ENABLED"] != "false" {
+			if env["MC_STACK_NAME"] != "Go" || env["MC_DATABASE"] == "" {
 				t.Errorf("project.env = %v", env)
+			}
+			for _, k := range []string{"MC_ISOLATE_WORKTREE", "MC_GRAPH_ENABLED"} {
+				if v, ok := env[k]; ok != tc.saved || tc.saved && v != "false" {
+					t.Errorf("%s = %q (gravada=%v); want gravada=%v, com \"false\"", k, v, ok, tc.saved)
+				}
+			}
+			if got := strings.Contains(r.Out, "[AVISO] Sem resposta válida: nada foi gravado nem instalado"); got == tc.saved {
+				t.Errorf("aviso de proposta recusada = %v; want %v\n%s", got, !tc.saved, r.Out)
 			}
 			if projectsetup.IsFile(filepath.Join(h.Home, ".makercycle/config/secrets.env")) {
 				t.Error("as chaves não podem ir para a home sem um `s` explícito")

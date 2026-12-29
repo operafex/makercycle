@@ -166,14 +166,23 @@ func TestGitSetupWithoutIdentity(t *testing.T) {
 
 // GF6-X2: project.env com chave de API (legado) nunca entra no commit; arquivo que o usuário ignora também não.
 func TestGitSetupNeverCommitsKeysOrIgnoredFiles(t *testing.T) {
-	gfDir(t, true)
-	testutil.WriteFiles(t, ".", map[string]string{projectsetup.ProjectEnvPath: "OPENAI_API_KEY=sk-test-AAAA\n", ".gitignore": "docs/\n"})
-	res, out := gfRun(t, "S\n")
-	if !res.Committed || gfCommitted(t) != ".gitignore" {
-		t.Errorf("res=%+v commit=%s\n%s", res, gfCommitted(t), out)
+	names := projectsetup.SecretKeyNames()
+	if len(names) < 4 {
+		t.Fatalf("SecretKeyNames = %v; want as chaves de provedores e as demais", names)
 	}
-	if !strings.Contains(out, "[AVISO]") || strings.Contains(out, "sk-test-AAAA") {
-		t.Errorf("deve avisar sem mostrar a chave:\n%s", out)
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			gfDir(t, true)
+			const sentinel = "sk-sentinela-BBBB"
+			testutil.WriteFiles(t, ".", map[string]string{projectsetup.ProjectEnvPath: name + "=" + sentinel + "\n", ".gitignore": "docs/\n"})
+			res, out := gfRun(t, "S\n")
+			if !res.Committed || gfCommitted(t) != ".gitignore" {
+				t.Errorf("res=%+v commit=%s\n%s", res, gfCommitted(t), out)
+			}
+			if !strings.Contains(out, "[AVISO]") || !strings.Contains(out, name) || strings.Contains(out+res.Pending, sentinel) {
+				t.Errorf("deve avisar com o nome, sem mostrar o valor:\n%s", out)
+			}
+		})
 	}
 }
 

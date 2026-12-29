@@ -157,13 +157,19 @@ func TestSetupStepsYesWithoutStack(t *testing.T) {
 	}
 }
 
-// ST6-X1 (critério 21): `zzz` em todas as perguntas não devolve erro; vale o padrão, com aviso.
+// [REGRESSÃO JUSTIFICADA] ST6-X1 (critério 21): `zzz` em todas as perguntas não devolve erro; vale o padrão, com aviso.
+// Na proposta de execução (EO-X1), três inválidas valem como `n`: nenhuma opção é gravada (antes, ela era aceita).
 func TestSetupStepsInvalidAnswersNeverFail(t *testing.T) {
 	testutil.ChdirTemp(t)
 	writeGoMod(t)
 	r := stSteps(t, strings.Repeat("zzz\n", 12), t.TempDir(), false, StepOptions{})
-	assertEnv(t, r.env, map[string]string{"MC_STACK_NAME": "Go", "MC_ISOLATE_WORKTREE": "false"})
-	if !strings.Contains(r.out, "[AVISO]") {
+	assertEnv(t, r.env, map[string]string{"MC_STACK_NAME": "Go"})
+	for _, k := range eoAllKeys {
+		if v, ok := r.env[k]; ok {
+			t.Errorf("%s = %q gravada sem aceite", k, v)
+		}
+	}
+	if !strings.Contains(r.out, "[AVISO] Sem resposta válida: nada foi gravado nem instalado") {
 		t.Errorf("faltou o aviso:\n%s", r.out)
 	}
 }

@@ -3,6 +3,7 @@ package setupflow
 import (
 	"bufio"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -278,5 +279,34 @@ func TestGoSourcesDoNotSuggestGoRunToUsers(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// LP-H3: a pergunta da documentação também recebe a linha de um prompt que expirou antes, no mesmo reader.
+func TestRunProjectSetupDocsQuestionAfterExpiredPrompt(t *testing.T) {
+	testutil.ChdirTemp(t)
+	runlogtest.CloseGlobal(t)
+	writeGoMod(t)
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close(); _ = pr.Close() })
+	reader := bufio.NewReader(pr)
+	if _, ok := projectsetup.PromptWithTimeoutFrom(reader, io.Discard, "? ", 30*time.Millisecond); ok {
+		t.Fatal("sem entrada, o prompt deve expirar")
+	}
+	if _, err := io.WriteString(pw, "wiki\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = pw.Close()
+	time.Sleep(20 * time.Millisecond) // a leitura pendente termina antes da pergunta
+	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
+		return core.TokenStats{}, nil
+	}
+	var out SetupOutcome
+	var err error
+	stdout := testutil.CaptureStdout(t, func() {
+		out, err = RunProjectSetupWith(reader, setupScout, "docs", true, runScout, time.Now, StepOptions{Home: t.TempDir()})
+	})
+	if err != nil || out.DocsDir != "wiki" {
+		t.Errorf("DocsDir = %q, err=%v; want wiki\n%s", out.DocsDir, err, stdout)
 	}
 }

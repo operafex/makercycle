@@ -2,24 +2,15 @@ package projectsetup
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"sort"
 	"strings"
-	"sync"
 	"time"
-)
 
-type lineResult struct {
-	line string
-	err  error
-}
-
-// pendingReads guarda a leitura que ficou em aberto após um timeout, por reader.
-var (
-	pendingMu    sync.Mutex
-	pendingReads = map[*bufio.Reader]chan lineResult{}
+	"github.com/operafex/makercycle/internal/core"
 )
 
 // promptWithTimeout lê uma linha de os.Stdin com timeout. ok=false em timeout ou EOF sem texto.
@@ -37,33 +28,12 @@ func PromptWithTimeoutFrom(reader *bufio.Reader, out io.Writer, prompt string, t
 		fmt.Fprint(out, prompt)
 	}
 
-	pendingMu.Lock()
-	ch := pendingReads[reader]
-	delete(pendingReads, reader)
-	pendingMu.Unlock()
-	if ch == nil {
-		ch = make(chan lineResult, 1)
-		go func(ch chan<- lineResult) {
-			line, err := reader.ReadString('\n')
-			ch <- lineResult{line, err}
-		}(ch)
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case r := <-ch:
-		t := strings.TrimSpace(r.line)
-		if r.err != nil && t == "" {
-			return "", false
-		}
-		return t, true
-	case <-timer.C:
-		pendingMu.Lock()
-		pendingReads[reader] = ch
-		pendingMu.Unlock()
+	line, err := core.ReadLineTimeout(reader, timeout)
+	t := strings.TrimSpace(line)
+	if errors.Is(err, core.ErrReadTimeout) || (err != nil && t == "") {
 		return "", false
 	}
+	return t, true
 }
 
 // AskOutcome diz como terminou uma pergunta feita por AskValid.
@@ -92,6 +62,13 @@ func AskValid(reader *bufio.Reader, out io.Writer, prompt, options string, timeo
 		fmt.Fprintf(out, "[AVISO] Resposta inválida %q: opções válidas: %s\n", answer, options)
 	}
 	return "", AskExhausted
+}
+
+const commandOptions = "um comando, sem aspas duplas"
+
+// safeCommand informa se o comando pode ser gravado no project.env (mesma regra de WriteProjectEnv).
+func safeCommand(a string) bool {
+	return !strings.ContainsAny(a, "\n\r\"")
 }
 
 // UpdateProjectEnv grava o project.env só quando algum valor muda ou a chave não existe, e devolve as

@@ -100,8 +100,8 @@ func ConfirmSetupStack(reader *bufio.Reader, out io.Writer, envPath, root, docsD
 	}
 
 	if chosen.TestCmd == "" {
-		cmd, outcome := AskValid(reader, out, "Comando de testes (MC_TEST_CMD, obrigatório): ", "um comando, sem aspas duplas", DefaultPromptTimeout,
-			func(a string) bool { return a != "" && !strings.Contains(a, `"`) })
+		cmd, outcome := AskValid(reader, out, "Comando de testes (MC_TEST_CMD, obrigatório): ", commandOptions, DefaultPromptTimeout,
+			func(a string) bool { return a != "" && safeCommand(a) })
 		if outcome != AskAnswered {
 			fmt.Fprintln(out, "[AVISO] Sem comando de testes, a stack fica para depois. Para escolher: makercycle -select-stack")
 			return skip()

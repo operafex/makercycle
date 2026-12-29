@@ -142,19 +142,23 @@ func SelectStackPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, 
 // promptCustomPreset pergunta os dados de uma stack personalizada. O comando de testes é obrigatório:
 // sem ele, ok=false.
 func promptCustomPreset(reader *bufio.Reader, out io.Writer) (StackPreset, bool, error) {
-	ask := func(prompt string) string {
-		line, _ := PromptWithTimeoutFrom(reader, out, prompt, DefaultPromptTimeout)
-		return line
+	// askOptional devolve "" em EOF, timeout ou três respostas inválidas; só o último caso avisa.
+	askOptional := func(prompt, key string) string {
+		cmd, outcome := AskValid(reader, out, prompt, commandOptions, DefaultPromptTimeout, safeCommand)
+		if outcome == AskExhausted {
+			fmt.Fprintf(out, "[AVISO] Sem resposta válida: %s fica vazio\n", key)
+		}
+		return cmd
 	}
-	name := ask("Nome da stack (MC_STACK) [Enter = Personalizada]: ")
-	build := ask("Comando de build (MC_BUILD_CMD, opcional): ")
-	test, outcome := AskValid(reader, out, "Comando de testes (MC_TEST_CMD, obrigatório): ", "um comando", DefaultPromptTimeout,
-		func(a string) bool { return a != "" })
+	name, _ := PromptWithTimeoutFrom(reader, out, "Nome da stack (MC_STACK) [Enter = Personalizada]: ", DefaultPromptTimeout)
+	build := askOptional("Comando de build (MC_BUILD_CMD, opcional): ", "MC_BUILD_CMD")
+	test, outcome := AskValid(reader, out, "Comando de testes (MC_TEST_CMD, obrigatório): ", commandOptions, DefaultPromptTimeout,
+		func(a string) bool { return a != "" && safeCommand(a) })
 	if outcome != AskAnswered {
 		fmt.Fprintln(out, "[AVISO] Sem comando de testes, a stack personalizada não foi salva")
 		return StackPreset{}, false, nil
 	}
-	lint := ask("Comando de lint (MC_LINT_CMD, opcional): ")
+	lint := askOptional("Comando de lint (MC_LINT_CMD, opcional): ", "MC_LINT_CMD")
 
 	if name == "" {
 		name = customStackLabel

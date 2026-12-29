@@ -88,7 +88,7 @@ func PauseForReview(stageCode, stageLabel, artifactHint string, in io.Reader, ou
 	fmt.Fprint(out, "Escolha: ")
 
 	for {
-		line, readErr := reader.ReadString('\n')
+		line, readErr := core.ReadLine(reader)
 		if readErr != nil && line == "" {
 			return "", "", ErrNonInteractive
 		}
@@ -101,7 +101,7 @@ func PauseForReview(stageCode, stageLabel, artifactHint string, in io.Reader, ou
 			return ActionContinue, "", nil
 		case "r":
 			fmt.Fprint(out, "Feedback para a nova tentativa (Enter para nenhum): ")
-			fb, _ := reader.ReadString('\n')
+			fb, _ := core.ReadLine(reader)
 			return ActionRedo, strings.TrimSpace(fb), nil
 		case "s":
 			return ActionSave, "", nil
