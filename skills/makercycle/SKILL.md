@@ -16,8 +16,10 @@ Faça isto antes de qualquer `makercycle -task`. Não custa tokens de agente.
 
 1. Rode `git status`. Se houver arquivos alterados que não têm relação com o pedido, avise o usuário antes de começar. O ciclo altera o código e esses arquivos se misturariam ao diff.
 2. Confira o `.gitignore`. `.makercycle/config/secrets.env` e os envs pessoais precisam estar ignorados. Se não estiverem, avise e não prossiga até o usuário decidir.
-3. Se a pasta `.makercycle/` não existir, rode `makercycle -init` primeiro. Ele cria os contratos dos agentes, o `models.env`, a stack e esta skill nas pastas das ferramentas.
-4. Valide as premissas que o usuário citou antes de gravá-las numa referência: CLIs instaladas, `MC_TEST_CMD` em `.makercycle/config/project.env`, caminhos de arquivo. Uma premissa errada na referência vira um plano errado, e você só descobre na E2 ou depois.
+3. Se a pasta `.makercycle/` não existir, rode `makercycle -init` primeiro. Ele cria os contratos dos agentes, o `models.env`, a stack e esta skill nas pastas das ferramentas. Sem terminal interativo, use `-yes`, que aceita as propostas e imprime o que fez, instalações incluídas: `makercycle -init -yes` (ou `makercycle -setup -yes`). Para escolher você mesmo uma opção de execução, acrescente `-worktree`, `-graph` ou `-knowledge-graph` (ou `=false`, como em `-graph=false`); ela é gravada no projeto.
+4. Projeto novo (diretório vazio): pergunte a stack e o banco ao usuário e rode `makercycle -init -yes -stack <preset> -db <banco>`. `-stack` aceita `go`, `node-api`, `node-front`, `python` e `rust`; `-db` aceita `postgres`, `sqlite`, `mysql`, `mongodb` e `none`. O comando cria o repositório git com o primeiro commit e o contexto inicial, sem gastar tokens. A primeira demanda é a que o resumo imprime: `makercycle -task "Criar a estrutura inicial em <stack> com <banco>: um exemplo funcional e um teste de fumaça"`.
+5. Chaves de API só vão para a home com o "sim" do usuário: pergunte antes e então rode `makercycle -save-global-keys`. O `-yes` não exporta chaves.
+6. Valide as premissas que o usuário citou antes de gravá-las numa referência: CLIs instaladas, `MC_TEST_CMD` em `.makercycle/config/project.env`, caminhos de arquivo. Uma premissa errada na referência vira um plano errado, e você só descobre na E2 ou depois.
 
 ## 2. Co-criação da referência
 
@@ -52,7 +54,7 @@ Defina o esforço do planejamento em `.makercycle/config/models.env` ou `project
 | `MC_PLAN_EFFORT=medium` | Mudança que toca de 3 a 8 arquivos. |
 | `MC_PLAN_EFFORT=high` | Arquitetura, código legado ou impacto amplo. |
 
-No `high`, use também `-graph` e/ou `-knowledge-graph` se o grafo estiver configurado em `project.env`. Eles geram um mapa de impacto e um mapa de conhecimento que o PLANNER lê antes de planejar.
+No `high`, use também `-graph` e/ou `-knowledge-graph` se o grafo estiver configurado em `project.env`. Se o projeto já liga o grafo e a tarefa for trivial, `-graph=false` economiza tokens só naquela execução. Eles geram um mapa de impacto e um mapa de conhecimento que o PLANNER lê antes de planejar.
 
 Use `-manual` quando o usuário pedir para acompanhar de perto. O ciclo pausa ao fim de cada etapa e espera uma decisão, então só serve num terminal interativo. Não use `-manual` numa chamada síncrona de assistente: ela ficaria esperando para sempre.
 

@@ -39,16 +39,7 @@ func main() {
 	if err := projectsetup.LoadEnvLayers(projectsetup.EnvLayerPaths); err != nil {
 		fmt.Printf("[AVISO] %v\n", err)
 	}
-	if b, err := os.ReadFile(projectsetup.ModelsEnvPath); err == nil {
-		if msg := projectsetup.ModelsEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
-		}
-	}
-	if b, err := os.ReadFile(projectsetup.ProjectEnvPath); err == nil {
-		if msg := projectsetup.ProjectEnvKeyWarning(projectsetup.APIKeysInModelsEnv(string(b))); msg != "" {
-			fmt.Fprintln(projectsetup.YellowWriter(os.Stdout), msg)
-		}
-	}
+	setupflow.PrintEnvKeyWarnings(os.Stdout)
 
 	setupMode := flag.Bool("setup", false, "Etapa 0 (Scan): analisa projeto existente e mapeia documentação")
 	taskFlag := flag.String("task", "", "Descrição da nova demanda (salva automaticamente em /docs/demands/)")
@@ -58,6 +49,12 @@ func main() {
 	forceSkills := flag.Bool("force-skills", false, "Com -init: reinstala/atualiza todas as skills configuradas, mesmo as já presentes")
 	force := flag.Bool("force", false, "Com -init: sobrescreve .makercycle/agents/*.md com os templates embutidos")
 	saveGlobal := flag.Bool("save-global", false, "Copia .makercycle/config/models.env para ~/.makercycle/config/models.env (herança global)")
+	saveGlobalKeys := flag.Bool("save-global-keys", false, "Mescla as chaves de API de .makercycle/config/secrets.env em ~/.makercycle/config/secrets.env (-force sobrescreve conflitos)")
+	var yesFlag bool
+	flag.BoolVar(&yesFlag, "yes", false, "Com -setup/-init: aceita as propostas sem perguntar (nunca exporta chaves)")
+	flag.BoolVar(&yesFlag, "y", false, "Atalho de -yes")
+	stackNameFlag := flag.String("stack", "", "Com -setup/-init: preset da stack (go, node-api, node-front, python, rust)")
+	dbFlag := flag.String("db", "", "Com -setup/-init: banco de dados (postgres, sqlite, mysql, mongodb, none)")
 	versionFlag := flag.Bool("version", false, "Imprime a versão do makercycle e sai")
 	selectStackFlag := flag.Bool("select-stack", false, "Abre o menu de seleção de stack mesmo com .makercycle/config/project.env válido e salva a escolha")
 	stageFlag := flag.Int("stage", 1, "Etapa inicial do MakerCycle: 1 a 5 (1: Plan, 2: Challenge, 3: Make, 4: Verify, 5: Gate)")
@@ -150,19 +147,16 @@ func main() {
 		runlog.Fatal("a flag -init-skills só pode ser usada junto com -init")
 	}
 
-	if *saveGlobal {
-		home, homeErr := os.UserHomeDir()
-		if homeErr != nil {
-			runlog.Fatal("Erro no -save-global: %v", homeErr)
+	if err := (setupflow.SetupFlags{Setup: *setupMode, Init: *initMode, Task: *taskFlag != "", SaveGlobal: *saveGlobal, SaveGlobalKeys: *saveGlobalKeys, Yes: yesFlag,
+		Stack: *stackNameFlag, StackSet: setFlags["stack"], Database: *dbFlag, DatabaseSet: setFlags["db"]}).Validate(); err != nil {
+		runlog.Fatal("%v", err)
+	}
+
+	if *saveGlobal || *saveGlobalKeys {
+		home, _ := os.UserHomeDir()
+		if err := setupflow.RunSaveGlobal(os.Stdout, home, setupflow.SaveGlobalOptions{Models: *saveGlobal, Keys: *saveGlobalKeys, Force: *force}); err != nil {
+			runlog.Fatal("%v", err)
 		}
-		gp, gpErr := projectsetup.GlobalModelsEnvPath(home)
-		if gpErr == nil {
-			gpErr = projectsetup.SaveGlobalModelsEnv(projectsetup.ModelsEnvPath, gp)
-		}
-		if gpErr != nil {
-			runlog.Fatal("Erro no -save-global: %v", gpErr)
-		}
-		fmt.Printf("[OK] %s salvo em %s (herança global para novos projetos).\n", projectsetup.ModelsEnvPath, gp)
 		if !*initMode {
 			runlog.Finish(0)
 			return
@@ -192,13 +186,14 @@ func main() {
 	// =========================================================================
 	// -init: verificação de binários, instalação de skills e estrutura de pastas
 	// =========================================================================
+	home, _ := os.UserHomeDir()
+	docsDir := setupflow.NormalizeDocsDir(*docsDirFlag)
+	steps := setupflow.StepOptions{AssumeYes: yesFlag, Stack: *stackNameFlag, Database: *dbFlag, Home: home, SelectStack: *selectStackFlag,
+		Exec: setupflow.ExecFlags(setFlags, *worktreeFlag, *graphFlag, *knowledgeGraphFlag)}
 	if *initMode {
-		initDocs := strings.Trim(strings.TrimSpace(*docsDirFlag), "/")
-		if initDocs == "" {
-			initDocs = "docs"
-		}
 		setupflow.RunInit(setupflow.InitOptions{
-			DocsDir:     initDocs,
+			DocsDir:     docsDir,
+			Steps:       steps,
 			Agents:      []core.AgentBinding{scout, planner, critic, maker, auditor, gatekeeper},
 			Force:       *force,
 			ForceSkills: *forceSkills,
@@ -222,7 +217,8 @@ func main() {
 	if keysErr != nil {
 		fmt.Printf("[AVISO] %v\n", keysErr)
 	}
-	if err := projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv)); err != nil {
+	needsAuth := !(*setupMode && projectsetup.IsGreenfieldProject(".")) // projeto novo não chama o SCOUT
+	if err := projectsetup.ValidateAuthConfig(authMode, projectsetup.ProjectAwareGetenv(projectKeys, os.Getenv)); err != nil && needsAuth {
 		runlog.Fatal("%v", err)
 	}
 	omni := projectsetup.LoadOmniRouteConfig(os.Getenv)
@@ -235,14 +231,13 @@ func main() {
 		if manual {
 			projectsetup.DefaultPromptTimeout = manualreview.DatabasePromptTimeout
 		}
-		setupflow.RunProjectSetup(reader, scout, *docsDirFlag, *jsonMetrics, manual)
+		setupflow.RunProjectSetup(reader, scout, docsDir, *jsonMetrics, manual, steps)
 		runlog.Finish(0)
 		return
 	}
 
-	docsDir := strings.Trim(strings.TrimSpace(*docsDirFlag), "/")
-	if docsDir == "" {
-		docsDir = "docs"
+	if hint := setupflow.TaskHint(*taskFlag != "" && core.IsTerminal(os.Stdout), docsDir); hint != "" {
+		fmt.Println(hint)
 	}
 
 	wtCfg, err := cycle.ResolveWorktreeConfig(setFlags["worktree"], *worktreeFlag, *worktreeDirFlag, *resumeFlag, os.Getenv)
@@ -283,6 +278,8 @@ func main() {
 		}
 		stack = resStack
 		manual = manualreview.ResolveMode(st.Manual, *manualFlag, setFlags["manual"])
+		setFlags["graph"], *graphFlag = cycle.ResumeFlag(st.Graph, setFlags["graph"], *graphFlag)
+		setFlags["knowledge-graph"], *knowledgeGraphFlag = cycle.ResumeFlag(st.KnowledgeGraph, setFlags["knowledge-graph"], *knowledgeGraphFlag)
 		if st.Worktree != "" {
 			if wt, err = cycle.AttachWorktree(wtCfg, mainDir, docsDir, st); err != nil {
 				runlog.Fatal("%v", err)
@@ -313,7 +310,6 @@ func main() {
 
 		if wtCfg.Enabled {
 			// Valida antes de registrar a demanda; o worktree só é criado antes da Etapa 1.
-			home, _ := os.UserHomeDir()
 			if wt, err = cycle.PlanWorktree(wtCfg, mainDir, home, docsDir, runID); err != nil {
 				runlog.Fatal("%v", err)
 			}
@@ -469,7 +465,6 @@ func main() {
 	if len(forbiddenPaths) > 0 {
 		runlog.LogEvent("Caminhos proibidos (MC_FORBIDDEN_PATHS): %s", strings.Join(forbiddenPaths, ", "))
 	}
-	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
 	runStart := time.Now()
 	expCfg, err := knowledge.ResolveExperimentConfig(*abDirFlag, *abArmFlag, *abExpectedFlag, home, cwd, time.Now())
@@ -487,14 +482,10 @@ func main() {
 	runlog.PrintBanner("MAKERCYCLE INICIADO",
 		fmt.Sprintf("Stack: %s | Docs: /%s | Max Tentativas: %d%s\nBindings: %s", stack.Name, docsDir, *maxAttempts, modeNote, modelsSummary))
 
+	graphState, knowledgeState := strconv.FormatBool(graphCfg.Enabled), strconv.FormatBool(knowledgeCfg.Enabled)
+
 	handleQuotaPause := func(stage int, stageLabel string, res projectsetup.AgentResult, attempt int) {
-		st := cycle.ResumeState{
-			Stage:   stage,
-			Demand:  demandFile,
-			Stack:   stack.Name,
-			Attempt: attempt,
-			Manual:  manual,
-		}
+		st := cycle.ResumeState{Stage: stage, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: manual, Graph: graphState, KnowledgeGraph: knowledgeState}
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(cycle.WorktreePaused)
 		if err := cycle.WriteResumeState(activeWorktree.MainPath(cycle.ResumeEnvPath), st); err != nil {
@@ -516,7 +507,7 @@ func main() {
 		if err != nil {
 			runlog.Fatal("%v", err)
 		}
-		st := cycle.ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true}
+		st := cycle.ResumeState{Stage: next, Demand: demandFile, Stack: stack.Name, Attempt: attempt, Manual: true, Graph: graphState, KnowledgeGraph: knowledgeState}
 		st = activeWorktree.WithResume(st)
 		activeWorktree.SetOutcome(cycle.WorktreePaused)
 		resumePath := activeWorktree.MainPath(cycle.ResumeEnvPath)

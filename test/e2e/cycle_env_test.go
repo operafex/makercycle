@@ -128,6 +128,7 @@ func TestMainDoesNotWarnWithoutKeysInProjectEnv(t *testing.T) {
 // e a execução SETUP_OK em runs.csv) — prova que o main delega o -setup ao fluxo com telemetria.
 func TestSetupCommandRecordsS0Telemetry(t *testing.T) {
 	h := newCycleHarness(t)
+	h.WriteFile("main.go", "package main\n") // com código: em projeto novo o SCOUT não roda (PRD 6, R4.3)
 	h.Hook("scout", `mkdir -p docs && printf '# contexto\n' > docs/PROJECT_CONTEXT.md`)
 
 	r := h.RunWithStdin("\n\n\n\n\n", "-setup")
@@ -152,6 +153,7 @@ func TestSetupCommandRecordsS0Telemetry(t *testing.T) {
 // SR-X1: se o SCOUT falha, o -setup sai com erro, mas a execução e o evento S0 ficam registrados.
 func TestSetupCommandRecordsTelemetryWhenScoutFails(t *testing.T) {
 	h := newCycleHarness(t)
+	h.WriteFile("main.go", "package main\n")
 	h.Hook("scout", `echo "falha simulada" >&2; exit 1`)
 
 	r := h.RunWithStdin("\n\n\n\n\n", "-setup")

@@ -27,6 +27,7 @@ type InitOptions struct {
 	JSONMetrics bool
 	SetFlags    map[string]bool
 	Reader      *bufio.Reader
+	Steps       StepOptions
 
 	// Assets embutidos no binário (go:embed só alcança arquivos sob o pacote que o declara).
 	AgentsFS       fs.FS  // contratos dos agentes (.makercycle/agents)
@@ -235,32 +236,42 @@ func RunInit(opts InitOptions) {
 		}
 	}
 
+	greenfield := projectsetup.IsGreenfieldProject(".")
 	stackName := ""
-	detected, ok, stackErr := projectsetup.ConfirmSetupStack(opts.Reader, os.Stdout, projectsetup.ProjectEnvPath, ".", opts.DocsDir, "")
-	if stackErr != nil {
-		fmt.Printf("[FALHA] Stack: %v\n", stackErr)
-		runlog.LogEvent("FALHA stack: %v", stackErr)
+	steps, stepsErr := RunSetupSteps(opts.Reader, os.Stdout, StepsInput{DocsDir: opts.DocsDir, Greenfield: greenfield,
+		Options: opts.Steps, Deps: SetupGraphDeps})
+	if stepsErr != nil {
+		fmt.Printf("[FALHA] Configuração: %v\n", stepsErr)
+		runlog.LogEvent("FALHA configuração: %v", stepsErr)
 		code = 1
-	} else if ok {
-		stackName = detected.Name
-		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", detected.Name, detected.TestCmd)
+	} else if steps.StackOK {
+		stackName = steps.Stack.Name
+		runlog.LogEvent("STACK CONFIRMADA: %s (testes: %s)", steps.Stack.Name, steps.Stack.TestCmd)
 	}
 
-	if !projectsetup.HasCodeFiles(".") {
+	switch {
+	case greenfield: // o roteiro já escreveu o contexto inicial; não há o que escanear
+	case !projectsetup.HasCodeFiles("."):
 		msg := "[INFO] Nenhum arquivo de código encontrado — SCAN (SCOUT) não executado."
 		fmt.Println("\n" + msg)
 		runlog.LogEvent("%s", msg)
-	} else if authErr := initAuthError(); authErr != nil {
-		fmt.Printf("\n[AVISO] SCAN (SCOUT) não executado: %v. Configure as chaves e rode -setup.\n", authErr)
-		runlog.LogEvent("AVISO: SCAN não executado: %v", authErr)
-		code = 1
-	} else {
+	default:
+		if authErr := initAuthError(); authErr != nil {
+			fmt.Printf("\n[AVISO] SCAN (SCOUT) não executado: %v. Configure as chaves e rode -setup.\n", authErr)
+			runlog.LogEvent("AVISO: SCAN não executado: %v", authErr)
+			code = 1
+			break
+		}
 		scout := agents[0]
 		runlog.PrintBanner("ETAPA 0: SCAN — SCOUT", fmt.Sprintf("Agente: %s (%s / %s)", scout.Alias, scout.Bin, scout.Model))
+		contextPath := filepath.Join(opts.DocsDir, "PROJECT_CONTEXT.md")
+		contextBefore, _ := os.ReadFile(contextPath)
 		if _, err := RunScoutAgent(scout, opts.DocsDir, "", stackName, opts.JSONMetrics); err != nil {
 			fmt.Printf("[FALHA] %v\n", err)
 			runlog.LogEvent("FALHA SCAN: %v", err)
 			code = 1
+		} else if err := removeInitialContextMarker(contextPath, contextBefore); err != nil {
+			fmt.Printf("[AVISO] Não foi possível atualizar %s: %v\n", contextPath, err)
 		}
 	}
 

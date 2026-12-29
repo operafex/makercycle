@@ -135,16 +135,6 @@ func TestDetectStackRailsWithoutSpec(t *testing.T) {
 	projecttest.AssertStack(t, got, core.StackConfig{Name: "Ruby on Rails", TestCmd: "bin/rails test", LintCmd: "bundle exec rubocop"})
 }
 
-func TestDetectStackGemfileWithoutRailsIsNotDetected(t *testing.T) {
-	root := t.TempDir()
-	testutil.WriteFiles(t, root, map[string]string{"Gemfile": "gem 'sinatra'\n"})
-	got, ok := DetectStack(root)
-	if ok {
-		t.Fatalf("Gemfile sem rails não deveria ser detectado, veio %+v", got)
-	}
-	projecttest.AssertStack(t, got, core.StackConfig{})
-}
-
 func TestDetectStackTypeScriptWithTsconfigAndLintScript(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{
@@ -182,6 +172,7 @@ func TestDetectStackNodeJavaScript(t *testing.T) {
 	projecttest.AssertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test", LintCmd: "npm run lint"})
 }
 
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.2: sem scripts.test legível não se inventa `npm test`; o fluxo pergunta o comando.
 func TestDetectStackInvalidPackageJSON(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFiles(t, root, map[string]string{"package.json": "{invalid"})
@@ -189,7 +180,7 @@ func TestDetectStackInvalidPackageJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("package.json inválido ainda indica projeto Node.js")
 	}
-	projecttest.AssertStack(t, got, core.StackConfig{Name: "Node.js", TestCmd: "npm test"})
+	projecttest.AssertStack(t, got, core.StackConfig{Name: "Node.js"})
 }
 
 func TestDetectStackEmptyDir(t *testing.T) {

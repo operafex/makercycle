@@ -68,6 +68,10 @@ By default the agents edit your workspace. With `-worktree`, the cycle runs in a
 makercycle -task "export the report as CSV" -worktree
 ```
 
+`makercycle -setup` proposes the worktree for large projects with a Git commit, together with `MC_WORKTREE_APPLY_ON_APPROVE=true`. If applying the approved change conflicts with your local edits, nothing is changed: the patch stays in `.makercycle/state/WORKTREE.patch` and the message shows the `git apply` command.
+
+`-resume` also keeps the `-graph` and `-knowledge-graph` choices of the paused run, unless you pass the flag again.
+
 | Flag or key | Effect |
 | :--- | :--- |
 | `-worktree` / `MC_ISOLATE_WORKTREE` | Turns isolation on. The flag wins over the key. |

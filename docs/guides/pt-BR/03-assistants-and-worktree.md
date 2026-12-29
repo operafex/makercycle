@@ -68,6 +68,10 @@ Por padrão, os agentes editam o seu workspace. Com `-worktree`, o ciclo roda nu
 makercycle -task "exportar o relatório em CSV" -worktree
 ```
 
+O `makercycle -setup` propõe o worktree em projetos grandes com commit no Git, junto com `MC_WORKTREE_APPLY_ON_APPROVE=true`. Se a aplicação da entrega aprovada conflitar com suas alterações locais, nada é alterado: o patch fica em `.makercycle/state/WORKTREE.patch` e a mensagem mostra o comando `git apply`.
+
+O `-resume` também mantém as escolhas de `-graph` e `-knowledge-graph` da execução pausada, a menos que você passe a flag de novo.
+
 | Flag ou chave | Efeito |
 | :--- | :--- |
 | `-worktree` / `MC_ISOLATE_WORKTREE` | Liga o isolamento. A flag tem prioridade sobre a chave. |

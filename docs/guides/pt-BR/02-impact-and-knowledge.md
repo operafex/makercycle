@@ -6,6 +6,8 @@
 
 Repositórios grandes ou legados são o ponto fraco do PLANNER: ele mapeia o impacto de memória, e o CRITIC só audita o que o plano declarou. Esta seção traz três recursos opcionais: um mapa de impacto gerado por uma CLI de grafo de código externa, uma lista de caminhos que nenhuma etapa pode tocar e um modo A/B para medir se o grafo compensa. Sem nenhum deles configurado, prompts e banners ficam idênticos aos de antes.
 
+O jeito mais fácil de ligar qualquer um dos grafos é o `makercycle -setup`: ele propõe os dois, instala o que faltar e grava as chaves abaixo. A configuração manual deste guia serve para outras ferramentas ou ajustes finos.
+
 ### Mapa de impacto (`-graph`)
 
 O `-graph` (ou `MC_GRAPH_ENABLED=true`) gera `.makercycle/state/IMPACT.md` antes de o PLANNER rodar. Um `-graph` ou `-graph=false` explícito vence o ambiente. O mapa só é gerado quando a execução começa na Etapa 1.

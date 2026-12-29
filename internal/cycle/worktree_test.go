@@ -422,6 +422,9 @@ func TestWorktreeCloseApplyConflictKeepsEverything(t *testing.T) {
 	if cycletest.WorktreeCount(t, repo) != 2 || !projectsetup.IsFile(filepath.Join(repo, WorktreePatchPath)) || !strings.Contains(out.String(), "[AVISO]") {
 		t.Errorf("conflito deve manter worktree e patch, com [AVISO]:\n%s", out.String())
 	}
+	if !strings.Contains(out.String(), "Para aplicar: git -C ") || !strings.Contains(out.String(), WorktreePatchPath) {
+		t.Errorf("a mensagem deve trazer o comando para aplicar o patch (PRD 6, R2.3):\n%s", out.String())
+	}
 }
 
 // WT3-E1: sem mudança de código, o worktree aprovado é removido (artefatos de execução não contam como entrega).

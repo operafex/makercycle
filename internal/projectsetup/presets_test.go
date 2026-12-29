@@ -3,7 +3,6 @@ package projectsetup
 import (
 	"bufio"
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,7 +132,7 @@ func TestSelectStackPresetMenuAndChoices(t *testing.T) {
 		for _, s := range []string{
 			StackPresetMenuTitle,
 			"[1] Go", "[2] Node.js / TypeScript (Backend API)", "[3] Node.js / TypeScript (Frontend)",
-			"[4] Python", "[5] Rust", "[6] Personalizado", "(1-6)",
+			"[4] Python", "[5] Rust", "[6] Personalizada", "(1-6)",
 		} {
 			if !strings.Contains(out, s) {
 				t.Fatalf("menu de presets sem %q:\n%s", s, out)
@@ -159,22 +158,27 @@ func TestSelectStackPresetCustom(t *testing.T) {
 	}
 }
 
-// PR-E1: Personalizado sem nome vira "Personalizado"; build e lint são opcionais.
+// PR-E1: Personalizada sem nome vira "Personalizada" (rótulo único, PRD 6 R3.7); build e lint são opcionais.
 func TestSelectStackPresetCustomDefaults(t *testing.T) {
 	p, ok, _, err := runPresetMenu(t, "6\n\n\nmake test\n\n")
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	want := StackPreset{Name: "Personalizado", TestCmd: "make test"}
+	want := StackPreset{Name: "Personalizada", TestCmd: "make test"}
 	if p != want {
 		t.Errorf("personalizado = %+v, want %+v", p, want)
 	}
 }
 
-// PR-R1: Personalizado sem comando de testes é erro.
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.6 (PR-R1): sem comando de testes a pergunta se repete; esgotadas as
+// tentativas, nenhum preset é escolhido e não há erro.
 func TestSelectStackPresetCustomRequiresTestCmd(t *testing.T) {
-	if _, ok, _, err := runPresetMenu(t, "6\nX\nb\n\n\n"); err == nil || ok {
-		t.Fatalf("sem MC_TEST_CMD deve falhar: ok=%v err=%v", ok, err)
+	p, ok, _, err := runPresetMenu(t, "6\nX\nb\n\nmake test\n\n")
+	if err != nil || !ok || p.TestCmd != "make test" {
+		t.Fatalf("p=%+v ok=%v err=%v", p, ok, err)
+	}
+	if p, ok, _, err = runPresetMenu(t, "6\nX\nb\n\n\n\n"); err != nil || ok || p != (StackPreset{}) {
+		t.Fatalf("sem MC_TEST_CMD nada é escolhido: p=%+v ok=%v err=%v", p, ok, err)
 	}
 }
 
@@ -190,12 +194,12 @@ func TestSelectStackPresetEnterOrEOFSkips(t *testing.T) {
 	}
 }
 
-// PR-R2: opção fora de 1..6 é erro com a faixa válida.
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.6 (PR-R2): opção fora de 1..6 avisa a faixa válida e repete o menu.
 func TestSelectStackPresetInvalid(t *testing.T) {
 	for _, input := range []string{"0\n", "7\n", "go\n"} {
-		_, ok, _, err := runPresetMenu(t, input)
-		if err == nil || ok || !strings.Contains(err.Error(), "1 e 6") {
-			t.Errorf("entrada %q: ok=%v err=%v", input, ok, err)
+		p, ok, out, err := runPresetMenu(t, input+"5\n")
+		if err != nil || !ok || p.Name != "Rust" || !strings.Contains(out, "1 a 6") {
+			t.Errorf("entrada %q: p=%+v ok=%v err=%v\n%s", input, p, ok, err, out)
 		}
 	}
 }
@@ -264,15 +268,15 @@ func TestConfirmSetupStackDetectedCustomizeEnterKeepsDetected(t *testing.T) {
 	}
 }
 
-// PR-R3: opção de preset inválida não grava project.env.
-func TestConfirmSetupStackGreenfieldInvalidPresetWritesNothing(t *testing.T) {
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.6 (PR-R3): preset inválido três vezes equivale a pular: só as chaves de docs são gravadas.
+func TestConfirmSetupStackGreenfieldInvalidPresetSkips(t *testing.T) {
 	root := t.TempDir()
 	envPath := filepath.Join(root, ".makercycle", "config", "project.env")
-	if _, ok, _, err := runConfirm(t, root, envPath, "9\n"); err == nil || ok {
-		t.Fatalf("preset inválido deve falhar: ok=%v err=%v", ok, err)
+	if _, ok, _, err := runConfirm(t, root, envPath, "9\n9\n9\n"); err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	if _, err := os.Stat(envPath); err == nil {
-		t.Error("project.env não deve ser gravado após preset inválido")
+	if env := ParseEnvContent(testutil.ReadString(t, envPath)); env["MC_DOCS_DIR"] != "docs" || env["MC_STACK_NAME"] != "" {
+		t.Errorf("project.env = %v", env)
 	}
 }
 

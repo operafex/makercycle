@@ -27,6 +27,7 @@ func runSelect(t *testing.T, envPath, input string) (core.StackConfig, string, e
 	return got, out.String(), err
 }
 
+// [REGRESSÃO JUSTIFICADA] PRD 6 R3.7: o menu do -task passa a listar os presets do -setup/-init.
 func TestSelectStackDetectedMenu(t *testing.T) {
 	testutil.ChdirTemp(t)
 	got, out, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "1\n")
@@ -36,8 +37,8 @@ func TestSelectStackDetectedMenu(t *testing.T) {
 	projecttest.AssertStack(t, got, wantNest)
 	for _, s := range []string{
 		"[1] Projeto Atual (Auto-detectado): NestJS + Jest",
-		"[2] Ruby on Rails", "[3] Go", "[4] TypeScript + Node.js", "[5] Personalizada",
-		"(1-5)",
+		"[2] Go", "[3] Node.js / TypeScript (Backend API)", "[4] Node.js / TypeScript (Frontend)", "[5] Python", "[6] Rust", "[7] Personalizada",
+		"(1-7)",
 	} {
 		if !strings.Contains(out, s) {
 			t.Fatalf("menu sem %q:\n%s", s, out)
@@ -62,7 +63,7 @@ func TestSelectStackDetectedEnterAndEOFDefaultToOption1(t *testing.T) {
 }
 
 func TestSelectStackDetectedShiftedPresets(t *testing.T) {
-	cases := map[string]string{"2\n": "Ruby on Rails", "3\n": "Go", "4\n": "TypeScript + Node.js"}
+	cases := map[string]string{"2\n": "Go", "5\n": "Python", "6\n": "Rust"}
 	for input, name := range cases {
 		t.Run(name, func(t *testing.T) {
 			testutil.ChdirTemp(t)
@@ -77,56 +78,53 @@ func TestSelectStackDetectedShiftedPresets(t *testing.T) {
 	}
 }
 
-func TestSelectStackPresetGoMatchesDetectStack(t *testing.T) {
+func TestSelectStackPresetGoMatchesPreset(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "3\n")
+	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "2\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	projecttest.AssertStack(t, got, projecttest.WantGo)
+	projecttest.AssertStack(t, got, StackPresets[0].StackConfig())
 }
 
 func TestSelectStackDetectedCustom(t *testing.T) {
 	testutil.ChdirTemp(t)
-	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "5\npytest\nmypy .\nruff check\n")
+	got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), "7\nElixir\nmix compile\nmix test\nmix credo\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	projecttest.AssertStack(t, got, core.StackConfig{Name: "Personalizada", TestCmd: "pytest", TypeCmd: "mypy .", LintCmd: "ruff check"})
+	projecttest.AssertStack(t, got, core.StackConfig{Name: "Elixir", TestCmd: "mix test", TypeCmd: "mix compile", LintCmd: "mix credo"})
 }
 
+// Opção inválida repete a pergunta com a faixa válida (PRD 6, R3.6).
 func TestSelectStackDetectedInvalidOption(t *testing.T) {
-	for _, input := range []string{"9\n", "0\n", "abc\n", "6\n"} {
+	for _, input := range []string{"9\n", "0\n", "abc\n", "8\n"} {
 		testutil.ChdirTemp(t)
-		got, _, err := runSelect(t, testutil.WriteEnv(t, nestEnv), input)
-		if err == nil {
-			t.Fatalf("opção %q deveria retornar erro", strings.TrimSpace(input))
+		got, out, err := runSelect(t, testutil.WriteEnv(t, nestEnv), input+"6\n")
+		if err != nil || got.Name != "Rust" || !strings.Contains(out, "1 a 7") {
+			t.Fatalf("opção %q: got=%+v err=%v\n%s", strings.TrimSpace(input), got, err, out)
 		}
-		if !strings.Contains(err.Error(), "1 e 5") {
-			t.Fatalf("erro deve indicar o intervalo 1 e 5: %v", err)
-		}
-		projecttest.AssertStack(t, got, core.StackConfig{})
 	}
 }
 
 func TestSelectStackWithoutEnvShowsWarningAndManualMenu(t *testing.T) {
-	dir := testutil.ChdirTemp(t)
-	got, out, err := runSelect(t, dir+"/nao-existe.env", "2\n")
+	testutil.ChdirTemp(t)
+	got, out, err := runSelect(t, "nao-existe.env", "1\n")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	projecttest.AssertStack(t, got, projecttest.WantGo)
+	projecttest.AssertStack(t, got, StackPresets[0].StackConfig())
 	for _, s := range []string{
 		"[AVISO] Não foi possível carregar a stack do projeto (motivo:",
 		"Por favor, selecione manualmente:",
-		"[1] Ruby on Rails", "[2] Go", "[3] TypeScript + Node.js", "[4] Personalizada", "(1-4)",
+		"[1] Go", "[4] Python", "[5] Rust", "[6] Personalizada", "(1-6)",
 	} {
 		if !strings.Contains(out, s) {
 			t.Fatalf("saída sem %q:\n%s", s, out)
 		}
 	}
-	if strings.Contains(out, "Auto-detectado") || strings.Contains(out, "[5]") {
-		t.Fatalf("menu manual não deve ter opção auto-detectada:\n%s", out)
+	if strings.Contains(out, "Auto-detectado") || strings.Contains(out, "[7]") {
+		t.Fatalf("sem stack do projeto não há opção auto-detectada:\n%s", out)
 	}
 }
 
@@ -141,23 +139,11 @@ func TestSelectStackIncompleteEnvWarningShowsReason(t *testing.T) {
 	}
 }
 
-func TestSelectStackWithoutEnvInvalidOptions(t *testing.T) {
-	for _, input := range []string{"\n", "", "5\n", "x\n"} {
-		dir := testutil.ChdirTemp(t)
-		_, _, err := runSelect(t, dir+"/nao-existe.env", input)
-		if err == nil {
-			t.Fatalf("opção %q sem stack detectada deveria retornar erro", strings.TrimSpace(input))
-		}
-		if !strings.Contains(err.Error(), "1 e 4") {
-			t.Fatalf("erro deve indicar o intervalo 1 e 4: %v", err)
-		}
-	}
-}
-
+// Comando de testes obrigatório: sem ele a stack personalizada não é aceita, e não há outra para usar.
 func TestSelectStackCustomRequiresTestCommand(t *testing.T) {
-	dir := testutil.ChdirTemp(t)
-	if _, _, err := runSelect(t, dir+"/nao-existe.env", "4\n\n\n\n"); err == nil {
-		t.Fatal("stack personalizada sem comando de testes deve retornar erro")
+	testutil.ChdirTemp(t)
+	if got, _, err := runSelect(t, "nao-existe.env", "6\nX\n\n\n\n\n"); err == nil || got.TestCmd != "" {
+		t.Fatalf("got=%+v err=%v", got, err)
 	}
 }
 

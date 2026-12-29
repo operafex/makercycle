@@ -87,8 +87,8 @@ func ExtractEmbeddedAgents(agents fs.FS, destDir string, force bool) ([]InitFile
 	return res, nil
 }
 
-// ensureDocsGitkeeps cria <docs>/{demands,logs,references} com .gitkeep vazio (existentes são preservados).
-func ensureDocsGitkeeps(docsDir string) ([]InitFileResult, error) {
+// EnsureDocsGitkeeps cria <docs>/{demands,logs,references} com .gitkeep vazio (existentes são preservados).
+func EnsureDocsGitkeeps(docsDir string) ([]InitFileResult, error) {
 	var res []InitFileResult
 	for _, sub := range []string{"demands", "logs", "references"} {
 		dir := filepath.Join(docsDir, sub)
@@ -215,6 +215,12 @@ func ensureGitignoreEntries(path string, entries []string) ([]string, error) {
 	return added, nil
 }
 
+// EnsureProjectGitignore garante no .gitignore de root as entradas do makercycle.
+func EnsureProjectGitignore(root string) error {
+	_, err := ensureGitignoreEntries(filepath.Join(root, ".gitignore"), gitignoreEntries)
+	return err
+}
+
 // provisionInitAssets cria a estrutura .makercycle/ e provisiona agentes, .gitkeep, models.env e .gitignore.
 func ProvisionInitAssets(p InitPaths, agents fs.FS, modelsTemplate []byte, force bool) ([]InitFileResult, error) {
 	mcDir := filepath.Join(p.Root, ".makercycle")
@@ -235,7 +241,7 @@ func ProvisionInitAssets(p InitPaths, agents fs.FS, modelsTemplate []byte, force
 	all = append(all, res...)
 
 	docsPath := filepath.Join(p.Root, p.DocsDir)
-	res, err = ensureDocsGitkeeps(docsPath)
+	res, err = EnsureDocsGitkeeps(docsPath)
 	if err != nil {
 		return all, fmt.Errorf("%s: %w", docsPath, err)
 	}

@@ -26,6 +26,15 @@ Logs contain the prompt and the full response of every agent, the complete test/
 
 `TELEMETRY.md` is regenerated at the end of every run from `runs.csv` and `events.csv`. It starts with the KPIs (total runs, success rate, accumulated tokens overall and per stage E1 to E5, average duration) followed by the run history, newest first, in a table with the header `| Data | RunID | Status | Demanda | Stack | Tentativas | Duração | Tokens Totais | Tokens E1 PLAN | ... | Tokens E5 GATE |`. If the report cannot be generated, only a warning is printed and the run is not interrupted.
 
+## Setup flags
+
+| Flag | Use with | Effect |
+| :--- | :--- | :--- |
+| `-yes` / `-y` | `-setup`, `-init` | Accepts every proposal without asking. Never exports API keys. |
+| `-stack <preset>` | `-setup`, `-init` | Sets the stack: `go`, `node-api`, `node-front`, `python`, `rust`. |
+| `-db <database>` | `-setup`, `-init` | Sets the database: `postgres`, `sqlite`, `mysql`, `mongodb`, `none`. |
+| `-save-global-keys` | on its own or with `-save-global` | Merges the project API keys into your home. `-force` overwrites conflicts. |
+
 ## Exit codes
 
 Stages 1 and 2 run as an autonomous loop (see [Autonomous specification loop](../../../README.md#autonomous-specification-loop)). Exit code `2` only happens when the CRITIC still answers `SPEC_STATUS: REVISION_REQUIRED` (or does not write the review) after `MC_MAX_ATTEMPTS` rounds; fix the plan and start again from Stage 1.

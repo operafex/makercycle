@@ -1,24 +1,15 @@
 package setupflow
 
 import (
-	"bufio"
 	"errors"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/operafex/makercycle/internal/projectsetup"
-	"github.com/operafex/makercycle/internal/testutil"
 )
 
-// GS-H1: texto exato da pergunta e links oficiais.
+// GS-H1: links oficiais de instalação manual.
 func TestGraphSetupConstants(t *testing.T) {
-	if want := "[GRAFOS] Deseja habilitar CodeGraph (código/SQL) e Graphify (documentação e histórico)? (Recomendado) [S/n]: "; GraphSetupPrompt != want {
-		t.Errorf("graphSetupPrompt = %q, want %q", GraphSetupPrompt, want)
-	}
 	if CodeGraphManualURL != "https://github.com/colbymchenry/codegraph" {
 		t.Errorf("codeGraphManualURL = %q", CodeGraphManualURL)
 	}
@@ -35,50 +26,6 @@ func TestDefaultGraphInstallerDepsAreWired(t *testing.T) {
 	}
 	if SetupGraphDeps.LookPath == nil || SetupGraphDeps.Run == nil {
 		t.Fatalf("setupGraphDeps deve nascer com as dependências padrão")
-	}
-}
-
-func TestAskGraphSetupAnswers(t *testing.T) {
-	cases := []struct {
-		name, input      string
-		accept, answered bool
-	}{
-		{"enter aceita", "\n", true, true},
-		{"S aceita", "S\n", true, true},
-		{"s aceita", "s\n", true, true},
-		{"sim aceita", "sim\n", true, true},
-		{"espaços + S", "  S  \n", true, true},
-		{"n recusa", "n\n", false, true},
-		{"N recusa", "N\n", false, true},
-		{"nao recusa", "nao\n", false, true},
-		{"EOF sem texto", "", false, false},
-		{"resposta inválida", "talvez\n", false, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var buf strings.Builder
-			accept, answered := askGraphSetup(bufio.NewReader(strings.NewReader(tc.input)), &buf, time.Second)
-			if accept != tc.accept || answered != tc.answered {
-				t.Errorf("askGraphSetup(%q) = (%v, %v), want (%v, %v)", tc.input, accept, answered, tc.accept, tc.answered)
-			}
-			if !strings.Contains(buf.String(), GraphSetupPrompt) {
-				t.Errorf("a pergunta deve ser exibida, saída: %q", buf.String())
-			}
-		})
-	}
-}
-
-// GS-E1: terminal sem resposta — timeout devolve (false, false) sem bloquear.
-func TestAskGraphSetupTimeoutDoesNotBlock(t *testing.T) {
-	r, w := io.Pipe()
-	t.Cleanup(func() { _ = w.Close(); _ = r.Close() })
-	start := time.Now()
-	accept, answered := askGraphSetup(bufio.NewReader(r), io.Discard, 50*time.Millisecond)
-	if accept || answered {
-		t.Errorf("timeout deve devolver (false, false), veio (%v, %v)", accept, answered)
-	}
-	if time.Since(start) > 2*time.Second {
-		t.Errorf("askGraphSetup bloqueou além do timeout")
 	}
 }
 
@@ -167,22 +114,6 @@ var wantGraphifyEnv = map[string]string{
 	"MC_KNOWLEDGE_GRAPH_INDEX_CMD": "graphify update .",
 }
 
-// runGraphSetupT roda runGuidedGraphSetup em um diretório temporário e devolve resultado, saída e project.env.
-func runGraphSetupT(t *testing.T, input, initialEnv string, host *fakeGraphHost) (GraphSetupResult, string, map[string]string, error) {
-	t.Helper()
-	testutil.ChdirTemp(t)
-	if initialEnv != "" {
-		testutil.WriteFiles(t, ".", map[string]string{projectsetup.ProjectEnvPath: initialEnv})
-	}
-	var buf strings.Builder
-	res, err := RunGuidedGraphSetup(bufio.NewReader(strings.NewReader(input)), &buf, projectsetup.ProjectEnvPath, host.deps(), time.Second)
-	env := map[string]string{}
-	if data, readErr := os.ReadFile(projectsetup.ProjectEnvPath); readErr == nil {
-		env = projectsetup.ParseEnvContent(string(data))
-	}
-	return res, buf.String(), env, err
-}
-
 func assertEnv(t *testing.T, env map[string]string, want map[string]string) {
 	t.Helper()
 	for k, v := range want {
@@ -207,10 +138,6 @@ func TestGraphSetupEnvValues(t *testing.T) {
 		t.Errorf("graphifyEnvValues tem %d chaves, want %d", n, len(wantGraphifyEnv))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Task 2 — askGraphSetup: pergunta [S/n] com timeout/EOF
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Task 3 — ensureCodeGraph: detecção, instalação via npm, indexação

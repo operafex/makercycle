@@ -56,7 +56,7 @@ func TestRunProjectSetupWithSuccessRecordsS0Telemetry(t *testing.T) {
 	var out SetupOutcome
 	var err error
 	stdout := testutil.CaptureStdout(t, func() {
-		out, err = RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now)
+		out, err = RunProjectSetupWith(reader, setupScout, "docs", true, runScout, now, StepOptions{Home: t.TempDir()})
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -116,7 +116,7 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now, StepOptions{Home: t.TempDir()})
 	})
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("o erro do SCOUT deve ser propagado, veio %v", err)
@@ -141,6 +141,7 @@ func TestRunProjectSetupWithScoutErrorRecordsErrorTelemetry(t *testing.T) {
 func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	testutil.ChdirTemp(t)
 	runlogtest.CloseGlobal(t)
+	writeGoMod(t)
 	if err := os.WriteFile("bloqueio", []byte("arquivo, não pasta"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("bloqueio\n")), setupScout, "docs", false, runScout, now, StepOptions{Home: t.TempDir()})
 	})
 	if err == nil || !strings.Contains(err.Error(), "Erro ao criar estrutura de pastas em bloqueio") {
 		t.Fatalf("esperava erro de estrutura de pastas, veio %v", err)
@@ -177,36 +178,34 @@ func TestRunProjectSetupWithDocsDirErrorRecordsRunWithoutEvent(t *testing.T) {
 	}
 }
 
-func TestRunProjectSetupWithInvalidStackAnswerRecordsError(t *testing.T) {
+// Resposta inválida não derruba o fluxo (PRD 6, R3.6): repete, assume a stack detectada e o SCOUT roda.
+func TestRunProjectSetupWithInvalidStackAnswerFallsBack(t *testing.T) {
 	testutil.ChdirTemp(t)
 	runlogtest.CloseGlobal(t)
 	writeGoMod(t)
-	called := false
-	runScout := func(core.AgentBinding, string, string, string, bool) (core.TokenStats, error) {
-		called = true
-		return core.TokenStats{}, nil
+	var detected []string
+	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
+		detected = append(detected, detectedName)
+		return core.TokenStats{Total: 1}, nil
 	}
 	now, _ := testutil.FakeClock(testutil.SetupT0)
 	var out SetupOutcome
 	var err error
-	testutil.CaptureStdout(t, func() {
-		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\n")), setupScout, "docs", false, runScout, now)
+	stdout := testutil.CaptureStdout(t, func() {
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\nX\nX\nX\n")), setupScout, "docs", false, runScout, now, StepOptions{Home: t.TempDir()})
 	})
-	if err == nil || !strings.Contains(err.Error(), "Erro ao gravar") || !strings.Contains(err.Error(), "opção inválida") {
-		t.Fatalf("esperava erro da confirmação de stack, veio %v", err)
+	if err != nil || out.Status != "SETUP_OK" || out.Stack != "Go" {
+		t.Fatalf("out=%+v err=%v\n%s", out, err, stdout)
 	}
-	if called {
-		t.Errorf("o SCOUT não pode rodar sem stack confirmada")
-	}
-	r := testutil.ReadCSV(t, testutil.RunsCSVPath())[1]
-	if out.Status != "ERROR" || r[9] != "ERROR" || r[2] != "(não detectada)" || !strings.HasPrefix(r[10], "SCOUT: NOT_RUN |") {
-		t.Errorf("execução incorreta: %+v / %v", out, r)
+	if len(detected) != 1 || detected[0] != "Go" || !strings.Contains(stdout, "[AVISO]") {
+		t.Errorf("SCOUT=%v\n%s", detected, stdout)
 	}
 }
 
 func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	testutil.ChdirTemp(t)
 	runlogtest.CloseGlobal(t)
+	testutil.WriteFiles(t, ".", map[string]string{"main.c": "int main(void) { return 0; }\n"}) // há código, mas nenhuma stack conhecida
 	var gotDetected = "sentinela"
 	runScout := func(_ core.AgentBinding, _, _, detectedName string, _ bool) (core.TokenStats, error) {
 		gotDetected = detectedName
@@ -216,7 +215,7 @@ func TestRunProjectSetupWithoutDetectedStackStillSucceeds(t *testing.T) {
 	var out SetupOutcome
 	var err error
 	testutil.CaptureStdout(t, func() {
-		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now)
+		out, err = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n")), setupScout, "docs", false, runScout, now, StepOptions{Home: t.TempDir()})
 	})
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
@@ -244,7 +243,7 @@ func TestRunProjectSetupWithStackFromProjectEnvWins(t *testing.T) {
 	now, _ := testutil.FakeClock(testutil.SetupT0)
 	var out SetupOutcome
 	testutil.CaptureStdout(t, func() {
-		out, _ = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now)
+		out, _ = RunProjectSetupWith(bufio.NewReader(strings.NewReader("\n\n")), setupScout, "docs", false, runScout, now, StepOptions{Home: t.TempDir()})
 	})
 	if out.Stack != "Go Custom" || testutil.ReadCSV(t, testutil.RunsCSVPath())[1][2] != "Go Custom" {
 		t.Errorf("a stack salva em project.env deve prevalecer: %+v", out)

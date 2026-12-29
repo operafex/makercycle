@@ -26,46 +26,6 @@ var persistenceKeywords = []string{"banco", "database", "tabela", "migration", "
 
 var webContextRe = regexp.MustCompile(`(?i)\b(apis?|web|https?|rest|graphql|grpc|backend|frontend|full-?stack|servidor|server|servi[cç]os?|saas|site|rails|django|flask|fastapi|express|nestjs|next\.?js)\b`)
 
-// promptWithTimeout lê uma linha de os.Stdin com timeout. ok=false em timeout ou EOF sem texto.
-func PromptWithTimeout(prompt string, timeout time.Duration) (string, bool) {
-	return PromptWithTimeoutFrom(bufio.NewReader(os.Stdin), os.Stdout, prompt, timeout)
-}
-
-// promptWithTimeoutFrom é promptWithTimeout sobre um reader/writer explícitos. Em timeout a goroutine de
-// leitura fica pendente no reader (o canal com buffer 1 evita que ela trave ao enviar), portanto esta deve
-// ser a última leitura interativa do fluxo.
-func PromptWithTimeoutFrom(reader *bufio.Reader, out io.Writer, prompt string, timeout time.Duration) (string, bool) {
-	if timeout <= 0 {
-		timeout = DefaultPromptTimeout
-	}
-	if out != nil {
-		fmt.Fprint(out, prompt)
-	}
-
-	type lineResult struct {
-		line string
-		err  error
-	}
-	ch := make(chan lineResult, 1)
-	go func() {
-		line, err := reader.ReadString('\n')
-		ch <- lineResult{line, err}
-	}()
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case r := <-ch:
-		t := strings.TrimSpace(r.line)
-		if r.err != nil && t == "" {
-			return "", false
-		}
-		return t, true
-	case <-timer.C:
-		return "", false
-	}
-}
-
 // autoSelectDatabase decide o banco pelo contexto: PostgreSQL para API/web/full-stack, senão SQLite.
 func autoSelectDatabase(stackName, context string) string {
 	if webContextRe.MatchString(stackName + " " + context) {
@@ -83,10 +43,6 @@ func demandMentionsPersistence(task string) bool {
 		}
 	}
 	return false
-}
-
-func ShouldPromptDatabaseOnSetup(greenfield bool, currentDB string) bool {
-	return greenfield || strings.TrimSpace(currentDB) == ""
 }
 
 func ShouldPromptDatabaseOnTask(currentDB, task string) bool {
@@ -160,5 +116,54 @@ func ChooseDatabase(reader *bufio.Reader, out io.Writer, envPath, stackName, con
 		return db, err
 	}
 	fmt.Fprintf(out, "[DB] Banco de dados salvo em %s: %s\n", envPath, db)
+	return db, nil
+}
+
+// databaseFlags são os valores de -db, na ordem exibida ao usuário, com o rótulo usado em textos.
+var databaseFlags = []struct{ name, value, label string }{
+	{"postgres", "postgres", "PostgreSQL"},
+	{"sqlite", "sqlite", "SQLite"},
+	{"mysql", "mysql", "MySQL/MariaDB"},
+	{"mongodb", "mongodb", "MongoDB"},
+	{"none", DatabaseNone, DatabaseNone},
+}
+
+// DatabaseFlagNames devolve os valores aceitos por -db.
+func DatabaseFlagNames() []string {
+	names := make([]string, len(databaseFlags))
+	for i, f := range databaseFlags {
+		names[i] = f.name
+	}
+	return names
+}
+
+// DatabaseByFlag devolve o valor de MC_DATABASE correspondente a uma opção de -db.
+func DatabaseByFlag(name string) (string, bool) {
+	for _, f := range databaseFlags {
+		if f.name == name {
+			return f.value, true
+		}
+	}
+	return "", false
+}
+
+// DatabaseLabel devolve o rótulo de exibição; bancos desconhecidos (personalizados) ficam como estão.
+func DatabaseLabel(value string) string {
+	for _, f := range databaseFlags {
+		if f.value == value {
+			return f.label
+		}
+	}
+	return value
+}
+
+// DecideDatabase escolhe o banco pelo contexto, sem perguntar, e grava MC_DATABASE.
+func DecideDatabase(out io.Writer, envPath, stackName string) (string, error) {
+	db := autoSelectDatabase(stackName, "")
+	fmt.Fprintf(out, "[AVISO] Banco de dados decidido automaticamente pelo contexto: %s\n", db)
+	runlog.LogEvent("AVISO: banco de dados decidido automaticamente pelo contexto: %s", db)
+	if _, err := UpdateProjectEnv(envPath, map[string]string{"MC_DATABASE": db}); err != nil {
+		return db, err
+	}
 	return db, nil
 }
